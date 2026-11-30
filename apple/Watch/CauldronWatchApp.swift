@@ -33,8 +33,7 @@ struct WatchList: View {
                         }
                     }
                 }
-                Section {
-                } footer: {
+                Section {} footer: {
                     Text(footer).font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
                 }
             }

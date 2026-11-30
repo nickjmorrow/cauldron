@@ -28,18 +28,18 @@ final class PhoneSession: NSObject, WCSessionDelegate {
         Task { @MainActor in store.setDone(check.id, check.done) }
     }
 
-    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+    func session(_: WCSession, activationDidCompleteWith _: WCSessionActivationState, error _: Error?) {
         DispatchQueue.main.async { if let latest = self.latest { self.push(latest) } }
     }
 
-    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { receive(userInfo) }
-    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { receive(message) }
+    func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { receive(userInfo) }
+    func session(_: WCSession, didReceiveMessage message: [String: Any]) { receive(message) }
 
     /// The Watch app was installed (or the Watch paired) after the last push, which had nowhere to go.
-    func sessionWatchStateDidChange(_ session: WCSession) {
+    func sessionWatchStateDidChange(_: WCSession) {
         DispatchQueue.main.async { if let latest = self.latest { self.push(latest) } }
     }
 
-    func sessionDidBecomeInactive(_ session: WCSession) {}
+    func sessionDidBecomeInactive(_: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 }

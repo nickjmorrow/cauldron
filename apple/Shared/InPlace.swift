@@ -22,7 +22,7 @@ extension ShoppingList {
     /// Items that were open when the list settled and are done now: they're shown in their old place, not under Done.
     func keptIDs(_ layout: Layout?) -> Set<Int> {
         guard let layout else { return [] }
-        let done = Set(self.done.filter(\.done).map(\.id))
+        let done = Set(done.filter(\.done).map(\.id))
         return Set(layout.ids.filter(done.contains))
     }
 

@@ -121,15 +121,15 @@ final class WatchStore: NSObject, WCSessionDelegate {
         if received != nil { layout = Layout(groups: groups) }
     }
 
-    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+    func session(_ session: WCSession, activationDidCompleteWith _: WCSessionActivationState, error _: Error?) {
         take(session.receivedApplicationContext)
     }
 
-    func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+    func session(_: WCSession, didReceiveApplicationContext context: [String: Any]) {
         take(context)
     }
 
-    func sessionReachabilityDidChange(_ session: WCSession) {
+    func sessionReachabilityDidChange(_: WCSession) {
         DispatchQueue.main.async { self.sendUnconfirmed() }
     }
 }
