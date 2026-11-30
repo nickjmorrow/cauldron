@@ -9,6 +9,8 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3100",
     "test": "node --test lib/*.test.ts",
+    "check": "scripts/check",
+    "fix": "biome check --write .",
     "import": "node scripts/import-xlsx.ts",
     "import-recipes": "node scripts/import-recipes.ts"
   },
@@ -21,6 +23,7 @@
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
     "@types/node": "^26.6.4",
     "@types/react": "^19.3.0",
     "exceljs": "^4.4.0",

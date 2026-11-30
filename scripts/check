@@ -1,0 +1,36 @@
+#!/bin/sh
+# Everything a change must pass before it's done: Swift format, lint (Biome and SwiftLint), types, tests, then the
+# Apple app builds. CI runs this same script, then `next build` (left out here: it rewrites the tracked next-env.d.ts).
+# Usage: scripts/check          (about a minute from cold)
+#        scripts/check --fast   (format, lint and types only)
+set -eu
+cd "$(dirname "$0")/.."
+
+step() { printf '\n==> %s\n' "$1"; }
+
+step "Lint (Biome; 'npm run fix' fixes what it safely can)"
+npx biome check .
+
+step "Swift format (SwiftFormat; run 'swiftformat .' to fix)"
+swiftformat --lint --quiet .
+
+step "Swift lint (SwiftLint)"
+swiftlint lint --quiet
+
+step "Types"
+npx tsc --noEmit
+
+[ "${1:-}" = "--fast" ] && { printf '\nFormat, lint and types passed.\n'; exit 0; }
+
+step "Tests"
+npm test
+
+step "Apple apps: iPhone + Watch and Mac (xcodebuild, unsigned)"
+apple/generate.sh --quiet
+for target in "Cauldron generic/platform=iOS Simulator" "CauldronMac platform=macOS"; do
+  scheme=${target%% *}
+  xcodebuild -quiet -project apple/Cauldron.xcodeproj -scheme "$scheme" -configuration Debug \
+    -destination "${target#* }" -derivedDataPath apple/build-check.noindex CODE_SIGNING_ALLOWED=NO build
+done
+
+printf '\nAll checks passed.\n'
