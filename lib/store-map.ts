@@ -17,8 +17,6 @@ export function setAisleContents(aisle: string, holds: string): void {
   else getDb().prepare("INSERT INTO aisle_contents (aisle, holds) VALUES (?, ?) ON CONFLICT (aisle) DO UPDATE SET holds = excluded.holds").run(aisle, holds);
 }
 
-const byNumber = (a: { aisle: string }, b: { aisle: string }) => Number(a.aisle) - Number(b.aisle);
-
 export function getStoreMap(): AisleEntry[] {
   const known = getDb().prepare(`SELECT DISTINCT aisle, name FROM shopping_items
     WHERE aisle_from IN ('you', 'store', 'remembered') AND aisle GLOB '[0-9]*' ORDER BY name COLLATE NOCASE`).all() as { aisle: string; name: string }[];

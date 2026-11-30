@@ -7,7 +7,7 @@ import { useEffect } from "react";
 const COOKIE = "shop_kept";
 
 function read(): number[] {
-  const value = document.cookie.split("; ").find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1) ?? "";
+  const value = document.cookie.split("; ").find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? "";
   return value.split(".").map(Number).filter((n) => Number.isInteger(n) && n > 0);
 }
 

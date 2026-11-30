@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 
 const DB_PATH = process.env.CAULDRON_DB ?? "data/cauldron.db";
 // Shopping item photos live next to the database, one folder per database file, so tests never share the real one.
-export const PHOTOS_DIR = DB_PATH.replace(/\.db$/, "") + "-photos";
+export const PHOTOS_DIR = `${DB_PATH.replace(/\.db$/, "")}-photos`;
 // Used to average old workout and rest targets when no profile says how many workout days there are.
 const DEFAULT_WORKOUT_DAYS = 4;
 

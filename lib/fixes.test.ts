@@ -7,7 +7,7 @@ const FILE = "data/test-fixes.db";
 process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { getDay, createVersion } = await import("./queries.ts");
-const { removeMeal, planMeal, addFood } = await import("./adjustments.ts");
+const { removeMeal, planMeal } = await import("./adjustments.ts");
 const { poolFor, goalsFor, createFixProposal, createMatchAllProposals, acceptProposal, dismissProposal, describeChanges, listPendingProposals, createFixAllProposals, buildModel, goalsWithData } = await import("./fixes.ts");
 const { setTolerance } = await import("./tolerances.ts");
 const { totalsForChoice } = await import("./queries.ts");
@@ -199,7 +199,7 @@ test("matching all versions to one starts every other version from that one's ch
   const source = version("cut");
   removeMeal(source, shakeOpt); // the source drops the breakfast shake
   const ids = createMatchAllProposals(source);
-  const rows = db.prepare("SELECT id, version_id, kind, adjustments FROM proposals WHERE id IN (" + ids.join(",") + ")").all() as { id: number; version_id: number; kind: string; adjustments: string }[];
+  const rows = db.prepare(`SELECT id, version_id, kind, adjustments FROM proposals WHERE id IN (${ids.join(",")})`).all() as { id: number; version_id: number; kind: string; adjustments: string }[];
   assert.equal(rows.length, 1);
   assert.ok(rows.every((r) => r.kind === "generate" && r.version_id !== source));
   assert.equal(new Set(rows.map((r) => r.version_id)).size, 1);

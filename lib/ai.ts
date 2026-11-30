@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getDb } from "./db.ts";
 import { searchUsda } from "./usda.ts";
-import { dayIngredients, getDay, getOnlyDay, listIngredients, listLocations, listMeals, listPlacements, STUB_SERVING } from "./queries.ts";
+import { dayIngredients, getDay, getOnlyDay, listIngredients, listLocations, listPlacements, STUB_SERVING } from "./queries.ts";
 import { likeFood, validLikes, type LikesDraft } from "./likes.ts";
 import { validPlacements, type PlacementDraft } from "./placements.ts";
 

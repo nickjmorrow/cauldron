@@ -47,6 +47,7 @@ export function Select({ name, options, placeholder, required, defaultValue = ""
     return () => document.removeEventListener("pointerdown", away);
   }, [open, searchable]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll the active option into view each time the list opens, too
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [active, open]);

@@ -30,7 +30,7 @@ function tree(body: string): Node[] {
     if (!bullet) {
       const last = stack[stack.length - 1].node;
       if (last === root) root.children.push({ text: line.trim(), children: [] });
-      else last.text += "\n" + line.trim();
+      else last.text += `\n${line.trim()}`;
       continue;
     }
     const depth = Math.floor(bullet[1].length / 2);

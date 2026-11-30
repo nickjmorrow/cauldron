@@ -151,7 +151,7 @@ export function createFixAllProposals(): number[] {
 export function acceptProposal(id: number): string | null {
   const db = getDb();
   const p = db.prepare("SELECT version_id, adjustments, base_adjustments, status FROM proposals WHERE id = ?").get(id) as { version_id: number; adjustments: string; base_adjustments: string; status: string } | undefined;
-  if (!p || p.status !== "pending") return "That suggestion is no longer waiting for review.";
+  if (p?.status !== "pending") return "That suggestion is no longer waiting for review.";
   const now = versionOf(p.version_id);
   if (!now || normal(now.version.adjustments) !== normal(JSON.parse(p.base_adjustments) as Adjustment[])) {
     return "This version has changed since the suggestion was made, so it can't be applied. Ask for a new suggestion.";

@@ -52,7 +52,8 @@ export function Areas({ areas }: { areas: Area[] }) {
   const [armed, setArmed] = useState<number | null>(null);
   const [, start] = useTransition();
   const signature = areas.map((a) => a.id).join(",");
-  useEffect(() => setOrder(areas.map((a) => a.id)), [signature]); // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow the areas only when their ids change, not on every new array
+  useEffect(() => setOrder(areas.map((a) => a.id)), [signature]);
 
   const byId = new Map(areas.map((a) => [a.id, a]));
   const persist = (ids: number[]) => start(() => reorderLocations(ids));

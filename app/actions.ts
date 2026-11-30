@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "../lib/db.ts";
-import { GOALS, parseProfile, planTargets, type Goal } from "../lib/calculators.ts";
+import { GOALS, parseProfile, planTargets } from "../lib/calculators.ts";
 import { createVersion, getOnlyDay, namePart, rejectVersion, saveGoalTargets } from "../lib/queries.ts";
 import { parseVersionKey } from "../lib/versions.ts";
 import { NUTRIENTS } from "../lib/nutrients.ts";
@@ -107,12 +107,6 @@ export async function deleteMeal(id: number) {
   db.prepare("DELETE FROM meals WHERE id = ?").run(id);
   refresh();
 }
-
-// A version is the base day plus adjustments. The page names a version by goal; it is created the first time it is changed.
-const versionOf = (f: FormData) => {
-  const { goal } = parseVersionKey({ goal: str(f, "goal") });
-  return createVersion(getOnlyDay().id, goal);
-};
 
 // Runs a change to a version. A stale page or a bad form value shows up as a message on the page instead of an error screen.
 function change(f: FormData, run: (versionId: number) => void) {

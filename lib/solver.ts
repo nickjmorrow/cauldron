@@ -112,7 +112,6 @@ export function solve(input: SolveInput): SolveResult {
   const { goals } = input;
   const model: Model = { options: input.options, mealNutrients: input.mealNutrients, pool: input.pool, ingredientNutrients: input.ingredientNutrients, fixed: input.fixed };
   const start = stateOf(input.start);
-  const groups = groupsOf(input.options);
   const pool = [...input.pool].sort((a, b) => a.ingredientId - b.ingredientId);
   const options = [...input.options].sort((a, b) => a.optionId - b.optionId);
 

@@ -155,4 +155,4 @@ for (let col = 3; col <= 5; col++) {
 
 db.exec("COMMIT");
 console.log(`imported ${foodCount} foods, ${mealCount} meals, targets, days`);
-if (problems.length) console.log("problems:\n" + problems.join("\n"));
+if (problems.length) console.log(`problems:\n${problems.join("\n")}`);

@@ -11,7 +11,8 @@ export function ReasonEditor({ id, name, picked: saved, reasons }: { id: number;
   const [picked, setPicked] = useState(saved); // shown at once, ahead of the save
   // While it's closed, follow what's saved (a change made on another device).
   const savedKey = saved.join("|");
-  useEffect(() => { if (!open) setPicked(saved); }, [savedKey, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow what's saved only when its contents change, not on every new array
+  useEffect(() => { if (!open) setPicked(saved); }, [savedKey, open]);
   const [added, setAdded] = useState<string[]>([]);
   const [text, setText] = useState("");
   const options = [...added, ...picked.filter((p) => !added.some((a) => same(a, p)) && !reasons.some((r) => same(r, p))), ...reasons.filter((r) => !added.some((a) => same(a, r)))];
