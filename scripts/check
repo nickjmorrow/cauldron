@@ -1,5 +1,5 @@
 #!/bin/sh
-# Everything a change must pass before it's done: Swift format, lint (Biome and SwiftLint), types, tests, then the
+# Everything a change must pass before it's done: Biome lint and format, Swift format, SwiftLint, types, tests, then the
 # Apple app builds. CI runs this same script, then `next build` (left out here: it rewrites the tracked next-env.d.ts).
 # Usage: scripts/check          (about a minute from cold)
 #        scripts/check --fast   (format, lint and types only)
@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 
 step() { printf '\n==> %s\n' "$1"; }
 
-step "Lint (Biome; 'npm run fix' fixes what it safely can)"
+step "Lint and format (Biome; 'npm run fix' formats and fixes what it safely can)"
 npx biome check .
 
 step "Swift format (SwiftFormat; run 'swiftformat .' to fix)"
