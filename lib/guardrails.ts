@@ -10,7 +10,15 @@ const PROTEIN_CEILING_WITHOUT_PROFILE = 200;
 
 // Daily upper limits in the units the app uses (vitamin A in mcg, vitamin D in IU, caffeine in mg).
 const FIXED_CEILINGS: Ceilings = {
-  vit_a: 3000, vit_c: 2000, vit_d: 4000, vit_e: 1000, calcium: 2500, iron: 45, zinc: 40, choline: 3500, caffeine: 400,
+  vit_a: 3000,
+  vit_c: 2000,
+  vit_d: 4000,
+  vit_e: 1000,
+  calcium: 2500,
+  iron: 45,
+  zinc: 40,
+  choline: 3500,
+  caffeine: 400,
 };
 
 export function healthCeilings(weightKg?: number | null): Ceilings {

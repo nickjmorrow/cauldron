@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { parseUseFilter, useOf } from "./usage.ts";
 
 test("the typical day wins over occasional, and anything in neither is unused", () => {
-  const day = new Set([1, 2]), occasional = new Set([2, 3]);
+  const day = new Set([1, 2]),
+    occasional = new Set([2, 3]);
   assert.equal(useOf(1, day, occasional), "day");
   assert.equal(useOf(2, day, occasional), "day");
   assert.equal(useOf(3, day, occasional), "occasional");

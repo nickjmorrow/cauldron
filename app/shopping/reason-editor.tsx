@@ -12,7 +12,9 @@ export function ReasonEditor({ id, name, picked: saved, reasons }: { id: number;
   // While it's closed, follow what's saved (a change made on another device).
   const savedKey = saved.join("|");
   // biome-ignore lint/correctness/useExhaustiveDependencies: follow what's saved only when its contents change, not on every new array
-  useEffect(() => { if (!open) setPicked(saved); }, [savedKey, open]);
+  useEffect(() => {
+    if (!open) setPicked(saved);
+  }, [savedKey, open]);
   const [added, setAdded] = useState<string[]>([]);
   const [text, setText] = useState("");
   const options = [...added, ...picked.filter((p) => !added.some((a) => same(a, p)) && !reasons.some((r) => same(r, p))), ...reasons.filter((r) => !added.some((a) => same(a, r)))];
@@ -33,18 +35,39 @@ export function ReasonEditor({ id, name, picked: saved, reasons }: { id: number;
 
   return (
     <span className="shop-reason-edit">
-      <button type="button" className={picked.length > 0 ? "shop-meals" : "shop-meals is-empty"} aria-expanded={open} onClick={() => setOpen(!open)}
-        aria-label={picked.length > 0 ? `${name} is for ${picked.join(", ")}: change` : `Say what ${name} is for`}>
+      <button
+        type="button"
+        className={picked.length > 0 ? "shop-meals" : "shop-meals is-empty"}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        aria-label={picked.length > 0 ? `${name} is for ${picked.join(", ")}: change` : `Say what ${name} is for`}
+      >
         {picked.length > 0 ? picked.join(", ") : "+ For"}
       </button>
       {open && (
         <span className="shop-reason-panel" role="group" aria-label={`What ${name} is for`}>
-          <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addNew(); } }}
-            aria-label="New reason" placeholder="New reason, then Return" list="shop-meal-names" autoFocus />
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addNew();
+              }
+            }}
+            aria-label="New reason"
+            placeholder="New reason, then Return"
+            list="shop-meal-names"
+            autoFocus
+          />
           {options.map((r) => (
-            <label key={r} className="row"><input type="checkbox" checked={picked.some((p) => same(p, r))} onChange={() => toggle(r)} /> {r}</label>
+            <label key={r} className="row">
+              <input type="checkbox" checked={picked.some((p) => same(p, r))} onChange={() => toggle(r)} /> {r}
+            </label>
           ))}
-          <button type="button" className="link" onClick={() => setOpen(false)}>Done</button>
+          <button type="button" className="link" onClick={() => setOpen(false)}>
+            Done
+          </button>
         </span>
       )}
     </span>

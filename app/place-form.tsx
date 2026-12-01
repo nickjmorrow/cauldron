@@ -8,9 +8,15 @@ export function PlaceForm() {
     <form action={run} className="place-form">
       <div className="row">
         <span className="muted">Place ingredients from your day</span>
-        <button className="primary" disabled={pending}>{pending ? "Choosing places…" : "Place ingredients"}</button>
+        <button className="primary" disabled={pending}>
+          {pending ? "Choosing places…" : "Place ingredients"}
+        </button>
       </div>
-      {state && <p className="muted generate-note" role="status">{state.message}</p>}
+      {state && (
+        <p className="muted generate-note" role="status">
+          {state.message}
+        </p>
+      )}
     </form>
   );
 }

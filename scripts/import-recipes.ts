@@ -20,7 +20,8 @@ if (!Array.isArray(list)) {
   process.exit(1);
 }
 
-let saved = 0, failed = 0;
+let saved = 0,
+  failed = 0;
 for (const [i, entry] of list.entries()) {
   const recipe = parseRecipe(entry);
   if ("error" in recipe) {

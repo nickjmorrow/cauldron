@@ -378,20 +378,32 @@ export function mergeRecipes(db: DatabaseSync): void {
         const head = HEAD.map((field) => meal[field] || recipe[field]);
         const tags = [...new Set([...(JSON.parse(meal.tags) as string[]), ...(JSON.parse(recipe.tags) as string[])])];
         db.prepare("UPDATE meals SET summary = ?, serves = ?, active_time = ?, total_time = ?, tags = ? WHERE id = ?").run(...head, JSON.stringify(tags), mealId);
-        for (const [to, from] of [["meal_lines", "recipe_ingredients"], ["meal_sections", "recipe_sections"]]) {
+        for (const [to, from] of [
+          ["meal_lines", "recipe_ingredients"],
+          ["meal_sections", "recipe_sections"],
+        ]) {
           const columns = to === "meal_lines" ? "group_name, text, buy" : "title, body";
           const after = (db.prepare(`SELECT COUNT(*) AS n FROM ${to} WHERE meal_id = ?`).get(mealId) as { n: number }).n;
-          db.prepare(`INSERT INTO ${to} (meal_id, position, ${columns}) SELECT ?, ? + position, ${columns} FROM ${from} WHERE recipe_id = ? ORDER BY position`).run(mealId, after, recipe.id);
+          db.prepare(`INSERT INTO ${to} (meal_id, position, ${columns}) SELECT ?, ? + position, ${columns} FROM ${from} WHERE recipe_id = ? ORDER BY position`).run(
+            mealId,
+            after,
+            recipe.id,
+          );
         }
         mealsOf.set(recipe.name.toLowerCase(), [...(mealsOf.get(recipe.name.toLowerCase()) ?? []), meal.name]);
       }
     }
     // A link can only go to one page, so a recipe that became several meals keeps its old name as plain text.
-    const relink = (text: string) => text.replace(/\[\[([^\]]+)\]\]/g, (whole, name: string) => {
-      const meals = mealsOf.get(name.trim().toLowerCase());
-      return meals?.length === 1 ? `[[${meals[0]}]]` : whole;
-    });
-    for (const [table, column] of [["meals", "summary"], ["meal_lines", "text"], ["meal_sections", "body"]]) {
+    const relink = (text: string) =>
+      text.replace(/\[\[([^\]]+)\]\]/g, (whole, name: string) => {
+        const meals = mealsOf.get(name.trim().toLowerCase());
+        return meals?.length === 1 ? `[[${meals[0]}]]` : whole;
+      });
+    for (const [table, column] of [
+      ["meals", "summary"],
+      ["meal_lines", "text"],
+      ["meal_sections", "body"],
+    ]) {
       for (const row of db.prepare(`SELECT id, ${column} AS text FROM ${table} WHERE ${column} LIKE '%[[%'`).all() as { id: number; text: string }[]) {
         const text = relink(row.text);
         if (text !== row.text) db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).run(text, row.id);

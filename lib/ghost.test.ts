@@ -8,7 +8,14 @@ import type { Slot } from "./queries.ts";
 const meal = (id: number, name: string, calories: number) => ({ id, name, totals: { calories, protein: calories / 10 }, items: [] }) as never;
 const opt = (optionId: number, id: number, name: string, calories: number, isPlanned = true) => ({ optionId, meal: meal(id, name, calories), isPlanned });
 const base: Slot[] = [
-  { id: 1, name: "Breakfast", parts: [{ part: 0, options: [opt(10, 1, "Shake", 600)] }, { part: 1, options: [opt(11, 2, "Greens", 50)] }] },
+  {
+    id: 1,
+    name: "Breakfast",
+    parts: [
+      { part: 0, options: [opt(10, 1, "Shake", 600)] },
+      { part: 1, options: [opt(11, 2, "Greens", 50)] },
+    ],
+  },
   { id: 2, name: "Dinner", parts: [{ part: 0, options: [opt(20, 3, "Chicken", 600), opt(21, 4, "Beef", 640, false)] }] },
 ];
 const lookup = { meal: (id: number) => (id === 5 ? meal(5, "Rice", 200) : undefined), ingredient: () => undefined };
@@ -23,7 +30,10 @@ test("a version with no changes shows every base meal as it is", () => {
     assert.equal(b.kcal, b.baseKcal);
     assert.equal(b.factor, 1);
   }
-  assert.deepEqual(slots.map((s) => s.added.length), [0, 0]);
+  assert.deepEqual(
+    slots.map((s) => s.added.length),
+    [0, 0],
+  );
 });
 
 test("a resized meal keeps its base calories and shows the new ones", () => {
@@ -46,7 +56,13 @@ test("a dropped meal stays in its place as a ghost with no calories", () => {
 
 test("dropping one variation leaves the others where they were", () => {
   const [, dinner] = ghost([{ id: 1, kind: "remove", optionId: 21 }]);
-  assert.deepEqual(dinner.parts[0].options.map((b) => [b.option.meal.name, b.status]), [["Chicken", "base"], ["Beef", "dropped"]]);
+  assert.deepEqual(
+    dinner.parts[0].options.map((b) => [b.option.meal.name, b.status]),
+    [
+      ["Chicken", "base"],
+      ["Beef", "dropped"],
+    ],
+  );
 });
 
 test("an added food is listed on its slot with no base calories", () => {
@@ -61,7 +77,10 @@ test("an added food is listed on its slot with no base calories", () => {
 
 test("choosing another variation moves the planned flag", () => {
   const [, dinner] = ghost([{ id: 1, kind: "plan", optionId: 21 }]);
-  assert.deepEqual(dinner.parts[0].options.map((b) => b.planned), [false, true]);
+  assert.deepEqual(
+    dinner.parts[0].options.map((b) => b.planned),
+    [false, true],
+  );
 });
 
 test("block height follows calories but never drops below the minimum", () => {
@@ -71,8 +90,22 @@ test("block height follows calories but never drops below the minimum", () => {
 
 test("a variation far from the middle of its meal's variations is flagged, small differences are not", () => {
   const block = (kcal: number): Block => ({ option: {} as never, status: "base", planned: false, baseKcal: kcal, kcal, factor: 1 });
-  assert.deepEqual(markOdd([block(500), block(560), block(900)]).map((b) => b.odd), [undefined, undefined, "bigger"]);
-  assert.deepEqual(markOdd([block(600), block(620), block(250)]).map((b) => b.odd), [undefined, undefined, "smaller"]);
-  assert.deepEqual(markOdd([block(165), block(50), block(14)]).map((b) => b.odd), [undefined, undefined, undefined], "under 150 kcal apart is fine");
-  assert.deepEqual(markOdd([block(400)]).map((b) => b.odd), [undefined], "a single meal has nothing to compare with");
+  assert.deepEqual(
+    markOdd([block(500), block(560), block(900)]).map((b) => b.odd),
+    [undefined, undefined, "bigger"],
+  );
+  assert.deepEqual(
+    markOdd([block(600), block(620), block(250)]).map((b) => b.odd),
+    [undefined, undefined, "smaller"],
+  );
+  assert.deepEqual(
+    markOdd([block(165), block(50), block(14)]).map((b) => b.odd),
+    [undefined, undefined, undefined],
+    "under 150 kcal apart is fine",
+  );
+  assert.deepEqual(
+    markOdd([block(400)]).map((b) => b.odd),
+    [undefined],
+    "a single meal has nothing to compare with",
+  );
 });

@@ -28,7 +28,8 @@ export function ghostSlots(base: Slot[], resolved: Slot[]): GhostSlot[] {
         return { option: now, status: "base", planned: now.isPlanned, baseKcal: kcal(o), kcal: kcal(now), factor: now.adjust?.kind === "scale" ? now.adjust.factor : 1 };
       }),
     }));
-    const added = resolved[i].parts.flatMap((p) => p.options.filter((o) => o.adjust?.kind === "add"))
+    const added = resolved[i].parts
+      .flatMap((p) => p.options.filter((o) => o.adjust?.kind === "add"))
       .map((o): Block => ({ option: o, status: "added", planned: true, baseKcal: 0, kcal: kcal(o), factor: 1 }));
     return { id: slot.id, name: slot.name, parts: parts.map((p) => ({ ...p, options: markOdd(p.options) })), added };
   });
@@ -40,7 +41,10 @@ const ODD_SHARE = 0.35;
 
 // Flags the variations that are much bigger or smaller than the middle one of their meal.
 export function markOdd(blocks: Block[]): Block[] {
-  const live = blocks.filter((b) => b.status !== "dropped").map((b) => b.kcal).sort((a, b) => a - b);
+  const live = blocks
+    .filter((b) => b.status !== "dropped")
+    .map((b) => b.kcal)
+    .sort((a, b) => a - b);
   if (live.length < 2) return blocks;
   const mid = live.length % 2 ? live[(live.length - 1) / 2] : (live[live.length / 2 - 1] + live[live.length / 2]) / 2;
   return blocks.map((b) => {

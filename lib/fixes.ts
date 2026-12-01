@@ -35,9 +35,11 @@ export function poolFor(day: Day): PoolFood[] {
   };
 
   for (const slot of day.slots) {
-    for (const part of slot.parts) for (const option of part.options) for (const item of option.meal.items) {
-      if (allowed.has(item.ingredient.id)) allow(item.ingredient.id, slot.id, USUAL_AMOUNT_FACTOR * item.qty);
-    }
+    for (const part of slot.parts)
+      for (const option of part.options)
+        for (const item of option.meal.items) {
+          if (allowed.has(item.ingredient.id)) allow(item.ingredient.id, slot.id, USUAL_AMOUNT_FACTOR * item.qty);
+        }
   }
   const liked = getDb().prepare("SELECT ingredient_id, slot_name FROM liked_foods WHERE status = 'approved'").all() as { ingredient_id: number; slot_name: string }[];
   for (const row of liked) {
@@ -63,13 +65,22 @@ export function buildModel(day: Day): Model {
 
 // A target no food has any numbers for would look like a shortfall everywhere, so it isn't chased.
 export function goalsWithData(model: Model, goals: Goal[]): Goal[] {
-  const sources = [...model.options.map((o) => o.nutrients), ...model.pool.map((p) => p.nutrients), ...Object.values(model.ingredientNutrients ?? {}), ...Object.values(model.mealNutrients)];
+  const sources = [
+    ...model.options.map((o) => o.nutrients),
+    ...model.pool.map((p) => p.nutrients),
+    ...Object.values(model.ingredientNutrients ?? {}),
+    ...Object.values(model.mealNutrients),
+  ];
   return goals.filter((g) => sources.some((n) => n[g.key] !== undefined));
 }
 
 // Anything unapproved and the "1 meal" stubs are never suggested, whoever added them.
 function suggestable(adjustments: Adjustment[]): Adjustment[] {
-  const ok = new Set(listIngredients().filter((i) => i.status === "approved" && i.serving !== STUB_SERVING).map((i) => i.id));
+  const ok = new Set(
+    listIngredients()
+      .filter((i) => i.status === "approved" && i.serving !== STUB_SERVING)
+      .map((i) => i.id),
+  );
   return adjustments.filter((a) => a.kind !== "add" || a.ingredientId === null || ok.has(a.ingredientId));
 }
 
@@ -83,18 +94,34 @@ export function goalsFor(want: VersionKey, focus: NutrientKey[] | null): Goal[] 
     const target = t?.daily ?? null;
     if (!t || !target) return [];
     const base = WEIGHTS[n.key] ?? (t.type === "no_more_than" ? 3 : 1);
-    return [{ key: n.key, target, type: t.type, weight: focus?.includes(n.key) ? base * FOCUS_BOOST : base, okUpTo: okUpTo(tolerances[n.key], ceilings[n.key]), hardCeiling: ceilings[n.key] }];
+    return [
+      {
+        key: n.key,
+        target,
+        type: t.type,
+        weight: focus?.includes(n.key) ? base * FOCUS_BOOST : base,
+        okUpTo: okUpTo(tolerances[n.key], ceilings[n.key]),
+        hardCeiling: ceilings[n.key],
+      },
+    ];
   });
 }
 
-const normal = (list: Adjustment[]) => list.map((a) => {
-  if (a.kind === "add") return `add|${a.slotId}|${a.ingredientId}|${a.mealId}|${a.qty}`;
-  return `${a.kind}|${a.optionId}|${a.kind === "scale" ? a.factor : ""}`;
-}).sort().join(";");
+const normal = (list: Adjustment[]) =>
+  list
+    .map((a) => {
+      if (a.kind === "add") return `add|${a.slotId}|${a.ingredientId}|${a.mealId}|${a.qty}`;
+      return `${a.kind}|${a.optionId}|${a.kind === "scale" ? a.factor : ""}`;
+    })
+    .sort()
+    .join(";");
 
 function insertProposal(versionId: number, kind: "fix" | "generate", adjustments: Adjustment[], baseline: Adjustment[], before: object, after: object, note: string): number {
-  return Number(getDb().prepare("INSERT INTO proposals (version_id, kind, adjustments, base_adjustments, totals_before, totals_after, note) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(versionId, kind, JSON.stringify(adjustments), JSON.stringify(baseline), JSON.stringify(before), JSON.stringify(after), note).lastInsertRowid);
+  return Number(
+    getDb()
+      .prepare("INSERT INTO proposals (version_id, kind, adjustments, base_adjustments, totals_before, totals_after, note) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(versionId, kind, JSON.stringify(adjustments), JSON.stringify(baseline), JSON.stringify(before), JSON.stringify(after), note).lastInsertRowid,
+  );
 }
 
 function versionOf(versionId: number): { day: Day; version: Day["versions"][number] } | undefined {
@@ -150,7 +177,9 @@ export function createFixAllProposals(): number[] {
 // Applies a proposal's changes to its version in one go. Returns why it couldn't, or null when applied.
 export function acceptProposal(id: number): string | null {
   const db = getDb();
-  const p = db.prepare("SELECT version_id, adjustments, base_adjustments, status FROM proposals WHERE id = ?").get(id) as { version_id: number; adjustments: string; base_adjustments: string; status: string } | undefined;
+  const p = db.prepare("SELECT version_id, adjustments, base_adjustments, status FROM proposals WHERE id = ?").get(id) as
+    | { version_id: number; adjustments: string; base_adjustments: string; status: string }
+    | undefined;
   if (p?.status !== "pending") return "That suggestion is no longer waiting for review.";
   const now = versionOf(p.version_id);
   if (!now || normal(now.version.adjustments) !== normal(JSON.parse(p.base_adjustments) as Adjustment[])) {
@@ -190,56 +219,85 @@ export function describeChanges(base: Slot[], current: Adjustment[], proposed: A
   const nameOf = (a: Extract<Adjustment, { kind: "add" }>) => (a.ingredientId !== null ? foods.get(a.ingredientId)?.name : undefined) ?? "a food";
   const lines: string[] = [];
 
-  const before = adds(current), after = adds(proposed);
+  const before = adds(current),
+    after = adds(proposed);
   for (const [key, a] of after) {
     const old = before.get(key) as Extract<Adjustment, { kind: "add" }> | undefined;
     const serving = a.ingredientId !== null ? foods.get(a.ingredientId)?.serving : undefined;
     if (!old) lines.push(`Add ${a.qty} × ${nameOf(a)}${serving ? ` (${serving})` : ""} to ${slotName.get(a.slotId)}`);
     else if (old.qty !== a.qty) lines.push(`Change ${nameOf(a)} in ${slotName.get(a.slotId)} from ${old.qty} to ${a.qty}`);
   }
-  for (const [key, a] of before) if (!after.has(key)) lines.push(`Take ${nameOf(a as Extract<Adjustment, { kind: "add" }>)} out of ${slotName.get((a as { slotId: number }).slotId)}`);
+  for (const [key, a] of before)
+    if (!after.has(key)) lines.push(`Take ${nameOf(a as Extract<Adjustment, { kind: "add" }>)} out of ${slotName.get((a as { slotId: number }).slotId)}`);
 
   const scales = (list: Adjustment[]) => new Map(list.flatMap((a) => (a.kind === "scale" ? [[a.optionId, a.factor] as const] : [])));
-  const scaleBefore = scales(current), scaleAfter = scales(proposed);
-  for (const [optionId, factor] of scaleAfter) if (scaleBefore.get(optionId) !== factor) lines.push(`${factor < 1 ? "Shrink" : "Enlarge"} ${meals.get(optionId)} to ${portion(factor)}`);
+  const scaleBefore = scales(current),
+    scaleAfter = scales(proposed);
+  for (const [optionId, factor] of scaleAfter)
+    if (scaleBefore.get(optionId) !== factor) lines.push(`${factor < 1 ? "Shrink" : "Enlarge"} ${meals.get(optionId)} to ${portion(factor)}`);
   for (const optionId of scaleBefore.keys()) if (!scaleAfter.has(optionId)) lines.push(`Back to a full portion of ${meals.get(optionId)}`);
 
   const gone = (list: Adjustment[]) => new Set(list.flatMap((a) => (a.kind === "remove" ? [a.optionId] : [])));
-  const goneBefore = gone(current), goneAfter = gone(proposed);
+  const goneBefore = gone(current),
+    goneAfter = gone(proposed);
   for (const optionId of goneAfter) if (!goneBefore.has(optionId)) lines.push(`Drop ${meals.get(optionId)}`);
   for (const optionId of goneBefore) if (!goneAfter.has(optionId)) lines.push(`Bring back ${meals.get(optionId)}`);
 
   const slotOfOption = new Map(base.flatMap((s) => s.parts.flatMap((p) => p.options.map((o) => [o.optionId, s.name] as const))));
   const plans = (list: Adjustment[]) => new Set(list.flatMap((a) => (a.kind === "plan" ? [a.optionId] : [])));
-  const plansBefore = plans(current), plansAfter = plans(proposed);
+  const plansBefore = plans(current),
+    plansAfter = plans(proposed);
   for (const optionId of plansAfter) if (!plansBefore.has(optionId)) lines.push(`Plan ${meals.get(optionId)} for ${slotOfOption.get(optionId)}`);
-  for (const optionId of plansBefore) if (!plansAfter.has(optionId)) lines.push(`Stop planning ${meals.get(optionId)} for ${slotOfOption.get(optionId)}; the base day's choice applies`);
+  for (const optionId of plansBefore)
+    if (!plansAfter.has(optionId)) lines.push(`Stop planning ${meals.get(optionId)} for ${slotOfOption.get(optionId)}; the base day's choice applies`);
   return lines;
 }
 
 export type ProposalView = {
-  id: number; kind: "fix" | "generate"; versionLabel: string; versionHref: string; focus: string;
-  changes: string[]; rows: { label: string; unit: string; target: number; before: number; after: number }[];
+  id: number;
+  kind: "fix" | "generate";
+  versionLabel: string;
+  versionHref: string;
+  focus: string;
+  changes: string[];
+  rows: { label: string; unit: string; target: number; before: number; after: number }[];
 };
 
 // Everything waiting for review, ready to show: what would change in words, and how the numbers would move against the targets.
 export function listPendingProposals(): ProposalView[] {
-  const rows = getDb().prepare("SELECT id, version_id, kind, adjustments, totals_before, totals_after, note FROM proposals WHERE status = 'pending' ORDER BY id").all() as
-    { id: number; version_id: number; kind: "fix" | "generate"; adjustments: string; totals_before: string; totals_after: string; note: string }[];
+  const rows = getDb().prepare("SELECT id, version_id, kind, adjustments, totals_before, totals_after, note FROM proposals WHERE status = 'pending' ORDER BY id").all() as {
+    id: number;
+    version_id: number;
+    kind: "fix" | "generate";
+    adjustments: string;
+    totals_before: string;
+    totals_after: string;
+    note: string;
+  }[];
   const foods = new Map(listIngredients().map((i) => [i.id, { name: i.name, serving: i.serving }]));
   return rows.flatMap((r) => {
     const found = versionOf(r.version_id);
     if (!found) return [];
     const { day, version } = found;
-    const before = JSON.parse(r.totals_before) as Record<string, number>, after = JSON.parse(r.totals_after) as Record<string, number>;
+    const before = JSON.parse(r.totals_before) as Record<string, number>,
+      after = JSON.parse(r.totals_after) as Record<string, number>;
     // Calories and macros always; anything else only when its status (good, close, bad) changes.
-    const shown = goalsFor(version, null).filter((g) => HEADLINE.has(g.key)
-      || judge(before[g.key] ?? 0, g.target, g.type).verdict !== judge(after[g.key] ?? 0, g.target, g.type).verdict);
-    return [{
-      id: r.id, kind: r.kind, versionLabel: versionLabel(version),
-      versionHref: `/days/${day.id}?goal=${version.goal}`, focus: r.note,
-      changes: describeChanges(day.slots, version.adjustments, JSON.parse(r.adjustments) as Adjustment[], foods),
-      rows: shown.map((g) => { const n = NUTRIENTS.find((x) => x.key === g.key)!; return { label: n.label, unit: n.unit, target: g.target, before: before[g.key] ?? 0, after: after[g.key] ?? 0 }; }),
-    }];
+    const shown = goalsFor(version, null).filter(
+      (g) => HEADLINE.has(g.key) || judge(before[g.key] ?? 0, g.target, g.type).verdict !== judge(after[g.key] ?? 0, g.target, g.type).verdict,
+    );
+    return [
+      {
+        id: r.id,
+        kind: r.kind,
+        versionLabel: versionLabel(version),
+        versionHref: `/days/${day.id}?goal=${version.goal}`,
+        focus: r.note,
+        changes: describeChanges(day.slots, version.adjustments, JSON.parse(r.adjustments) as Adjustment[], foods),
+        rows: shown.map((g) => {
+          const n = NUTRIENTS.find((x) => x.key === g.key)!;
+          return { label: n.label, unit: n.unit, target: g.target, before: before[g.key] ?? 0, after: after[g.key] ?? 0 };
+        }),
+      },
+    ];
   });
 }

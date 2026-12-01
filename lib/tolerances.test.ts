@@ -8,7 +8,9 @@ process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { listTolerances, setTolerance } = await import("./tolerances.ts");
 
-test.after(() => { for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true }); });
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
 
 const db = getDb();
 db.prepare("INSERT INTO targets (nutrient, daily, type) VALUES ('protein', 105, NULL), ('sodium', 2300, 'no_more_than'), ('fiber', 28, 'at_least')").run();

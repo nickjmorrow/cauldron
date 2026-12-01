@@ -8,9 +8,12 @@ import { RenameLabel } from "../rename.tsx";
 import { mealBoard, mealSlots, nextMealSort, slotTotals, parseMealSort, sortMeals, firstDir, type MealSort, type MealSortKey } from "../../lib/meal-list.ts";
 
 const COLUMNS: { key: MealSortKey; label: string; numeric?: boolean }[] = [
-  { key: "name", label: "Meal" }, { key: "slot", label: "Usually" },
-  { key: "calories", label: "kcal", numeric: true }, { key: "protein", label: "Protein g", numeric: true },
-  { key: "carbs", label: "Carbs g", numeric: true }, { key: "fat", label: "Fat g", numeric: true },
+  { key: "name", label: "Meal" },
+  { key: "slot", label: "Usually" },
+  { key: "calories", label: "kcal", numeric: true },
+  { key: "protein", label: "Protein g", numeric: true },
+  { key: "carbs", label: "Carbs g", numeric: true },
+  { key: "fat", label: "Fat g", numeric: true },
 ];
 
 export default async function Meals({ searchParams }: { searchParams: Promise<{ show?: string; slot?: string; sort?: string; dir?: string }> }) {
@@ -28,8 +31,9 @@ export default async function Meals({ searchParams }: { searchParams: Promise<{ 
   const meals = sortMeals(slot ? inFilter.filter((m) => m.typical_slot === slot) : inFilter, sort);
   // The day's own meals are drawn the way the day is built (below); every other meal is a row in the table.
   // What an approved version adds to a slot (a second breakfast when bulking) belongs to that slot, as a sometimes.
-  const extras = onlyDay.versions.filter((v) => v.status === "approved").flatMap((v) =>
-    v.adjustments.flatMap((a) => (a.kind === "add" && a.mealId !== null ? [{ slotId: a.slotId, mealId: a.mealId, version: v.goal }] : [])));
+  const extras = onlyDay.versions
+    .filter((v) => v.status === "approved")
+    .flatMap((v) => v.adjustments.flatMap((a) => (a.kind === "add" && a.mealId !== null ? [{ slotId: a.slotId, mealId: a.mealId, version: v.goal }] : [])));
   const board = mealBoard(meals, onlyDay.slots, extras);
   const capitalise = (word: string) => word[0].toUpperCase() + word.slice(1);
   type Listed = (typeof meals)[number];
@@ -40,7 +44,16 @@ export default async function Meals({ searchParams }: { searchParams: Promise<{ 
       {on && <span className="sr-only"> (planned)</span>}
       {m.status === "proposed" && <span className="badge proposed">proposed</span>}
       <span className="menu-dots" aria-hidden="true" />
-      <span className="menu-kcal">{m.items.length === 0 ? "–" : <>{round(m.totals.calories)}{roomy ? ` · ${round(m.totals.protein)} g protein` : <span className="sr-only"> kcal</span>}</>}</span>
+      <span className="menu-kcal">
+        {m.items.length === 0 ? (
+          "–"
+        ) : (
+          <>
+            {round(m.totals.calories)}
+            {roomy ? ` · ${round(m.totals.protein)} g protein` : <span className="sr-only"> kcal</span>}
+          </>
+        )}
+      </span>
     </div>
   );
   const round = (n: number | undefined) => Math.round(n ?? 0);
@@ -58,14 +71,23 @@ export default async function Meals({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <h1>Meals</h1>
-      <p className="lede">A meal is a list of ingredients with quantities, and how it's cooked. The typical day picks from these; mark the ones you cook now and then (cookies, a stew) as occasional on the meal's page.</p>
+      <p className="lede">
+        A meal is a list of ingredients with quantities, and how it's cooked. The typical day picks from these; mark the ones you cook now and then (cookies, a stew) as occasional
+        on the meal's page.
+      </p>
       <div className="row" style={{ marginBottom: 14 }}>
         <UseFilterToggle current={filter} counts={countByUse(everything, use)} href={(f) => href({ show: f, slot })} />
       </div>
       {slots.length > 1 && (
         <div className="recipe-filters" role="group" aria-label="Usually eaten at">
-          <Link href={href({})} className="shop-reason" aria-pressed={!slot} replace>Any time</Link>
-          {slots.map((s) => <Link key={s} href={href({ slot: s })} className="shop-reason" aria-pressed={slot === s} replace>{s}</Link>)}
+          <Link href={href({})} className="shop-reason" aria-pressed={!slot} replace>
+            Any time
+          </Link>
+          {slots.map((s) => (
+            <Link key={s} href={href({ slot: s })} className="shop-reason" aria-pressed={slot === s} replace>
+              {s}
+            </Link>
+          ))}
         </div>
       )}
       {board.slots.length > 0 && (
@@ -77,18 +99,31 @@ export default async function Meals({ searchParams }: { searchParams: Promise<{ 
             return (
               <section key={slot.id} className="menu-slot" aria-labelledby={`menu-${slot.id}`}>
                 <div>
-                  <h2 id={`menu-${slot.id}`} className="menu-name">{slot.name}</h2>
+                  <h2 id={`menu-${slot.id}`} className="menu-name">
+                    {slot.name}
+                  </h2>
                   {slot.parts.length > 0 && (
-                    <p className="menu-total"><b>{round(kcal.planned)}</b> kcal as planned
-                      {swaps && <span>{round(kcal.low)} to {round(kcal.high)} across the swaps</span>}</p>
+                    <p className="menu-total">
+                      <b>{round(kcal.planned)}</b> kcal as planned
+                      {swaps && (
+                        <span>
+                          {round(kcal.low)} to {round(kcal.high)} across the swaps
+                        </span>
+                      )}
+                    </p>
                   )}
                 </div>
                 <ol className="menu-parts">
                   {slot.parts.map((part, index) => (
                     <li key={part.part} className="menu-part">
-                      <h3>{index > 0 && <i>with </i>}
-                        <RenameLabel id={part.part} name={part.name} action={renamePart.bind(null, slot.id)}
-                          unnamed={<span className="unnamed">{part.meals.length > 1 ? `One of ${part.meals.length}` : "Every time"}</span>} />
+                      <h3>
+                        {index > 0 && <i>with </i>}
+                        <RenameLabel
+                          id={part.part}
+                          name={part.name}
+                          action={renamePart.bind(null, slot.id)}
+                          unnamed={<span className="unnamed">{part.meals.length > 1 ? `One of ${part.meals.length}` : "Every time"}</span>}
+                        />
                       </h3>
                       {part.meals.map((m, n) => (
                         <div key={m.id}>
@@ -100,8 +135,13 @@ export default async function Meals({ searchParams }: { searchParams: Promise<{ 
                   ))}
                   {slot.sometimes.length > 0 && (
                     <li className="menu-part sometimes">
-                      <h3><i>sometimes with </i>{[...new Set(slot.sometimes.flatMap((e) => e.versions))].map(capitalise).join(", ")} only</h3>
-                      {slot.sometimes.map((e) => <div key={e.meal.id}>{dish(e.meal, false, roomy)}</div>)}
+                      <h3>
+                        <i>sometimes with </i>
+                        {[...new Set(slot.sometimes.flatMap((e) => e.versions))].map(capitalise).join(", ")} only
+                      </h3>
+                      {slot.sometimes.map((e) => (
+                        <div key={e.meal.id}>{dish(e.meal, false, roomy)}</div>
+                      ))}
                     </li>
                   )}
                 </ol>
@@ -112,31 +152,42 @@ export default async function Meals({ searchParams }: { searchParams: Promise<{ 
       )}
       {board.slots.length > 0 && board.rest.length > 0 && <h2>{filter === "day" ? "Also in the day" : "Other meals"}</h2>}
       {board.rest.length > 0 && (
-      <div className="table-wrap">
-        <table>
-          <thead><tr>
-            {COLUMNS.map((c) => {
-              const sorted = sort.key === c.key;
-              return (
-                <th key={c.key} className={c.numeric ? "num" : undefined} aria-sort={sorted ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
-                  <Link href={href({ slot, sort: nextMealSort(sort, c.key) })} className="sort" replace>{c.label}{sorted && <span aria-hidden="true">{sort.dir === "asc" ? " ▲" : " ▼"}</span>}</Link>
-                </th>
-              );
-            })}
-          </tr></thead>
-          <tbody>
-            {board.rest.map((m) => (
-              <tr key={m.id} className={m.status}>
-                <td><Link href={`/meals/${m.id}`}>{m.name}</Link>
-                  {m.status === "proposed" && <span className="badge proposed">proposed</span>}
-                  {filter === "all" && <UseTag use={use(m)} />}</td>
-                <td className="muted">{m.typical_slot}</td>
-                {(["calories", "protein", "carbs", "fat"] as const).map((k) => <td key={k} className="num">{m.items.length === 0 ? "–" : round(m.totals[k])}</td>)}
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {COLUMNS.map((c) => {
+                  const sorted = sort.key === c.key;
+                  return (
+                    <th key={c.key} className={c.numeric ? "num" : undefined} aria-sort={sorted ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+                      <Link href={href({ slot, sort: nextMealSort(sort, c.key) })} className="sort" replace>
+                        {c.label}
+                        {sorted && <span aria-hidden="true">{sort.dir === "asc" ? " ▲" : " ▼"}</span>}
+                      </Link>
+                    </th>
+                  );
+                })}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {board.rest.map((m) => (
+                <tr key={m.id} className={m.status}>
+                  <td>
+                    <Link href={`/meals/${m.id}`}>{m.name}</Link>
+                    {m.status === "proposed" && <span className="badge proposed">proposed</span>}
+                    {filter === "all" && <UseTag use={use(m)} />}
+                  </td>
+                  <td className="muted">{m.typical_slot}</td>
+                  {(["calories", "protein", "carbs", "fat"] as const).map((k) => (
+                    <td key={k} className="num">
+                      {m.items.length === 0 ? "–" : round(m.totals[k])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <form action={createMeal} className="add">
         <input name="name" aria-label="Meal name" placeholder="New meal name" required />

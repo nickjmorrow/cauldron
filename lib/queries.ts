@@ -8,8 +8,16 @@ import { resolveVersion, type Adjustment, type OptionAdjust } from "./resolve.ts
 
 export type Status = "proposed" | "approved";
 export type Ingredient = {
-  id: number; name: string; serving: string; source: string; fdc_id: number | null;
-  notes: string; status: Status; nutrients: Nutrients; category: string; aisle: string;
+  id: number;
+  name: string;
+  serving: string;
+  source: string;
+  fdc_id: number | null;
+  notes: string;
+  status: Status;
+  nutrients: Nutrients;
+  category: string;
+  aisle: string;
 };
 export type Meal = { id: number; name: string; typical_slot: string; source: string; notes: string; status: Status; occasional: number };
 export type MealWithTotals = Meal & { totals: Nutrients; items: { ingredient: Ingredient; qty: number }[] };
@@ -25,16 +33,16 @@ const toIngredient = (r: Row): Ingredient => ({
 export const STUB_SERVING = "1 meal";
 
 export function listIngredients(status?: Status): Ingredient[] {
-  const rows = status
-    ? getDb().prepare("SELECT * FROM ingredients WHERE status = ? ORDER BY name").all(status)
-    : getDb().prepare("SELECT * FROM ingredients ORDER BY name").all();
+  const rows = status ? getDb().prepare("SELECT * FROM ingredients WHERE status = ? ORDER BY name").all(status) : getDb().prepare("SELECT * FROM ingredients ORDER BY name").all();
   return rows.map(toIngredient).filter((i) => i.serving !== STUB_SERVING);
 }
 
 // The meals each ingredient is in, by ingredient id, meals A to Z.
 export function mealsUsing(): Map<number, { id: number; name: string }[]> {
-  const rows = getDb().prepare(`SELECT mi.ingredient_id, m.id, m.name FROM meal_items mi JOIN meals m ON m.id = mi.meal_id
-    ORDER BY m.name COLLATE NOCASE`).all() as { ingredient_id: number; id: number; name: string }[];
+  const rows = getDb()
+    .prepare(`SELECT mi.ingredient_id, m.id, m.name FROM meal_items mi JOIN meals m ON m.id = mi.meal_id
+    ORDER BY m.name COLLATE NOCASE`)
+    .all() as { ingredient_id: number; id: number; name: string }[];
   const used = new Map<number, { id: number; name: string }[]>();
   for (const r of rows) used.set(r.ingredient_id, [...(used.get(r.ingredient_id) ?? []), { id: r.id, name: r.name }]);
   return used;
@@ -44,9 +52,7 @@ export function getMeal(id: number): MealWithTotals | undefined {
   const db = getDb();
   const meal = db.prepare("SELECT * FROM meals WHERE id = ?").get(id) as unknown as Meal | undefined;
   if (!meal) return undefined;
-  const rows = db.prepare(
-    "SELECT i.*, mi.qty AS qty FROM meal_items mi JOIN ingredients i ON i.id = mi.ingredient_id WHERE mi.meal_id = ? ORDER BY i.name",
-  ).all(id);
+  const rows = db.prepare("SELECT i.*, mi.qty AS qty FROM meal_items mi JOIN ingredients i ON i.id = mi.ingredient_id WHERE mi.meal_id = ? ORDER BY i.name").all(id);
   const items = rows.map((r) => ({ ingredient: toIngredient(r), qty: r.qty as number }));
   // Only approved ingredients count; a proposed one shows in the meal but not in totals.
   const totals = mealTotals(items.filter((i) => i.ingredient.status === "approved").map((i) => ({ nutrients: i.ingredient.nutrients, qty: i.qty })));
@@ -87,12 +93,21 @@ function loadSlots(dayId: number): Slot[] {
 }
 
 function loadAdjustments(versionId: number): Adjustment[] {
-  const rows = getDb().prepare("SELECT id, kind, option_id, slot_id, meal_id, ingredient_id, qty, factor FROM version_adjustments WHERE version_id = ? ORDER BY id").all(versionId) as Row[];
+  const rows = getDb()
+    .prepare("SELECT id, kind, option_id, slot_id, meal_id, ingredient_id, qty, factor FROM version_adjustments WHERE version_id = ? ORDER BY id")
+    .all(versionId) as Row[];
   return rows.map((r): Adjustment => {
     if (r.kind === "remove") return { id: r.id as number, kind: "remove", optionId: r.option_id as number };
     if (r.kind === "scale") return { id: r.id as number, kind: "scale", optionId: r.option_id as number, factor: r.factor as number };
     if (r.kind === "plan") return { id: r.id as number, kind: "plan", optionId: r.option_id as number };
-    return { id: r.id as number, kind: "add", slotId: r.slot_id as number, mealId: r.meal_id as number | null, ingredientId: r.ingredient_id as number | null, qty: r.qty as number };
+    return {
+      id: r.id as number,
+      kind: "add",
+      slotId: r.slot_id as number,
+      mealId: r.meal_id as number | null,
+      ingredientId: r.ingredient_id as number | null,
+      qty: r.qty as number,
+    };
   });
 }
 
@@ -110,8 +125,12 @@ export function getDay(id: number): Day | undefined {
     versions: versions.map((v) => {
       const adjustments = loadAdjustments(v.id as number);
       return {
-        id: v.id as number, dayId: v.day_id as number, goal: v.goal as Goal, status: v.status as Status,
-        adjustments, slots: resolveVersion(slots, adjustments, lookup),
+        id: v.id as number,
+        dayId: v.day_id as number,
+        goal: v.goal as Goal,
+        status: v.status as Status,
+        adjustments,
+        slots: resolveVersion(slots, adjustments, lookup),
       };
     }),
   };
@@ -122,7 +141,8 @@ export function getDay(id: number): Day | undefined {
 export function namePart(slotId: number, part: number, name: string): void {
   const db = getDb();
   if (!name.trim()) db.prepare("DELETE FROM slot_part_names WHERE slot_id = ? AND part = ?").run(slotId, part);
-  else db.prepare("INSERT INTO slot_part_names (slot_id, part, name) VALUES (?, ?, ?) ON CONFLICT (slot_id, part) DO UPDATE SET name = excluded.name").run(slotId, part, name.trim());
+  else
+    db.prepare("INSERT INTO slot_part_names (slot_id, part, name) VALUES (?, ?, ?) ON CONFLICT (slot_id, part) DO UPDATE SET name = excluded.name").run(slotId, part, name.trim());
 }
 
 export function getOnlyDay(): Day {
@@ -145,10 +165,11 @@ export function describeSlot(slot: Slot): string {
 // The typical day: every variation of a meal eaten equally often, so each part counts as the average of its options.
 export function averageTotals(slots: Slot[]): Nutrients {
   const total: Record<string, number> = {};
-  for (const slot of slots) for (const part of slot.parts) {
-    if (!part.options.length) continue;
-    for (const option of part.options) for (const [k, v] of Object.entries(option.meal.totals)) total[k] = (total[k] ?? 0) + (v as number) / part.options.length;
-  }
+  for (const slot of slots)
+    for (const part of slot.parts) {
+      if (!part.options.length) continue;
+      for (const option of part.options) for (const [k, v] of Object.entries(option.meal.totals)) total[k] = (total[k] ?? 0) + (v as number) / part.options.length;
+    }
   return total as Nutrients;
 }
 
@@ -171,9 +192,7 @@ export function listTargets(goal: Goal): Record<string, Target> {
 
 // Recomputes the calories and macro targets for every goal from the profile.
 export function saveGoalTargets(profile: Profile) {
-  const set = getDb().prepare(
-    "INSERT INTO goal_targets (goal, nutrient, daily) VALUES (?, ?, ?) ON CONFLICT(goal, nutrient) DO UPDATE SET daily = excluded.daily",
-  );
+  const set = getDb().prepare("INSERT INTO goal_targets (goal, nutrient, daily) VALUES (?, ?, ?) ON CONFLICT(goal, nutrient) DO UPDATE SET daily = excluded.daily");
   for (const r of goalTargetRows(profile)) set.run(r.goal, r.nutrient, r.daily);
 }
 
@@ -183,10 +202,12 @@ export function versionExists(dayId: number, goal: Goal): boolean {
 
 // Copies one version's adjustments onto another, so a new version starts out like an existing one.
 function copyAdjustments(from: number, to: number) {
-  getDb().prepare(
-    `INSERT INTO version_adjustments (version_id, kind, option_id, slot_id, meal_id, ingredient_id, qty, factor)
+  getDb()
+    .prepare(
+      `INSERT INTO version_adjustments (version_id, kind, option_id, slot_id, meal_id, ingredient_id, qty, factor)
      SELECT ?, kind, option_id, slot_id, meal_id, ingredient_id, qty, factor FROM version_adjustments WHERE version_id = ?`,
-  ).run(to, from);
+    )
+    .run(to, from);
 }
 
 // No transaction of its own: callers that already hold one use this.
@@ -219,9 +240,13 @@ export function rejectVersion(id: number) {
 
 // Things waiting for approval: ingredients, meals, day versions, suggested changes and liked foods.
 export function pendingCount(): number {
-  return (getDb().prepare(
-    "SELECT (SELECT COUNT(*) FROM ingredients WHERE status='proposed') + (SELECT COUNT(*) FROM meals WHERE status='proposed') + (SELECT COUNT(*) FROM day_versions WHERE status='proposed') + (SELECT COUNT(*) FROM proposals WHERE status='pending') + (SELECT COUNT(*) FROM liked_foods WHERE status='proposed') AS n",
-  ).get() as { n: number }).n;
+  return (
+    getDb()
+      .prepare(
+        "SELECT (SELECT COUNT(*) FROM ingredients WHERE status='proposed') + (SELECT COUNT(*) FROM meals WHERE status='proposed') + (SELECT COUNT(*) FROM day_versions WHERE status='proposed') + (SELECT COUNT(*) FROM proposals WHERE status='pending') + (SELECT COUNT(*) FROM liked_foods WHERE status='proposed') AS n",
+      )
+      .get() as { n: number }
+  ).n;
 }
 
 export type Location = { id: number; parent_id: number | null; name: string; position: number };
@@ -245,12 +270,14 @@ export function listPlacements(): Placement[] {
 // What the Day tab actually uses: meals in the base day or added to an approved version, and every ingredient in them
 // (fixed-total meal stand-ins included), so the other pages can hide the rest of the collection.
 export function inUse(day: Day): { meals: Set<number>; ingredients: Set<number> } {
-  const meals = new Set<number>(), ingredients = new Set<number>();
+  const meals = new Set<number>(),
+    ingredients = new Set<number>();
   for (const slot of [...day.slots, ...day.versions.filter((v) => v.status === "approved").flatMap((v) => v.slots)]) {
-    for (const part of slot.parts) for (const option of part.options) {
-      if (option.meal.id > 0) meals.add(option.meal.id);
-      for (const item of option.meal.items) ingredients.add(item.ingredient.id);
-    }
+    for (const part of slot.parts)
+      for (const option of part.options) {
+        if (option.meal.id > 0) meals.add(option.meal.id);
+        for (const item of option.meal.items) ingredients.add(item.ingredient.id);
+      }
   }
   return { meals, ingredients };
 }
@@ -278,12 +305,14 @@ export function dayIngredients(day: Day): Ingredient[] {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-
 export function getProfile(): Profile | null {
   const r = getDb().prepare("SELECT * FROM profile WHERE id = 1").get() as Row | undefined;
   if (!r) return null;
   return {
-    age: r.age as number, sex: r.sex as Profile["sex"], heightCm: r.height_cm as number, weightKg: r.weight_kg as number,
+    age: r.age as number,
+    sex: r.sex as Profile["sex"],
+    heightCm: r.height_cm as number,
+    weightKg: r.weight_kg as number,
     workoutDays: r.workout_days as number,
   };
 }

@@ -5,8 +5,31 @@ import { rmSync } from "node:fs";
 // Own database file, so the real one is never touched.
 const FILE = "data/test-shopping.db";
 process.env.CAULDRON_DB = FILE;
-const { addItem, updateItem, removeItem, clearDone, listItems, groupItems, parseChange, aisleTitle, NO_AISLE, INBOX, NO_REASON, setPhoto, finishLookup, markLookingUp, getPhoto, removePhoto,
-  isShown, isShownWithFocus, getHidden, setHidden, parseHidden, listReasons, shoppingList } = await import("./shopping.ts");
+const {
+  addItem,
+  updateItem,
+  removeItem,
+  clearDone,
+  listItems,
+  groupItems,
+  parseChange,
+  aisleTitle,
+  NO_AISLE,
+  INBOX,
+  NO_REASON,
+  setPhoto,
+  finishLookup,
+  markLookingUp,
+  getPhoto,
+  removePhoto,
+  isShown,
+  isShownWithFocus,
+  getHidden,
+  setHidden,
+  parseHidden,
+  listReasons,
+  shoppingList,
+} = await import("./shopping.ts");
 const { PHOTOS_DIR, getDb } = await import("./db.ts");
 const { parseRecipe, saveRecipe } = await import("./recipes.ts");
 type RecipeInput = import("./recipes.ts").RecipeInput;
@@ -16,31 +39,73 @@ test.after(() => {
   rmSync(PHOTOS_DIR, { recursive: true, force: true });
 });
 
-const item = (name: string, aisle = "", extra: { done?: boolean; looking?: boolean; meals?: string[] } = {}) =>
-  ({ id: 0, name, qty: "", aisle, done: false, note: "", photo: "", aisleFrom: "", looking: false, meals: [] as string[], ...extra });
+const item = (name: string, aisle = "", extra: { done?: boolean; looking?: boolean; meals?: string[] } = {}) => ({
+  id: 0,
+  name,
+  qty: "",
+  aisle,
+  done: false,
+  note: "",
+  photo: "",
+  aisleFrom: "",
+  looking: false,
+  meals: [] as string[],
+  ...extra,
+});
 
 test("numbered aisles come first in walking order, then named areas, then items with no aisle", () => {
   const list = groupItems([
-    item("Rice", "10"), item("Apples", "Produce"), item("Soy sauce", "4"), item("Mystery"), item("Bread", "2"),
-    item("Sponges", "7", { meals: ["Later"] }), item("Noodles", "4"),
+    item("Rice", "10"),
+    item("Apples", "Produce"),
+    item("Soy sauce", "4"),
+    item("Mystery"),
+    item("Bread", "2"),
+    item("Sponges", "7", { meals: ["Later"] }),
+    item("Noodles", "4"),
   ]);
-  assert.deepEqual(list.groups.map((g) => [g.title, g.items.map((i) => i.name)]), [
-    ["Aisle 2", ["Bread"]], ["Aisle 4", ["Noodles", "Soy sauce"]], ["Aisle 7", ["Sponges"]], ["Aisle 10", ["Rice"]],
-    ["Produce", ["Apples"]], [NO_AISLE, ["Mystery"]],
-  ]);
+  assert.deepEqual(
+    list.groups.map((g) => [g.title, g.items.map((i) => i.name)]),
+    [
+      ["Aisle 2", ["Bread"]],
+      ["Aisle 4", ["Noodles", "Soy sauce"]],
+      ["Aisle 7", ["Sponges"]],
+      ["Aisle 10", ["Rice"]],
+      ["Produce", ["Apples"]],
+      [NO_AISLE, ["Mystery"]],
+    ],
+  );
 });
 
 test("done items leave their group and are listed apart; empty groups are left out", () => {
   const list = groupItems([item("Bread", "2", { done: true }), item("Milk", "3")]);
-  assert.deepEqual(list.groups.map((g) => g.title), ["Aisle 3"]);
-  assert.deepEqual(list.done.map((i) => i.name), ["Bread"]);
+  assert.deepEqual(
+    list.groups.map((g) => g.title),
+    ["Aisle 3"],
+  );
+  assert.deepEqual(
+    list.done.map((i) => i.name),
+    ["Bread"],
+  );
 });
 
 test("kept items stay in their aisle, still done, until the list is tidied", () => {
-  const items = [{ ...item("Bread", "2", { done: true }), id: 1 }, { ...item("Butter", "2", { done: true }), id: 2 }, { ...item("Milk", "3"), id: 3 }];
+  const items = [
+    { ...item("Bread", "2", { done: true }), id: 1 },
+    { ...item("Butter", "2", { done: true }), id: 2 },
+    { ...item("Milk", "3"), id: 3 },
+  ];
   const list = groupItems(items, {}, new Set([1]));
-  assert.deepEqual(list.groups.map((g) => [g.title, g.items.map((i) => [i.name, i.done])]), [["Aisle 2", [["Bread", true]]], ["Aisle 3", [["Milk", false]]]]);
-  assert.deepEqual(list.done.map((i) => i.name), ["Butter"]);
+  assert.deepEqual(
+    list.groups.map((g) => [g.title, g.items.map((i) => [i.name, i.done])]),
+    [
+      ["Aisle 2", [["Bread", true]]],
+      ["Aisle 3", [["Milk", false]]],
+    ],
+  );
+  assert.deepEqual(
+    list.done.map((i) => i.name),
+    ["Butter"],
+  );
 });
 
 test("an aisle number reads as 'Aisle n' and a named area as written", () => {
@@ -82,7 +147,10 @@ test("clearing hides done items, and the next time one is added it remembers its
   const eggs = addItem({ name: "Eggs" });
   updateItem(broth.id, { done: true });
   clearDone();
-  assert.deepEqual(listItems().map((i) => i.name), ["Eggs"]);
+  assert.deepEqual(
+    listItems().map((i) => i.name),
+    ["Eggs"],
+  );
   assert.equal(addItem({ name: "chicken broth" }).aisle, "6");
   assert.equal(addItem({ name: "Chicken broth", aisle: "9" }).aisle, "9"); // a given aisle wins
   assert.equal(addItem({ name: "Eggs" }).aisle, "Dairy & eggs"); // no aisle given or remembered: its store section
@@ -92,7 +160,10 @@ test("clearing hides done items, and the next time one is added it remembers its
 
 test("store sections sort in walking order, before other named areas", () => {
   const list = groupItems([item("Spatula", "Kitchen"), item("Hummus", "Deli"), item("Celery", "Produce"), item("Aspirin", "Pharmacy"), item("Rice", "3")]);
-  assert.deepEqual(list.groups.map((g) => g.title), ["Aisle 3", "Produce", "Deli", "Kitchen", "Pharmacy"]);
+  assert.deepEqual(
+    list.groups.map((g) => g.title),
+    ["Aisle 3", "Produce", "Deli", "Kitchen", "Pharmacy"],
+  );
 });
 
 test("a deleted item's id is never given to a new item", () => {
@@ -167,8 +238,17 @@ test("an item can say which meals it's for", () => {
 
 test("items whose aisle is being looked up wait in the Inbox, first, and leave it when the lookup ends", () => {
   const list = groupItems([item("Rice", "3"), item("Farro", "", { looking: true }), item("Capers", "Produce", { looking: true })]);
-  assert.deepEqual(list.groups.map((g) => [g.title, g.items.map((i) => i.name)]), [[INBOX, ["Capers", "Farro"]], ["Aisle 3", ["Rice"]]]);
-  assert.deepEqual(groupItems([item("Rice", "3"), item("Farro")]).groups.map((g) => g.title), ["Aisle 3", NO_AISLE]);
+  assert.deepEqual(
+    list.groups.map((g) => [g.title, g.items.map((i) => i.name)]),
+    [
+      [INBOX, ["Capers", "Farro"]],
+      ["Aisle 3", ["Rice"]],
+    ],
+  );
+  assert.deepEqual(
+    groupItems([item("Rice", "3"), item("Farro")]).groups.map((g) => g.title),
+    ["Aisle 3", NO_AISLE],
+  );
 });
 
 test("an item shows when any of its reasons is on; one with no reason follows the no-reason switch", () => {
@@ -240,4 +320,3 @@ test("items set for later before reasons existed get the reason Later, which sta
   migrateLater(db); // nothing left to move: the choice to show Later again stays
   assert.deepEqual(getHidden(), []);
 });
-

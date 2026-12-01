@@ -10,7 +10,9 @@ const LINKS = [
   { href: "/prep", label: "Prep" },
   { href: "/ingredients", label: "Ingredients" },
   { href: "/supplements", label: "Supplements" },
-  { href: "/kitchen", label: "Kitchen" },  { href: "/shopping", label: "Shopping" },  { href: "/targets", label: "Targets" },
+  { href: "/kitchen", label: "Kitchen" },
+  { href: "/shopping", label: "Shopping" },
+  { href: "/targets", label: "Targets" },
   { href: "/review", label: "Review" },
 ];
 
@@ -28,7 +30,12 @@ export function Nav({ pending }: { pending: number }) {
   );
 }
 
-export function GenerateForm({ action, placeholder, label, children }: {
+export function GenerateForm({
+  action,
+  placeholder,
+  label,
+  children,
+}: {
   action: (state: GenerateState, form: FormData) => Promise<GenerateState>;
   placeholder: string;
   label: string;
@@ -39,8 +46,14 @@ export function GenerateForm({ action, placeholder, label, children }: {
     <form action={run} className="generate">
       <input name="request" aria-label={label} placeholder={placeholder} />
       {children}
-      <button className="primary" disabled={pending}>{pending ? "Working on it…" : label}</button>
-      {state && <p className="muted generate-note" role="status">{state.message}</p>}
+      <button className="primary" disabled={pending}>
+        {pending ? "Working on it…" : label}
+      </button>
+      {state && (
+        <p className="muted generate-note" role="status">
+          {state.message}
+        </p>
+      )}
     </form>
   );
 }

@@ -10,11 +10,14 @@ test("groups follow the category order, skip empty ones, and put unknown or blan
     { name: "Odd", category: "Not a category" },
     { name: "Banana", category: "Fruit" },
   ]);
-  assert.deepEqual(groups.map((g) => [g.category, g.items.map((i) => i.name)]), [
-    ["Fruit", ["Apple", "Banana"]],
-    ["Oils & vinegars", ["Olive oil"]],
-    [UNCATEGORIZED, ["Mystery", "Odd"]],
-  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.category, g.items.map((i) => i.name)]),
+    [
+      ["Fruit", ["Apple", "Banana"]],
+      ["Oils & vinegars", ["Olive oil"]],
+      [UNCATEGORIZED, ["Mystery", "Odd"]],
+    ],
+  );
 });
 
 test("an ingredient is in the aisle it was given, else where its category is kept, else nowhere known", () => {
@@ -35,12 +38,15 @@ test("areas follow the walk through the store, each split by category; the ones 
     { name: "Carrots", aisle: "", category: "Vegetables" },
     { name: "Milk", aisle: "", category: "Milks" },
   ]);
-  assert.deepEqual(groups.map((g) => [g.area, g.count, g.groups.map((c) => `${c.category}: ${c.items.map((i) => i.name)}`)]), [
-    ["4", 2, ["Grains & bread: Pasta", "Sauces & condiments: Mustard"]],
-    ["5", 1, ["Vegetables: Canned tomatoes"]],
-    ["Produce", 2, ["Fruit: Apple", "Vegetables: Carrots"]],
-    ["Dairy & eggs", 1, ["Milks: Milk"]],
-    [HOMEMADE, 1, ["Sauces & condiments: Vinaigrette"]],
-    ["", 1, ["Spices & seasonings: Cumin"]],
-  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.area, g.count, g.groups.map((c) => `${c.category}: ${c.items.map((i) => i.name)}`)]),
+    [
+      ["4", 2, ["Grains & bread: Pasta", "Sauces & condiments: Mustard"]],
+      ["5", 1, ["Vegetables: Canned tomatoes"]],
+      ["Produce", 2, ["Fruit: Apple", "Vegetables: Carrots"]],
+      ["Dairy & eggs", 1, ["Milks: Milk"]],
+      [HOMEMADE, 1, ["Sauces & condiments: Vinaigrette"]],
+      ["", 1, ["Spices & seasonings: Cumin"]],
+    ],
+  );
 });

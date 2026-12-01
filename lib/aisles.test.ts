@@ -24,14 +24,19 @@ test("a lookup stores what Claude found, and a failure keeps the guess", async (
   assert.equal(getItem(found.id)!.aisleFrom, "store");
 
   const failed = addItem({ name: "Celery root" }, { lookUp: true });
-  await lookUp(failed.id, failed.name, async () => { throw new Error("offline"); });
+  await lookUp(failed.id, failed.name, async () => {
+    throw new Error("offline");
+  });
   assert.equal(getItem(failed.id)!.aisle, "Produce");
   assert.equal(getItem(failed.id)!.looking, false);
 });
 
 test("looking up the guessed items leaves alone the ones with a known aisle", async () => {
   const asked: string[] = [];
-  const started = lookUpGuessed(async (name) => { asked.push(name); return "5"; });
+  const started = lookUpGuessed(async (name) => {
+    asked.push(name);
+    return "5";
+  });
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(started, 1);
   assert.deepEqual(asked, ["Celery root"]);

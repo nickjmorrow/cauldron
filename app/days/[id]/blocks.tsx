@@ -18,14 +18,29 @@ export function BlockCell({ block, scale, compact, tag, addedTag }: { block: Blo
     <div className="gh-cell" style={{ height: Math.max(ghostHeight, height) }}>
       {ghostHeight > 0 && (
         <div className="gh-ghost" style={{ height: ghostHeight }}>
-          {status === "dropped" ? <span className="gh-gone"><s>{name}</s>{!compact && " · dropped"}</span> : !compact && kcal < baseKcal ? <small>−{baseKcal - kcal} kcal</small> : null}
+          {status === "dropped" ? (
+            <span className="gh-gone">
+              <s>{name}</s>
+              {!compact && " · dropped"}
+            </span>
+          ) : !compact && kcal < baseKcal ? (
+            <small>−{baseKcal - kcal} kcal</small>
+          ) : null}
         </div>
       )}
       {height > 0 && (
         <div className={`gh-blk${block.odd ? " odd" : ""}`} style={{ height }}>
           <div className="gh-t">
-            <b>{name}{status === "added" && addedTag && !compact && <em className="added-tag">{addedTag}</em>}{block.odd && !compact && <em className="odd-tag">much {block.odd} than the others</em>}</b>
-            <span>{kcal} kcal{!compact && ` · ${Math.round(option.meal.totals.protein ?? 0)} g protein`}{tag ? ` ${tag}` : ""}{factor !== 1 && !compact ? ` · ×${factor}` : ""}</span>
+            <b>
+              {name}
+              {status === "added" && addedTag && !compact && <em className="added-tag">{addedTag}</em>}
+              {block.odd && !compact && <em className="odd-tag">much {block.odd} than the others</em>}
+            </b>
+            <span>
+              {kcal} kcal{!compact && ` · ${Math.round(option.meal.totals.protein ?? 0)} g protein`}
+              {tag ? ` ${tag}` : ""}
+              {factor !== 1 && !compact ? ` · ×${factor}` : ""}
+            </span>
           </div>
         </div>
       )}

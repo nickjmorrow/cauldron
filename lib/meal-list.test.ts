@@ -50,13 +50,18 @@ const DAY = [
   { id: 2, name: "Lunch", parts: [part(0, "", 4, 5)] },
   { id: 3, name: "Dinner", parts: [part(0, "Meat", 8, 6), part(2, "Sauce", 7, 9)] },
 ];
-const shape = (board: { slots: { name: string; parts: { name: string; meals: { id: number }[]; planned?: { id: number } }[] }[]; rest: { id: number }[] }) =>
-  [...board.slots.map((s) => [s.name, ...s.parts.map((p) => `${p.name}:${p.meals.map((m) => m.id)}:${p.planned?.id ?? "-"}`)]), board.rest.map((m) => m.id)];
+const shape = (board: { slots: { name: string; parts: { name: string; meals: { id: number }[]; planned?: { id: number } }[] }[]; rest: { id: number }[] }) => [
+  ...board.slots.map((s) => [s.name, ...s.parts.map((p) => `${p.name}:${p.meals.map((m) => m.id)}:${p.planned?.id ?? "-"}`)]),
+  board.rest.map((m) => m.id),
+];
 
 test("meals are laid out by the day's slots and named parts, in the order given, with the planned one marked and the rest apart", () => {
   const listed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((id) => ({ id }));
   assert.deepEqual(shape(mealBoard(listed, DAY)), [
-    ["Breakfast", ":1:1", "Main:2,3:2"], ["Lunch", ":4,5:4"], ["Dinner", "Meat:6,8:8", "Sauce:7,9:7"], [10, 11],
+    ["Breakfast", ":1:1", "Main:2,3:2"],
+    ["Lunch", ":4,5:4"],
+    ["Dinner", "Meat:6,8:8", "Sauce:7,9:7"],
+    [10, 11],
   ]);
 });
 
@@ -70,14 +75,24 @@ test("parts and slots with nothing to show are left out; a meal in two parts goe
 test("a meal a version adds to a slot sits in that slot as a sometimes extra, unless the day already has it", () => {
   const listed = [4, 5, 10, 11, 12].map((id) => ({ id }));
   const extras = [
-    { slotId: 2, mealId: 10, version: "bulk" }, { slotId: 2, mealId: 10, version: "cut" }, { slotId: 2, mealId: 5, version: "bulk" },
-    { slotId: 3, mealId: 11, version: "bulk" }, { slotId: 9, mealId: 12, version: "bulk" },
+    { slotId: 2, mealId: 10, version: "bulk" },
+    { slotId: 2, mealId: 10, version: "cut" },
+    { slotId: 2, mealId: 5, version: "bulk" },
+    { slotId: 3, mealId: 11, version: "bulk" },
+    { slotId: 9, mealId: 12, version: "bulk" },
   ];
   const board = mealBoard(listed, DAY, extras);
-  assert.deepEqual(board.slots.map((s) => [s.name, s.parts.length, s.sometimes.map((e) => [e.meal.id, e.versions])]), [
-    ["Lunch", 1, [[10, ["bulk", "cut"]]]], ["Dinner", 0, [[11, ["bulk"]]]],
-  ]);
-  assert.deepEqual(board.rest.map((m) => m.id), [12]);
+  assert.deepEqual(
+    board.slots.map((s) => [s.name, s.parts.length, s.sometimes.map((e) => [e.meal.id, e.versions])]),
+    [
+      ["Lunch", 1, [[10, ["bulk", "cut"]]]],
+      ["Dinner", 0, [[11, ["bulk"]]]],
+    ],
+  );
+  assert.deepEqual(
+    board.rest.map((m) => m.id),
+    [12],
+  );
 });
 
 test("a slot adds up to its planned meals, and to the lightest and heaviest swap of each part", () => {

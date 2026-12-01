@@ -14,8 +14,14 @@ export type RecipeIngredient = { group: string; text: string; buy: string };
 // body is Markdown bullets, nested by two spaces.
 export type RecipeSection = { title: string; body: string };
 export type RecipeInput = {
-  name: string; summary: string; serves: string; activeTime: string; totalTime: string; tags: string[];
-  ingredients: RecipeIngredient[]; sections: RecipeSection[];
+  name: string;
+  summary: string;
+  serves: string;
+  activeTime: string;
+  totalTime: string;
+  tags: string[];
+  ingredients: RecipeIngredient[];
+  sections: RecipeSection[];
 };
 export type Recipe = RecipeInput & { id: number; typical: boolean };
 export type RecipeRow = { id: number; name: string; summary: string; tags: string[]; typical: boolean };
@@ -59,13 +65,15 @@ export function parseRecipe(input: unknown): RecipeInput | { error: string } {
     const list = input[field] ?? [];
     return Array.isArray(list) && list.length <= MAX_ROWS ? list : undefined;
   };
-  const ingredients = rows("ingredients"), sections = rows("sections");
+  const ingredients = rows("ingredients"),
+    sections = rows("sections");
   if (!ingredients) return { error: `ingredients must be a list of at most ${MAX_ROWS}.` };
   if (!sections) return { error: `sections must be a list of at most ${MAX_ROWS}.` };
   for (const [i, row] of ingredients.entries()) {
     const line = isObject(row) ? text(row.text) : undefined;
     if (!line) return { error: `ingredient ${i + 1} needs its text.` };
-    const buy = isObject(row) ? text(row.buy ?? "") : undefined, group = isObject(row) ? text(row.group ?? "") : undefined;
+    const buy = isObject(row) ? text(row.buy ?? "") : undefined,
+      group = isObject(row) ? text(row.group ?? "") : undefined;
     if (buy === undefined || group === undefined) return { error: `ingredient ${i + 1}: buy and group must be text.` };
     if (line.length > MAX_LINE || buy.length > MAX_LINE || group.length > MAX_LINE) return { error: `ingredient ${i + 1} is too long.` };
     recipe.ingredients.push({ group, text: line, buy });
@@ -89,11 +97,18 @@ export function getRecipe(id: number): Recipe | undefined {
   const db = getDb();
   const row = db.prepare("SELECT id, name, summary, serves, active_time, total_time, tags FROM meals WHERE id = ?").get(id) as MealRow | undefined;
   if (!row) return undefined;
-  const ingredients = db.prepare("SELECT group_name AS \"group\", text, buy FROM meal_lines WHERE meal_id = ? ORDER BY position").all(id) as unknown as RecipeIngredient[];
+  const ingredients = db.prepare('SELECT group_name AS "group", text, buy FROM meal_lines WHERE meal_id = ? ORDER BY position').all(id) as unknown as RecipeIngredient[];
   const sections = db.prepare("SELECT title, body FROM meal_sections WHERE meal_id = ? ORDER BY position").all(id) as unknown as RecipeSection[];
   return {
-    id: row.id, name: row.name, summary: row.summary, serves: row.serves, activeTime: row.active_time, totalTime: row.total_time,
-    tags: JSON.parse(row.tags) as string[], ingredients: ingredients.map((i) => ({ ...i })), sections: sections.map((s) => ({ ...s })),
+    id: row.id,
+    name: row.name,
+    summary: row.summary,
+    serves: row.serves,
+    activeTime: row.active_time,
+    totalTime: row.total_time,
+    tags: JSON.parse(row.tags) as string[],
+    ingredients: ingredients.map((i) => ({ ...i })),
+    sections: sections.map((s) => ({ ...s })),
     typical: typicalMealIds().has(id),
   };
 }
@@ -105,8 +120,9 @@ export function findRecipe(name: string): Recipe | undefined {
 
 // Nothing written about how the meal is cooked yet.
 export function isBlank(recipe: RecipeInput): boolean {
-  return !recipe.summary && !recipe.serves && !recipe.activeTime && !recipe.totalTime && recipe.tags.length === 0
-    && recipe.ingredients.length === 0 && recipe.sections.length === 0;
+  return (
+    !recipe.summary && !recipe.serves && !recipe.activeTime && !recipe.totalTime && recipe.tags.length === 0 && recipe.ingredients.length === 0 && recipe.sections.length === 0
+  );
 }
 
 // The recipe as it would be sent in: what the API returns for editing and what an import file holds.
@@ -118,10 +134,12 @@ export function exportRecipe(recipe: Recipe): RecipeInput {
 // The meals that say how they're cooked; a meal that is only a list of counted ingredients (a shake, a bar) isn't a recipe.
 export function listRecipes(): RecipeRow[] {
   const typical = typicalMealIds();
-  const rows = getDb().prepare(`SELECT id, name, summary, tags FROM meals m
+  const rows = getDb()
+    .prepare(`SELECT id, name, summary, tags FROM meals m
     WHERE summary != '' OR serves != '' OR active_time != '' OR total_time != '' OR tags != '[]'
       OR EXISTS (SELECT 1 FROM meal_lines WHERE meal_id = m.id) OR EXISTS (SELECT 1 FROM meal_sections WHERE meal_id = m.id)
-    ORDER BY name COLLATE NOCASE`).all() as { id: number; name: string; summary: string; tags: string }[];
+    ORDER BY name COLLATE NOCASE`)
+    .all() as { id: number; name: string; summary: string; tags: string }[];
   return rows.map((r) => ({ id: r.id, name: r.name, summary: r.summary, tags: JSON.parse(r.tags) as string[], typical: typical.has(r.id) }));
 }
 
@@ -136,18 +154,23 @@ export function saveRecipe(input: RecipeInput, id?: number): { recipe: Recipe } 
     let target = id ?? sameName?.id;
     const head = [input.summary, input.serves, input.activeTime, input.totalTime, JSON.stringify(input.tags)];
     if (target === undefined) {
-      target = Number(db.prepare("INSERT INTO meals (name, status, occasional, summary, serves, active_time, total_time, tags) VALUES (?, 'approved', 1, ?, ?, ?, ?, ?)").run(input.name, ...head).lastInsertRowid);
+      target = Number(
+        db.prepare("INSERT INTO meals (name, status, occasional, summary, serves, active_time, total_time, tags) VALUES (?, 'approved', 1, ?, ?, ?, ?, ?)").run(input.name, ...head)
+          .lastInsertRowid,
+      );
     } else {
       // Saved by name, the meal keeps the name it has (the match ignores case); only a save by id renames it.
       const name = id === undefined ? null : input.name;
-      const changed = db.prepare("UPDATE meals SET name = COALESCE(?, name), summary = ?, serves = ?, active_time = ?, total_time = ?, tags = ? WHERE id = ?").run(name, ...head, target).changes;
+      const changed = db
+        .prepare("UPDATE meals SET name = COALESCE(?, name), summary = ?, serves = ?, active_time = ?, total_time = ?, tags = ? WHERE id = ?")
+        .run(name, ...head, target).changes;
       if (changed === 0) throw new Error("No meal with that id.");
       for (const t of ["meal_lines", "meal_sections"]) db.prepare(`DELETE FROM ${t} WHERE meal_id = ?`).run(target);
     }
     input.ingredients.forEach((i, position) =>
-      db.prepare("INSERT INTO meal_lines (meal_id, position, group_name, text, buy) VALUES (?, ?, ?, ?, ?)").run(target!, position, i.group, i.text, i.buy));
-    input.sections.forEach((s, position) =>
-      db.prepare("INSERT INTO meal_sections (meal_id, position, title, body) VALUES (?, ?, ?, ?)").run(target!, position, s.title, s.body));
+      db.prepare("INSERT INTO meal_lines (meal_id, position, group_name, text, buy) VALUES (?, ?, ?, ?, ?)").run(target!, position, i.group, i.text, i.buy),
+    );
+    input.sections.forEach((s, position) => db.prepare("INSERT INTO meal_sections (meal_id, position, title, body) VALUES (?, ?, ?, ?)").run(target!, position, s.title, s.body));
     db.exec("COMMIT");
     return { recipe: getRecipe(target)! };
   } catch (e) {
@@ -160,8 +183,10 @@ export function saveRecipe(input: RecipeInput, id?: number): { recipe: Recipe } 
 export function recipesUsing(itemName: string): string[] {
   const wanted = buyName(itemName);
   if (!wanted) return [];
-  const rows = getDb().prepare(`SELECT m.id, m.name, l.buy FROM meal_lines l JOIN meals m ON m.id = l.meal_id
-    WHERE l.buy != '' ORDER BY m.name COLLATE NOCASE`).all() as { id: number; name: string; buy: string }[];
+  const rows = getDb()
+    .prepare(`SELECT m.id, m.name, l.buy FROM meal_lines l JOIN meals m ON m.id = l.meal_id
+    WHERE l.buy != '' ORDER BY m.name COLLATE NOCASE`)
+    .all() as { id: number; name: string; buy: string }[];
   const using = rows.filter((r) => r.buy.split(";").some((name) => buyName(name) === wanted));
   if (using.length === 0) return [];
   const typical = typicalMealIds();

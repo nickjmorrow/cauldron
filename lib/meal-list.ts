@@ -36,7 +36,10 @@ export function sortMeals<T extends ListedMeal>(meals: T[], sort: MealSort): T[]
 // Meal times in the order of a day; any other value (Snack, Baking) comes after them, A to Z; no value comes last.
 const DAY_ORDER = ["breakfast", "lunch", "dinner"];
 export function compareSlots(a: string, b: string): number {
-  const rank = (s: string) => { const i = DAY_ORDER.indexOf(s.toLowerCase()); return s === "" ? DAY_ORDER.length + 1 : i === -1 ? DAY_ORDER.length : i; };
+  const rank = (s: string) => {
+    const i = DAY_ORDER.indexOf(s.toLowerCase());
+    return s === "" ? DAY_ORDER.length + 1 : i === -1 ? DAY_ORDER.length : i;
+  };
   return rank(a) - rank(b) || a.localeCompare(b);
 }
 

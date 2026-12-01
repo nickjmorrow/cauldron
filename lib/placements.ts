@@ -7,12 +7,18 @@ export function validPlacements(draft: PlacementDraft, ingredients: Map<string, 
   const seen = new Set<string>();
   for (const p of draft.placements ?? []) {
     const ingredientId = ingredients.get(p.ingredient);
-    if (ingredientId === undefined) { unmatched.push(p.ingredient); continue; }
+    if (ingredientId === undefined) {
+      unmatched.push(p.ingredient);
+      continue;
+    }
     for (const name of (p.areas ?? []).slice(0, 2)) {
       const locationId = areas.get(name);
       const key = `${ingredientId}:${locationId}`;
       if (locationId === undefined) unmatched.push(`${p.ingredient} → ${name}`);
-      else if (!seen.has(key)) { seen.add(key); pairs.push({ ingredientId, locationId }); }
+      else if (!seen.has(key)) {
+        seen.add(key);
+        pairs.push({ ingredientId, locationId });
+      }
     }
   }
   return { pairs, unmatched };

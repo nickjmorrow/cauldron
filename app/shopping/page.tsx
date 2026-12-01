@@ -19,7 +19,9 @@ function ReasonPicker({ reasons, picked }: { reasons: string[]; picked: string[]
       <div className="shop-for-body">
         <input name="newMeals" aria-label="New reason" placeholder="New reason (Stuffing, a party)" list="shop-meal-names" />
         {options.map((r) => (
-          <label key={r} className="row"><input type="checkbox" name="meals" value={r} defaultChecked={picked.includes(r)} /> {r}</label>
+          <label key={r} className="row">
+            <input type="checkbox" name="meals" value={r} defaultChecked={picked.includes(r)} /> {r}
+          </label>
         ))}
       </div>
     </details>
@@ -42,10 +44,16 @@ function Item({ item, reasons, inPlace = false }: { item: ShoppingItem; reasons:
         {(item.qty || item.note) && <span className="muted shop-detail">{[item.qty, item.note].filter(Boolean).join(" · ")}</span>}
       </div>
       <span className="shop-extra">
-        {item.looking && <span className="shop-looking" role="status"><span className="spinner" aria-hidden="true" /> Finding its aisle…</span>}
-        {underDone
-          ? item.meals.length > 0 && <span className="shop-meals">{item.meals.join(", ")}</span>
-          : <ReasonEditor id={item.id} name={item.name} picked={item.meals} reasons={reasons} />}
+        {item.looking && (
+          <span className="shop-looking" role="status">
+            <span className="spinner" aria-hidden="true" /> Finding its aisle…
+          </span>
+        )}
+        {underDone ? (
+          item.meals.length > 0 && <span className="shop-meals">{item.meals.join(", ")}</span>
+        ) : (
+          <ReasonEditor id={item.id} name={item.name} picked={item.meals} reasons={reasons} />
+        )}
       </span>
       {!underDone && (
         <details className="shop-edit">
@@ -56,7 +64,9 @@ function Item({ item, reasons, inPlace = false }: { item: ShoppingItem; reasons:
               <button>Save aisle</button>
             </form>
             <PhotoForm id={item.id} hasPhoto={item.photo !== ""} />
-            <form action={removeShoppingItem.bind(null, item.id)}><button className="link danger">Remove</button></form>
+            <form action={removeShoppingItem.bind(null, item.id)}>
+              <button className="link danger">Remove</button>
+            </form>
           </div>
         </details>
       )}
@@ -66,7 +76,12 @@ function Item({ item, reasons, inPlace = false }: { item: ShoppingItem; reasons:
 
 export default async function Shopping({ searchParams }: { searchParams: Promise<{ focus?: string }> }) {
   // Checked off since the list was last tidied: these stay in their aisle, crossed out (app/shopping/kept.tsx).
-  const kept = new Set(((await cookies()).get("shop_kept")?.value ?? "").split(".").map(Number).filter((n) => Number.isInteger(n) && n > 0));
+  const kept = new Set(
+    ((await cookies()).get("shop_kept")?.value ?? "")
+      .split(".")
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0),
+  );
   const { groups, done, reasons, hidden } = shoppingList(kept);
   // The one reason this browser is focused on for now ("" = no reason); never saved.
   const focus = (await searchParams).focus ?? null;
@@ -87,7 +102,10 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
     <>
       <RefreshWhile active={looking} />
       <h1>Shopping</h1>
-      <p className="lede">Everything grouped by aisle. Each item can say what it's for; switch a reason off to leave its items out of this trip, or shift+click one to see only its items for a moment. Tap an item's reasons to change them.</p>
+      <p className="lede">
+        Everything grouped by aisle. Each item can say what it's for; switch a reason off to leave its items out of this trip, or shift+click one to see only its items for a
+        moment. Tap an item's reasons to change them.
+      </p>
 
       <div className="shop-bar">
         <form action={addShoppingItem} className="shop-add">
@@ -97,7 +115,11 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
           <ReasonPicker reasons={reasons} picked={[]} />
           <button className="primary">Add</button>
         </form>
-        <datalist id="shop-meal-names">{meals.map((m) => <option key={m.id} value={m.name} />)}</datalist>
+        <datalist id="shop-meal-names">
+          {meals.map((m) => (
+            <option key={m.id} value={m.name} />
+          ))}
+        </datalist>
 
         <Tidy count={keptCount} />
         {chips.length > 0 && (
@@ -106,33 +128,61 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
       </div>
 
       {shown.length === 0 && done.length === 0 && (
-        <p className="empty">{focus !== null ? `Nothing left for ${focus === NO_REASON ? "no reason" : focus}.` : hiddenCount > 0 ? "Nothing for this trip. Everything left is for a reason that's switched off." : "Nothing on the list yet."}</p>
+        <p className="empty">
+          {focus !== null
+            ? `Nothing left for ${focus === NO_REASON ? "no reason" : focus}.`
+            : hiddenCount > 0
+              ? "Nothing for this trip. Everything left is for a reason that's switched off."
+              : "Nothing on the list yet."}
+        </p>
       )}
       {shown.map((g) => (
         <section key={g.title} className="shop-group">
-          <h2>{g.title} <span className="muted">({g.items.filter((i) => !i.done).length})</span>{g.holds && <span className="shop-holds">{g.holds}</span>}</h2>
-          <ul className="shop-list">{g.items.map((i) => <Item key={i.id} item={i} reasons={reasons} inPlace />)}</ul>
+          <h2>
+            {g.title} <span className="muted">({g.items.filter((i) => !i.done).length})</span>
+            {g.holds && <span className="shop-holds">{g.holds}</span>}
+          </h2>
+          <ul className="shop-list">
+            {g.items.map((i) => (
+              <Item key={i.id} item={i} reasons={reasons} inPlace />
+            ))}
+          </ul>
         </section>
       ))}
       {done.length > 0 && (
         <section className="shop-group">
           <div className="row">
-            <h2>Done <span className="muted">({done.length})</span></h2>
-            <form action={clearShoppingDone}><button>Clear done</button></form>
+            <h2>
+              Done <span className="muted">({done.length})</span>
+            </h2>
+            <form action={clearShoppingDone}>
+              <button>Clear done</button>
+            </form>
           </div>
-          <ul className="shop-list">{done.map((i) => <Item key={i.id} item={i} reasons={reasons} />)}</ul>
+          <ul className="shop-list">
+            {done.map((i) => (
+              <Item key={i.id} item={i} reasons={reasons} />
+            ))}
+          </ul>
         </section>
       )}
 
       <details className="shop-map">
-        <summary>Store map <span className="muted">({storeMap.length} aisles known)</span></summary>
-        <p className="muted">What each aisle holds, and the items known to be in it. New items are placed in the aisle that holds their kind of thing; type an aisle once and it's remembered.</p>
+        <summary>
+          Store map <span className="muted">({storeMap.length} aisles known)</span>
+        </summary>
+        <p className="muted">
+          What each aisle holds, and the items known to be in it. New items are placed in the aisle that holds their kind of thing; type an aisle once and it's remembered.
+        </p>
         {storeMap.length > 0 && (
           <dl className="shop-map-list">
             {storeMap.map((a) => (
               <div key={a.aisle}>
                 <dt>Aisle {a.aisle}</dt>
-                <dd>{a.holds && <span className="shop-holds-map">{a.holds}</span>}{a.items.length > 0 && <span>{a.items.join(", ")}</span>}</dd>
+                <dd>
+                  {a.holds && <span className="shop-holds-map">{a.holds}</span>}
+                  {a.items.length > 0 && <span>{a.items.join(", ")}</span>}
+                </dd>
               </div>
             ))}
           </dl>

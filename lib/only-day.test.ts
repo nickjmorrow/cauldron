@@ -8,7 +8,9 @@ process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { getOnlyDay } = await import("./queries.ts");
 
-test.after(() => { for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true }); });
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
 
 const db = getDb();
 const dayCount = () => (db.prepare("SELECT COUNT(*) AS n FROM days").get() as { n: number }).n;

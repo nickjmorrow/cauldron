@@ -32,7 +32,10 @@ test("every combination counts once: bounds, mean and bins", () => {
   const c = nutrients.calories;
   assert.deepEqual([c.min, c.max, c.mean], [610, 750, 680]);
   assert.equal(c.bins.length, BINS);
-  assert.equal(c.bins.reduce((a, b) => a + b, 0), 4);
+  assert.equal(
+    c.bins.reduce((a, b) => a + b, 0),
+    4,
+  );
   assert.equal(c.bins[0], 1); // 610 is the lowest day
   assert.equal(c.bins[BINS - 1], 1); // 750 the highest
 });
@@ -52,7 +55,10 @@ test("the part whose choice moves a nutrient most is its driver, with its share"
 test("shows the average for each choice within a part", () => {
   const c = daySpread(day, ["calories"]).nutrients.calories;
   const mains = c.byChoice[0].means.map((m) => [m.name, m.mean]);
-  assert.deepEqual(mains, [["Chicken", 630], ["Beef", 730]]);
+  assert.deepEqual(mains, [
+    ["Chicken", 630],
+    ["Beef", 730],
+  ]);
 });
 
 test("a huge number of combinations is sampled evenly instead of listed", () => {
@@ -72,10 +78,7 @@ test("names a part by the start of each of its meals", () => {
 });
 
 test("the standout is the one variation furthest from its meal's other variations", () => {
-  const meals: Slot[] = [
-    slot(3, "Breakfast", [[opt("Oats", 400), opt("Eggs", 420), opt("Pancakes", 900)]]),
-    slot(4, "Dinner", [[opt("Chicken", 500), opt("Beef", 560)]]),
-  ];
+  const meals: Slot[] = [slot(3, "Breakfast", [[opt("Oats", 400), opt("Eggs", 420), opt("Pancakes", 900)]]), slot(4, "Dinner", [[opt("Chicken", 500), opt("Beef", 560)]])];
   const s = daySpread(meals, ["calories"]).nutrients.calories;
   assert.deepEqual(standout(s), { name: "Pancakes", slotName: "Breakfast", delta: 490 }); // 900 against the average of 400 and 420
   assert.equal(standout(daySpread([day[0]], ["calories"]).nutrients.calories), undefined, "no variations, nothing stands out");

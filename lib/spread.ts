@@ -23,7 +23,11 @@ export type NutrientSpread = {
 export type DaySpread = { combos: number; sampled: boolean; parts: PartInfo[]; nutrients: Record<NutrientKey, NutrientSpread> };
 
 // The start of each meal's name is enough to tell a part's meals apart ("Lemon-Pepper / Chili-Lime").
-const label = (names: string[]) => `${names.slice(0, 3).map((n) => n.split(/[\s,]/)[0]).join(" / ")}${names.length > 3 ? " …" : ""}`;
+const label = (names: string[]) =>
+  `${names
+    .slice(0, 3)
+    .map((n) => n.split(/[\s,]/)[0])
+    .join(" / ")}${names.length > 3 ? " …" : ""}`;
 
 // Seeded so the same day always draws the same sample.
 function random(seed: number) {
@@ -42,14 +46,21 @@ function choices(sizes: number[], max: number): { digits: number[][]; combos: nu
   if (total <= max) {
     const digits = Array.from({ length: total }, (_, i) => {
       let rest = i;
-      return sizes.map((n) => { const d = rest % n; rest = Math.floor(rest / n); return d; });
+      return sizes.map((n) => {
+        const d = rest % n;
+        rest = Math.floor(rest / n);
+        return d;
+      });
     });
     return { digits, combos: total, sampled: false };
   }
-  const rand = random(sizes.length * 7919 + total % 104729);
+  const rand = random(sizes.length * 7919 + (total % 104729));
   const columns = sizes.map((n) => {
     const column = Array.from({ length: max }, (_, i) => i % n);
-    for (let i = max - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [column[i], column[j]] = [column[j], column[i]]; }
+    for (let i = max - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [column[i], column[j]] = [column[j], column[i]];
+    }
     return column;
   });
   return { digits: Array.from({ length: max }, (_, i) => columns.map((c) => c[i])), combos: max, sampled: true };
@@ -58,19 +69,31 @@ function choices(sizes: number[], max: number): { digits: number[][]; combos: nu
 // How much each nutrient can vary across the day's variations, counting every combination of meals equally.
 // fixed is what every day gets whatever is eaten (supplements): it lifts every combination by the same amount.
 export function daySpread(slots: Slot[], keys: NutrientKey[], max = MAX_COMBOS, fixed: Nutrients = {}): DaySpread {
-  const parts = slots.flatMap((slot) => slot.parts.filter((p) => p.options.length > 1).map((p): PartInfo => ({
-    slotName: slot.name,
-    key: partKey(slot.id, p.part),
-    label: label(p.options.map((o) => o.meal.name)),
-    options: p.options.map((o) => ({ id: o.optionId, name: o.meal.name })),
-  })));
-  const { digits, combos, sampled } = choices(parts.map((p) => p.options.length), max);
-  const totals = digits.map((d) => dayTotals([fixed, ...chosenOptions(slots, Object.fromEntries(parts.map((p, j) => [p.key, p.options[d[j]].id]))).map(({ option }) => option.meal.totals)]));
+  const parts = slots.flatMap((slot) =>
+    slot.parts
+      .filter((p) => p.options.length > 1)
+      .map(
+        (p): PartInfo => ({
+          slotName: slot.name,
+          key: partKey(slot.id, p.part),
+          label: label(p.options.map((o) => o.meal.name)),
+          options: p.options.map((o) => ({ id: o.optionId, name: o.meal.name })),
+        }),
+      ),
+  );
+  const { digits, combos, sampled } = choices(
+    parts.map((p) => p.options.length),
+    max,
+  );
+  const totals = digits.map((d) =>
+    dayTotals([fixed, ...chosenOptions(slots, Object.fromEntries(parts.map((p, j) => [p.key, p.options[d[j]].id]))).map(({ option }) => option.meal.totals)]),
+  );
 
   const nutrients = {} as Record<NutrientKey, NutrientSpread>;
   for (const key of keys) {
     const values = totals.map((t) => t[key] ?? 0);
-    const min = Math.min(...values), max = Math.max(...values);
+    const min = Math.min(...values),
+      max = Math.max(...values);
     const mean = values.reduce((a, b) => a + b, 0) / values.length;
     const bins = Array<number>(BINS).fill(0);
     for (const v of values) bins[max === min ? 0 : Math.min(BINS - 1, Math.floor(((v - min) / (max - min)) * BINS))]++;
@@ -86,8 +109,14 @@ export function daySpread(slots: Slot[], keys: NutrientKey[], max = MAX_COMBOS, 
     const all = spreads.reduce((a, b) => a + b, 0);
     const top = spreads.indexOf(Math.max(...spreads));
     nutrients[key] = {
-      min, max, mean, bins, values, byChoice,
-      low: names(values.indexOf(min)), high: names(values.indexOf(max)),
+      min,
+      max,
+      mean,
+      bins,
+      values,
+      byChoice,
+      low: names(values.indexOf(min)),
+      high: names(values.indexOf(max)),
       driver: all > 0 ? { part: parts[top], share: spreads[top] / all } : undefined,
     };
   }

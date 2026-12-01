@@ -18,7 +18,12 @@ let hasClaude: boolean | undefined;
 export const lookupsEnabled = () => {
   if (process.env.CAULDRON_AISLE_LOOKUP === "off") return false;
   if (hasClaude === undefined) {
-    try { execFileSync("claude", ["--version"], { stdio: "ignore", timeout: 10_000 }); hasClaude = true; } catch { hasClaude = false; }
+    try {
+      execFileSync("claude", ["--version"], { stdio: "ignore", timeout: 10_000 });
+      hasClaude = true;
+    } catch {
+      hasClaude = false;
+    }
   }
   return hasClaude;
 };
@@ -32,7 +37,11 @@ export function readAisle(text: string): string | undefined {
   const match = text.match(/\{[^{}]*"aisle"[^{}]*\}/g)?.at(-1);
   if (!match) return undefined;
   let aisle: unknown;
-  try { aisle = (JSON.parse(match) as { aisle?: unknown }).aisle; } catch { return undefined; }
+  try {
+    aisle = (JSON.parse(match) as { aisle?: unknown }).aisle;
+  } catch {
+    return undefined;
+  }
   if (typeof aisle !== "string") return undefined;
   const cleaned = cleanAisle(aisle.trim());
   if (/^\d{1,3}$/.test(cleaned)) return cleaned;
@@ -58,8 +67,21 @@ Reply with only one line of JSON: {"aisle": "<department, number, or unknown>"}`
 export const askClaude: AskAisle = async (name, where, storeMap) => {
   const { stdout } = await run(
     "claude",
-    ["-p", prompt(name, where, storeMap), "--output-format", "json", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
-      "--setting-sources", "", "--no-session-persistence", "--model", "haiku"],
+    [
+      "-p",
+      prompt(name, where, storeMap),
+      "--output-format",
+      "json",
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--disable-slash-commands",
+      "--setting-sources",
+      "",
+      "--no-session-persistence",
+      "--model",
+      "haiku",
+    ],
     { cwd: "data", maxBuffer: 1024 * 1024, timeout: LOOKUP_TIMEOUT_MS },
   );
   const reply = JSON.parse(stdout) as { result: string; is_error: boolean };

@@ -12,10 +12,21 @@ function inline(text: string, links: Links): ReactNode[] {
     if (part.startsWith("[[")) {
       const name = part.slice(2, -2);
       const id = links.get(name.toLowerCase());
-      return id ? <Link key={i} href={`/meals/${id}`}>{name}</Link> : <span key={i}>{name}</span>;
+      return id ? (
+        <Link key={i} href={`/meals/${id}`}>
+          {name}
+        </Link>
+      ) : (
+        <span key={i}>{name}</span>
+      );
     }
     const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
-    if (link) return <a key={i} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
+    if (link)
+      return (
+        <a key={i} href={link[2]} target="_blank" rel="noreferrer">
+          {link[1]}
+        </a>
+      );
     return part;
   });
 }
@@ -47,7 +58,11 @@ function List({ nodes, links }: { nodes: Node[]; links: Links }) {
     <ul>
       {nodes.map((n, i) => (
         <li key={i}>
-          {n.text.split("\n").map((line, j) => <span key={j} className="md-line">{inline(line, links)}</span>)}
+          {n.text.split("\n").map((line, j) => (
+            <span key={j} className="md-line">
+              {inline(line, links)}
+            </span>
+          ))}
           {n.children.length > 0 && <List nodes={n.children} links={links} />}
         </li>
       ))}
@@ -58,5 +73,9 @@ function List({ nodes, links }: { nodes: Node[]; links: Links }) {
 /** A recipe section's body: nested bullets with bold, links and links to other meals. */
 export function Markdown({ body, links }: { body: string; links: Links }) {
   const nodes = tree(body);
-  return nodes.length > 0 ? <div className="md"><List nodes={nodes} links={links} /></div> : null;
+  return nodes.length > 0 ? (
+    <div className="md">
+      <List nodes={nodes} links={links} />
+    </div>
+  ) : null;
 }

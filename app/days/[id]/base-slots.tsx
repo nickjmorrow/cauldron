@@ -21,12 +21,32 @@ export function BaseSlots({ slots, mealOptions }: { slots: Slot[]; mealOptions: 
           return (
             <div key={s.id} className="item">
               <div className="row">
-                <b className="slot-name"><RenameLabel id={s.id} name={s.name} action={renameSlot}
-                  after={<span className="muted slot-meta">{[together && `${s.parts.length} eaten together`, variations && "has variations"].filter(Boolean).join(" · ") || "same every time"}</span>} /></b>
+                <b className="slot-name">
+                  <RenameLabel
+                    id={s.id}
+                    name={s.name}
+                    action={renameSlot}
+                    after={
+                      <span className="muted slot-meta">
+                        {[together && `${s.parts.length} eaten together`, variations && "has variations"].filter(Boolean).join(" · ") || "same every time"}
+                      </span>
+                    }
+                  />
+                </b>
                 <span className="grow" />
-                <form action={moveSlot.bind(null, s.id, -1)}><button className="icon" aria-label={`Move ${s.name} earlier`} disabled={slotIndex === 0}><Chevron up /></button></form>
-                <form action={moveSlot.bind(null, s.id, 1)}><button className="icon" aria-label={`Move ${s.name} later`} disabled={slotIndex === slots.length - 1}><Chevron /></button></form>
-                <form action={removeSlot.bind(null, s.id)}><button className="link danger">remove slot</button></form>
+                <form action={moveSlot.bind(null, s.id, -1)}>
+                  <button className="icon" aria-label={`Move ${s.name} earlier`} disabled={slotIndex === 0}>
+                    <Chevron up />
+                  </button>
+                </form>
+                <form action={moveSlot.bind(null, s.id, 1)}>
+                  <button className="icon" aria-label={`Move ${s.name} later`} disabled={slotIndex === slots.length - 1}>
+                    <Chevron />
+                  </button>
+                </form>
+                <form action={removeSlot.bind(null, s.id)}>
+                  <button className="link danger">remove slot</button>
+                </form>
               </div>
               {s.parts.map((p, index) => (
                 <div key={p.part} className="part">
@@ -40,18 +60,24 @@ export function BaseSlots({ slots, mealOptions }: { slots: Slot[]; mealOptions: 
                   {p.options.map((o) => (
                     <div key={o.optionId} className="option">
                       <span className="grow">
-                        {o.meal.name}{o.meal.status === "proposed" && <span className="badge proposed">proposed</span>}
-                        <span className="muted block">{Math.round(o.meal.totals.calories ?? 0)} kcal · {Math.round(o.meal.totals.protein ?? 0)} g protein</span>
+                        {o.meal.name}
+                        {o.meal.status === "proposed" && <span className="badge proposed">proposed</span>}
+                        <span className="muted block">
+                          {Math.round(o.meal.totals.calories ?? 0)} kcal · {Math.round(o.meal.totals.protein ?? 0)} g protein
+                        </span>
                       </span>
                       <span className="acts">
-                        <form action={removeOption.bind(null, o.optionId)}><button className="link danger">remove</button></form>
+                        <form action={removeOption.bind(null, o.optionId)}>
+                          <button className="link danger">remove</button>
+                        </form>
                       </span>
                     </div>
                   ))}
                   <details className="variation">
                     <summary>add a variation</summary>
                     <form action={addOption} className="pick">
-                      <input type="hidden" name="slot" value={s.id} /><input type="hidden" name="part" value={p.part} />
+                      <input type="hidden" name="slot" value={s.id} />
+                      <input type="hidden" name="part" value={p.part} />
                       <Select name="meal" required placeholder="Instead of this, I might have…" options={mealOptions} />
                       <button>Add</button>
                     </form>
@@ -59,7 +85,8 @@ export function BaseSlots({ slots, mealOptions }: { slots: Slot[]; mealOptions: 
                 </div>
               ))}
               <form action={addOption} className="pick">
-                <input type="hidden" name="slot" value={s.id} /><input type="hidden" name="part" value="new" />
+                <input type="hidden" name="slot" value={s.id} />
+                <input type="hidden" name="part" value="new" />
                 <Select name="meal" required placeholder={s.parts.length ? "Add something eaten with this…" : "Choose a meal…"} options={mealOptions} />
                 <button>{s.parts.length ? "Add" : "Set"}</button>
               </form>

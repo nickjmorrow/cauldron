@@ -6,7 +6,13 @@ import { addFoodToVersion, removeAddedFood, removeFromVersion, resetVersionToBas
 import { BlockCell, EDITOR } from "./blocks.tsx";
 import { MealDialog } from "./meal-dialog.tsx";
 
-const PORTIONS = [[0.5, "½ portion"], [0.75, "¾ portion"], [1, "full portion"], [1.25, "1¼ portions"], [1.5, "1½ portions"]] as const;
+const PORTIONS = [
+  [0.5, "½ portion"],
+  [0.75, "¾ portion"],
+  [1, "full portion"],
+  [1.25, "1¼ portions"],
+  [1.5, "1½ portions"],
+] as const;
 
 // Names the version a form acts on; the version is created the first time something changes.
 const Which = ({ want }: { want: VersionKey }) => (
@@ -23,15 +29,25 @@ function BaseControls({ block, want }: { block: Block; want: VersionKey }) {
   return (
     <>
       <form action={scaleInVersion} className="inline">
-        <Which want={want} /><input type="hidden" name="option" value={optionId} />
-        <label>Portion in this version{" "}
+        <Which want={want} />
+        <input type="hidden" name="option" value={optionId} />
+        <label>
+          Portion in this version{" "}
           <select key={block.factor} name="factor" defaultValue={block.factor}>
-            {PORTIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            {PORTIONS.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
           </select>
         </label>
         <button>Set portion</button>
       </form>
-      <form action={removeFromVersion}><Which want={want} /><input type="hidden" name="option" value={optionId} /><button className="link danger">Drop from this version</button></form>
+      <form action={removeFromVersion}>
+        <Which want={want} />
+        <input type="hidden" name="option" value={optionId} />
+        <button className="link danger">Drop from this version</button>
+      </form>
     </>
   );
 }
@@ -44,14 +60,19 @@ function AddedControls({ block, want }: { block: Block; want: VersionKey }) {
   return (
     <>
       <form action={setAddedFoodQty} className="inline">
-        <Which want={want} /><input type="hidden" name="adjustment" value={adjust.adjustmentId} />
-        <label>Amount{" "}
-          <input name="qty" type="number" step="0.25" min="0.25" max="20" defaultValue={adjust.qty} className="qty" required />
+        <Which want={want} />
+        <input type="hidden" name="adjustment" value={adjust.adjustmentId} />
+        <label>
+          Amount <input name="qty" type="number" step="0.25" min="0.25" max="20" defaultValue={adjust.qty} className="qty" required />
         </label>
         {serving && <span className="muted">× {serving}</span>}
         <button>Set amount</button>
       </form>
-      <form action={removeAddedFood}><Which want={want} /><input type="hidden" name="adjustment" value={adjust.adjustmentId} /><button className="link danger">Remove from this version</button></form>
+      <form action={removeAddedFood}>
+        <Which want={want} />
+        <input type="hidden" name="adjustment" value={adjust.adjustmentId} />
+        <button className="link danger">Remove from this version</button>
+      </form>
     </>
   );
 }
@@ -72,14 +93,34 @@ function MealContents({ block }: { block: Block }) {
   const by = adjust?.kind === "add" ? (adjust.ingredientId !== null ? 1 : adjust.qty) : block.factor;
   const items = meal.items.filter((i) => i.ingredient.serving !== STUB_SERVING);
   const macros = (n: { calories?: number; protein?: number; carbs?: number; fat?: number }, times: number) => (
-    <><td className="num">{round((n.calories ?? 0) * times)}</td><td className="num">{one((n.protein ?? 0) * times)}</td><td className="num">{one((n.carbs ?? 0) * times)}</td><td className="num">{one((n.fat ?? 0) * times)}</td></>
+    <>
+      <td className="num">{round((n.calories ?? 0) * times)}</td>
+      <td className="num">{one((n.protein ?? 0) * times)}</td>
+      <td className="num">{one((n.carbs ?? 0) * times)}</td>
+      <td className="num">{one((n.fat ?? 0) * times)}</td>
+    </>
   );
   return (
     <div className="table-wrap meal-contents">
       <table>
-        <thead><tr><th>Ingredient</th><th className="num">Amount</th><th className="num">kcal</th><th className="num">Protein g</th><th className="num">Carbs g</th><th className="num">Fat g</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Ingredient</th>
+            <th className="num">Amount</th>
+            <th className="num">kcal</th>
+            <th className="num">Protein g</th>
+            <th className="num">Carbs g</th>
+            <th className="num">Fat g</th>
+          </tr>
+        </thead>
         <tbody>
-          {items.length === 0 && <tr><td colSpan={6} className="muted">No ingredient breakdown: this meal is counted as a whole.</td></tr>}
+          {items.length === 0 && (
+            <tr>
+              <td colSpan={6} className="muted">
+                No ingredient breakdown: this meal is counted as a whole.
+              </td>
+            </tr>
+          )}
           {items.map(({ ingredient, qty }) => (
             <tr key={ingredient.id}>
               <td>{ingredient.name}</td>
@@ -88,7 +129,13 @@ function MealContents({ block }: { block: Block }) {
             </tr>
           ))}
         </tbody>
-        <tfoot><tr><th>Total</th><td />{macros(meal.totals, 1)}</tr></tfoot>
+        <tfoot>
+          <tr>
+            <th>Total</th>
+            <td />
+            {macros(meal.totals, 1)}
+          </tr>
+        </tfoot>
       </table>
     </div>
   );
@@ -99,8 +146,12 @@ function Editable({ block, slotName, want, children }: { block: Block; slotName:
   const added = block.status === "added";
   const addedFor = `added for ${versionLabel(want)}`;
   return (
-    <MealDialog label={`${block.option.meal.name}: see ingredients and portion`} trigger={<BlockCell block={block} scale={EDITOR} addedTag={addedFor} />}
-      title={block.option.meal.name} subtitle={`${slotName} · ${added ? addedFor : portionText(block.factor)} · ${block.kcal} kcal`}>
+    <MealDialog
+      label={`${block.option.meal.name}: see ingredients and portion`}
+      trigger={<BlockCell block={block} scale={EDITOR} addedTag={addedFor} />}
+      title={block.option.meal.name}
+      subtitle={`${slotName} · ${added ? addedFor : portionText(block.factor)} · ${block.kcal} kcal`}
+    >
       <MealContents block={block} />
       <div className="meal-controls">{children}</div>
     </MealDialog>
@@ -108,7 +159,13 @@ function Editable({ block, slotName, want, children }: { block: Block; slotName:
 }
 
 // What this version eats, drawn over the base day: drop a meal, change its portion, or add a food.
-export function VersionSlots({ base, resolved, adjustments, want, foodOptions }: {
+export function VersionSlots({
+  base,
+  resolved,
+  adjustments,
+  want,
+  foodOptions,
+}: {
   base: Slot[];
   resolved: Slot[];
   adjustments: Version["adjustments"];
@@ -118,25 +175,43 @@ export function VersionSlots({ base, resolved, adjustments, want, foodOptions }:
   return (
     <aside aria-label="Slots">
       <h2 style={{ marginTop: 0 }}>Slots</h2>
-      <p className="muted gh-key"><span className="gh-ghostkey" />the base day's portion · click a meal to see what's in it and change its portion</p>
+      <p className="muted gh-key">
+        <span className="gh-ghostkey" />
+        the base day's portion · click a meal to see what's in it and change its portion
+      </p>
       <div className="items">
         {ghostSlots(base, resolved).map((slot) => (
           <div key={slot.id} className="item">
-            <div className="row"><b className="slot-name">{slot.name}</b></div>
+            <div className="row">
+              <b className="slot-name">{slot.name}</b>
+            </div>
             {slot.parts.map((p, index) => {
               const live = p.options.filter((b) => b.status !== "dropped");
               const dropped = p.options.filter((b) => b.status === "dropped");
               return (
                 <div key={p.part} className="part">
-                  {(index > 0 || p.name) && <div className="with part-name">{index > 0 && <span aria-hidden="true">with </span>}<b>{p.name}</b></div>}
+                  {(index > 0 || p.name) && (
+                    <div className="with part-name">
+                      {index > 0 && <span aria-hidden="true">with </span>}
+                      <b>{p.name}</b>
+                    </div>
+                  )}
                   {live.length > 1 && <div className="muted gh-alts-title">one of {live.length}, each eaten equally often</div>}
                   <div className="gh-vars">
-                    {live.map((b) => <Editable key={b.option.optionId} block={b} slotName={slot.name} want={want}><BaseControls block={b} want={want} /></Editable>)}
+                    {live.map((b) => (
+                      <Editable key={b.option.optionId} block={b} slotName={slot.name} want={want}>
+                        <BaseControls block={b} want={want} />
+                      </Editable>
+                    ))}
                   </div>
                   {dropped.map((b) => (
                     <div key={b.option.optionId} className="gh-dropped">
                       <BlockCell block={b} scale={EDITOR} />
-                      <form action={restoreToVersion}><Which want={want} /><input type="hidden" name="option" value={b.option.optionId} /><button className="link">restore</button></form>
+                      <form action={restoreToVersion}>
+                        <Which want={want} />
+                        <input type="hidden" name="option" value={b.option.optionId} />
+                        <button className="link">restore</button>
+                      </form>
                     </div>
                   ))}
                 </div>
@@ -144,14 +219,19 @@ export function VersionSlots({ base, resolved, adjustments, want, foodOptions }:
             })}
             {slot.added.map((b) => (
               <div key={b.option.optionId} className="part">
-                <div className="with" aria-hidden="true">with</div>
-                <Editable block={b} slotName={slot.name} want={want}><AddedControls block={b} want={want} /></Editable>
+                <div className="with" aria-hidden="true">
+                  with
+                </div>
+                <Editable block={b} slotName={slot.name} want={want}>
+                  <AddedControls block={b} want={want} />
+                </Editable>
               </div>
             ))}
             <details className="gh-add">
               <summary>+ add a food</summary>
               <form action={addFoodToVersion} className="pick">
-                <Which want={want} /><input type="hidden" name="slot" value={slot.id} />
+                <Which want={want} />
+                <input type="hidden" name="slot" value={slot.id} />
                 <Select name="food" required placeholder="Add a food…" options={foodOptions} />
                 <input name="qty" type="number" step="0.25" min="0.25" max="20" defaultValue={1} aria-label="Amount" className="qty" required />
                 <button>Add</button>

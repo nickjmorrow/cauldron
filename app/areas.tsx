@@ -26,7 +26,9 @@ function AreaName({ area }: { area: Area }) {
   const [draft, setDraft] = useState(area.name);
   const [, start] = useTransition();
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (editing) input.current?.select(); }, [editing]);
+  useEffect(() => {
+    if (editing) input.current?.select();
+  }, [editing]);
 
   function save() {
     setEditing(false);
@@ -34,15 +36,37 @@ function AreaName({ area }: { area: Area }) {
     else setDraft(area.name);
   }
   if (!editing) {
-    return <button type="button" className="area-name" onClick={() => { setDraft(area.name); setEditing(true); }} title="Click to rename">{area.name}</button>;
+    return (
+      <button
+        type="button"
+        className="area-name"
+        onClick={() => {
+          setDraft(area.name);
+          setEditing(true);
+        }}
+        title="Click to rename"
+      >
+        {area.name}
+      </button>
+    );
   }
   return (
-    <input ref={input} className="area-rename" value={draft} aria-label={`Rename ${area.name}`} autoFocus
-      onChange={(e) => setDraft(e.target.value)} onBlur={save}
+    <input
+      ref={input}
+      className="area-rename"
+      value={draft}
+      aria-label={`Rename ${area.name}`}
+      autoFocus
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={save}
       onKeyDown={(e) => {
         if (e.key === "Enter") save();
-        if (e.key === "Escape") { setDraft(area.name); setEditing(false); }
-      }} />
+        if (e.key === "Escape") {
+          setDraft(area.name);
+          setEditing(false);
+        }
+      }}
+    />
   );
 }
 
@@ -58,7 +82,8 @@ export function Areas({ areas }: { areas: Area[] }) {
   const byId = new Map(areas.map((a) => [a.id, a]));
   const persist = (ids: number[]) => start(() => reorderLocations(ids));
   const move = (id: number, by: number) => {
-    const from = order.indexOf(id), to = from + by;
+    const from = order.indexOf(id),
+      to = from + by;
     if (to < 0 || to >= order.length) return;
     const next = [...order];
     next.splice(to, 0, next.splice(from, 1)[0]);
@@ -78,22 +103,55 @@ export function Areas({ areas }: { areas: Area[] }) {
         const area = byId.get(id);
         if (!area) return null;
         return (
-          <section key={id} className={`area${dragging === id ? " dragging" : ""}`}
-            draggable={armed === id} onDragStart={() => setDragging(id)} onDragOver={(e) => { e.preventDefault(); hover(id); }}
-            onDragEnd={() => { setDragging(null); setArmed(null); persist(order); }}>
+          <section
+            key={id}
+            className={`area${dragging === id ? " dragging" : ""}`}
+            draggable={armed === id}
+            onDragStart={() => setDragging(id)}
+            onDragOver={(e) => {
+              e.preventDefault();
+              hover(id);
+            }}
+            onDragEnd={() => {
+              setDragging(null);
+              setArmed(null);
+              persist(order);
+            }}
+          >
             <div className="area-head">
-              <span className="grip" title="Drag to reorder" onPointerDown={() => setArmed(id)} onPointerUp={() => setArmed(null)}><Grip /></span>
+              <span className="grip" title="Drag to reorder" onPointerDown={() => setArmed(id)} onPointerUp={() => setArmed(null)}>
+                <Grip />
+              </span>
               <AreaName area={area} />
               <span className="grow" />
-              <button type="button" className="icon" aria-label={`Move ${area.name} earlier`} disabled={index === 0} onClick={() => move(id, -1)}><Chevron up /></button>
-              <button type="button" className="icon" aria-label={`Move ${area.name} later`} disabled={index === order.length - 1} onClick={() => move(id, 1)}><Chevron /></button>
-              <button type="button" className="link danger" onClick={() => start(() => deleteLocation(id))}>delete</button>
+              <button type="button" className="icon" aria-label={`Move ${area.name} earlier`} disabled={index === 0} onClick={() => move(id, -1)}>
+                <Chevron up />
+              </button>
+              <button type="button" className="icon" aria-label={`Move ${area.name} later`} disabled={index === order.length - 1} onClick={() => move(id, 1)}>
+                <Chevron />
+              </button>
+              <button type="button" className="link danger" onClick={() => start(() => deleteLocation(id))}>
+                delete
+              </button>
             </div>
             {area.items.length === 0 && <span className="muted">Nothing here yet</span>}
             {area.items.map((i) => (
-              <span key={i.id} className={`chip${i.proposed ? " proposed" : ""}`}>{i.name}{i.unused && <UnusedFlag />}
-                {i.proposed && <button type="button" className="link" aria-label={`Approve ${i.name} in ${area.name}`} title="Approve" onClick={() => start(() => approvePlacement(i.id, id))}><Check /></button>}
-                <button type="button" className="link" aria-label={`${i.proposed ? "Reject" : "Take"} ${i.name} ${i.proposed ? "for" : "out of"} ${area.name}`} onClick={() => start(() => unassignIngredient(i.id, id))}>×</button>
+              <span key={i.id} className={`chip${i.proposed ? " proposed" : ""}`}>
+                {i.name}
+                {i.unused && <UnusedFlag />}
+                {i.proposed && (
+                  <button type="button" className="link" aria-label={`Approve ${i.name} in ${area.name}`} title="Approve" onClick={() => start(() => approvePlacement(i.id, id))}>
+                    <Check />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`${i.proposed ? "Reject" : "Take"} ${i.name} ${i.proposed ? "for" : "out of"} ${area.name}`}
+                  onClick={() => start(() => unassignIngredient(i.id, id))}
+                >
+                  ×
+                </button>
               </span>
             ))}
           </section>

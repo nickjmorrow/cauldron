@@ -7,8 +7,7 @@ import { NUTRIENTS, type Nutrients } from "../lib/nutrients.ts";
 const XLSX_PATH = process.argv[2] ?? process.env.CAULDRON_XLSX ?? "data/diet.xlsx";
 const FDC_ID = /FDC ID (\d+)/;
 
-const cellValue = (v: ExcelJS.CellValue): unknown =>
-  v && typeof v === "object" ? ("result" in v ? v.result : "text" in v ? v.text : null) : v;
+const cellValue = (v: ExcelJS.CellValue): unknown => (v && typeof v === "object" ? ("result" in v ? v.result : "text" in v ? v.text : null) : v);
 const text = (v: ExcelJS.CellValue) => String(cellValue(v) ?? "").trim();
 const num = (v: ExcelJS.CellValue): number | null => {
   const x = cellValue(v);
@@ -57,9 +56,7 @@ const insertMeal = db.prepare(
    ON CONFLICT(name) DO UPDATE SET typical_slot=excluded.typical_slot, source=excluded.source, notes=excluded.notes`,
 );
 const mealId = db.prepare("SELECT id FROM meals WHERE name = ?");
-const insertItem = db.prepare(
-  "INSERT OR REPLACE INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, ?)",
-);
+const insertItem = db.prepare("INSERT OR REPLACE INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, ?)");
 const problems: string[] = [];
 
 // Recipes: "Recipe:" row, header row, ingredient rows (name, qty), TOTAL row.
@@ -113,9 +110,7 @@ for (let r = 5; r <= meals.rowCount; r++) {
 
 // Targets from Day Comparison (header row 14: Rest, Workout, Micro target, Type in cols 8-11).
 const dc = wb.getWorksheet("Day Comparison")!;
-const insertTarget = db.prepare(
-  "INSERT OR REPLACE INTO targets (nutrient, daily, type) VALUES (?, ?, ?)",
-);
+const insertTarget = db.prepare("INSERT OR REPLACE INTO targets (nutrient, daily, type) VALUES (?, ?, ?)");
 for (let r = 15; r <= 42; r++) {
   const label = text(dc.getCell(r, 1).value);
   const found = NUTRIENTS.find((n) => `${n.label} (${n.unit})` === label)?.key;
@@ -125,8 +120,11 @@ for (let r = 15; r <= 42; r++) {
   const type = text(dc.getCell(r, 11).value);
   // One target a day: the sheet's daily one, else the middle of its workout and rest targets.
   const [workout, rest, daily] = [num(dc.getCell(r, 9).value), num(dc.getCell(r, 8).value), num(dc.getCell(r, 10).value)];
-  insertTarget.run(key, daily ?? (workout !== null && rest !== null ? (workout + rest) / 2 : workout ?? rest),
-    type === "At least" ? "at_least" : type === "No more than" ? "no_more_than" : null);
+  insertTarget.run(
+    key,
+    daily ?? (workout !== null && rest !== null ? (workout + rest) / 2 : (workout ?? rest)),
+    type === "At least" ? "at_least" : type === "No more than" ? "no_more_than" : null,
+  );
 }
 
 // Days: columns C..E of Day Comparison rows 5-10; header gives the kind (Workout/Rest).
@@ -147,7 +145,10 @@ for (let col = 3; col <= 5; col++) {
     const meal = text(dc.getCell(r, col).value);
     if (!meal) continue;
     const m = mealId.get(meal) as { id: number } | undefined;
-    if (!m) { problems.push(`${dayName}: meal "${meal}" not found`); continue; }
+    if (!m) {
+      problems.push(`${dayName}: meal "${meal}" not found`);
+      continue;
+    }
     const slot = insertSlot.run(id, text(dc.getCell(r, 1).value), r);
     insertOption.run(Number(slot.lastInsertRowid), m.id);
   }

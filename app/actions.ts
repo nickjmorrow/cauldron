@@ -58,9 +58,15 @@ async function generate(fn: (request: string) => Promise<{ added: string[]; skip
     return { message: `Failed: ${(e as Error).message}` };
   }
 }
-export async function generateIngredients(_: GenerateState, f: FormData) { return generate(proposeIngredients, f); }
-export async function generateMeal(_: GenerateState, f: FormData) { return generate(proposeMeal, f); }
-export async function generateLikes(_: GenerateState, f: FormData) { return generate(proposeLikes, f); }
+export async function generateIngredients(_: GenerateState, f: FormData) {
+  return generate(proposeIngredients, f);
+}
+export async function generateMeal(_: GenerateState, f: FormData) {
+  return generate(proposeMeal, f);
+}
+export async function generateLikes(_: GenerateState, f: FormData) {
+  return generate(proposeLikes, f);
+}
 
 export async function deleteIngredient(id: number) {
   const db = getDb();
@@ -71,7 +77,8 @@ export async function deleteIngredient(id: number) {
 
 // Files an ingredient under a category, an area of the store, or both; whichever is left empty stays as it is.
 export async function placeIngredient(f: FormData) {
-  const category = str(f, "category"), area = cleanAisle(str(f, "area"));
+  const category = str(f, "category"),
+    area = cleanAisle(str(f, "area"));
   const areas = [...Object.keys(getAisleContents()), ...SECTIONS, HOMEMADE];
   if ((CATEGORIES as readonly string[]).includes(category)) getDb().prepare("UPDATE ingredients SET category = ? WHERE id = ?").run(category, int(f, "ingredient"));
   if (areas.includes(area)) getDb().prepare("UPDATE ingredients SET aisle = ? WHERE id = ?").run(area, int(f, "ingredient"));
@@ -80,13 +87,16 @@ export async function placeIngredient(f: FormData) {
 
 // Meals
 export async function setMealOccasional(id: number, occasional: boolean) {
-  getDb().prepare("UPDATE meals SET occasional = ? WHERE id = ?").run(occasional ? 1 : 0, id);
+  getDb()
+    .prepare("UPDATE meals SET occasional = ? WHERE id = ?")
+    .run(occasional ? 1 : 0, id);
   refresh();
 }
 export async function createMeal(f: FormData) {
   const name = str(f, "name");
   if (name) {
-    getDb().prepare("INSERT OR IGNORE INTO meals (name, typical_slot, status, occasional) VALUES (?, ?, 'approved', ?)")
+    getDb()
+      .prepare("INSERT OR IGNORE INTO meals (name, typical_slot, status, occasional) VALUES (?, ?, 'approved', ?)")
       .run(name, str(f, "slot"), str(f, "occasional") === "1" ? 1 : 0);
   }
   refresh();
@@ -112,7 +122,11 @@ export async function deleteMeal(id: number) {
 function change(f: FormData, run: (versionId: number) => void) {
   const { goal } = parseVersionKey({ goal: str(f, "goal") });
   let error: string | undefined;
-  try { run(createVersion(getOnlyDay().id, goal)); } catch (e) { error = (e as Error).message; }
+  try {
+    run(createVersion(getOnlyDay().id, goal));
+  } catch (e) {
+    error = (e as Error).message;
+  }
   refresh();
   if (error) redirect(`/days/${getOnlyDay().id}?goal=${goal}&error=${encodeURIComponent(error)}`);
 }
@@ -148,7 +162,10 @@ export async function acceptSuggestion(id: number) {
   refresh();
   redirect(error ? `/review?error=${encodeURIComponent(error)}` : "/review");
 }
-export async function dismissSuggestion(id: number) { dismissProposal(id); refresh(); }
+export async function dismissSuggestion(id: number) {
+  dismissProposal(id);
+  refresh();
+}
 
 // The Targets page form: a checkbox and an optional limit per nutrient.
 export async function saveTolerance(f: FormData) {
@@ -165,14 +182,31 @@ export async function likeFoodAction(f: FormData) {
   refresh();
   if (error) redirect(`/days/${getOnlyDay().id}?view=base&error=${encodeURIComponent(error)}`);
 }
-export async function unlikeFoodAction(ingredientId: number, slotName: string) { unlikeFood(ingredientId, slotName); refresh(); }
-export async function approveLikeAction(ingredientId: number, slotName: string) { approveLike(ingredientId, slotName); refresh(); }
-export async function rejectLikeAction(ingredientId: number, slotName: string) { rejectLike(ingredientId, slotName); refresh(); }
+export async function unlikeFoodAction(ingredientId: number, slotName: string) {
+  unlikeFood(ingredientId, slotName);
+  refresh();
+}
+export async function approveLikeAction(ingredientId: number, slotName: string) {
+  approveLike(ingredientId, slotName);
+  refresh();
+}
+export async function rejectLikeAction(ingredientId: number, slotName: string) {
+  rejectLike(ingredientId, slotName);
+  refresh();
+}
 
-export async function removeFromVersion(f: FormData) { change(f, (v) => removeMeal(v, int(f, "option"))); }
-export async function restoreToVersion(f: FormData) { change(f, (v) => restoreMeal(v, int(f, "option"))); }
-export async function scaleInVersion(f: FormData) { change(f, (v) => scaleMeal(v, int(f, "option"), Number(f.get("factor")))); }
-export async function resetVersionToBase(f: FormData) { change(f, (v) => resetVersion(v)); }
+export async function removeFromVersion(f: FormData) {
+  change(f, (v) => removeMeal(v, int(f, "option")));
+}
+export async function restoreToVersion(f: FormData) {
+  change(f, (v) => restoreMeal(v, int(f, "option")));
+}
+export async function scaleInVersion(f: FormData) {
+  change(f, (v) => scaleMeal(v, int(f, "option"), Number(f.get("factor"))));
+}
+export async function resetVersionToBase(f: FormData) {
+  change(f, (v) => resetVersion(v));
+}
 
 // The food field is "i:<ingredient id>" or "m:<meal id>".
 export async function addFoodToVersion(f: FormData) {
@@ -191,7 +225,9 @@ export async function setAddedFoodQty(f: FormData) {
     setAddedQty(int(f, "adjustment"), qty);
   });
 }
-export async function removeAddedFood(f: FormData) { change(f, () => removeAdjustment(int(f, "adjustment"))); }
+export async function removeAddedFood(f: FormData) {
+  change(f, () => removeAdjustment(int(f, "adjustment")));
+}
 
 export async function addSlot(f: FormData) {
   const db = getDb();
@@ -209,9 +245,8 @@ export async function addOption(f: FormData) {
   const db = getDb();
   const slot = int(f, "slot");
   const requested = str(f, "part");
-  const part = requested === "new"
-    ? (db.prepare("SELECT COALESCE(MAX(part), -1) + 1 AS p FROM slot_options WHERE slot_id = ?").get(slot) as { p: number }).p
-    : Number(requested || 0);
+  const part =
+    requested === "new" ? (db.prepare("SELECT COALESCE(MAX(part), -1) + 1 AS p FROM slot_options WHERE slot_id = ?").get(slot) as { p: number }).p : Number(requested || 0);
   const first = !db.prepare("SELECT 1 FROM slot_options WHERE slot_id = ? AND part = ?").get(slot, part);
   db.prepare("INSERT OR IGNORE INTO slot_options (slot_id, meal_id, is_planned, part) VALUES (?, ?, ?, ?)").run(slot, int(f, "meal"), first ? 1 : 0, part);
   refresh();
@@ -242,8 +277,12 @@ function renameUnique(table: "meals" | "ingredients", noun: string, id: number, 
   db.prepare(`UPDATE ${table} SET name = ? WHERE id = ?`).run(trimmed, id);
   refresh();
 }
-export async function renameMeal(id: number, name: string) { return renameUnique("meals", "meal", id, name); }
-export async function renameIngredient(id: number, name: string) { return renameUnique("ingredients", "ingredient", id, name); }
+export async function renameMeal(id: number, name: string) {
+  return renameUnique("meals", "meal", id, name);
+}
+export async function renameIngredient(id: number, name: string) {
+  return renameUnique("ingredients", "ingredient", id, name);
+}
 // Slot names may repeat across days, so any non-empty name works.
 export async function renameSlot(id: number, name: string): Promise<string | void> {
   const trimmed = name.trim();
@@ -259,7 +298,8 @@ export async function moveSlot(slotId: number, by: number) {
   const slot = db.prepare("SELECT day_id FROM day_slots WHERE id = ?").get(slotId) as { day_id: number } | undefined;
   if (!slot) return;
   const ids = (db.prepare("SELECT id FROM day_slots WHERE day_id = ? ORDER BY position, id").all(slot.day_id) as { id: number }[]).map((r) => r.id);
-  const from = ids.indexOf(slotId), to = from + by;
+  const from = ids.indexOf(slotId),
+    to = from + by;
   if (to < 0 || to >= ids.length) return;
   ids.splice(to, 0, ids.splice(from, 1)[0]);
   const set = db.prepare("UPDATE day_slots SET position = ? WHERE id = ?");
@@ -291,7 +331,8 @@ export async function deleteLocation(id: number) {
 }
 export async function assignIngredient(f: FormData) {
   // Placing something by hand also approves it if the AI had already proposed that spot.
-  getDb().prepare("INSERT INTO ingredient_locations (ingredient_id, location_id, status) VALUES (?, ?, 'approved') ON CONFLICT DO UPDATE SET status = 'approved'")
+  getDb()
+    .prepare("INSERT INTO ingredient_locations (ingredient_id, location_id, status) VALUES (?, ?, 'approved') ON CONFLICT DO UPDATE SET status = 'approved'")
     .run(int(f, "ingredient"), int(f, "location"));
   refresh();
 }
@@ -338,11 +379,13 @@ export async function saveProfile(_: ProfileState, form: FormData): Promise<Prof
   } catch (e) {
     return { message: (e as Error).message };
   }
-  getDb().prepare(
-    `INSERT INTO profile (id, age, sex, height_cm, weight_kg, workout_days) VALUES (1, ?, ?, ?, ?, ?)
+  getDb()
+    .prepare(
+      `INSERT INTO profile (id, age, sex, height_cm, weight_kg, workout_days) VALUES (1, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET age = excluded.age, sex = excluded.sex, height_cm = excluded.height_cm, weight_kg = excluded.weight_kg,
        workout_days = excluded.workout_days`,
-  ).run(p.age, p.sex, p.heightCm, p.weightKg, p.workoutDays);
+    )
+    .run(p.age, p.sex, p.heightCm, p.weightKg, p.workoutDays);
   saveGoalTargets(p);
   refresh();
   return null;
@@ -371,8 +414,7 @@ export async function setShoppingAisle(id: number, f: FormData) {
 }
 
 // The reason picker: the ticked reasons plus any new ones typed in ("Stuffing, Roast chicken" is two reasons).
-const pickedReasons = (f: FormData) =>
-  [...f.getAll("meals").map(String), ...str(f, "newMeals").split(",")].map((m) => m.trim()).filter(Boolean);
+const pickedReasons = (f: FormData) => [...f.getAll("meals").map(String), ...str(f, "newMeals").split(",")].map((m) => m.trim()).filter(Boolean);
 
 export async function removeShoppingItem(id: number) {
   removeItem(id);
@@ -395,13 +437,20 @@ export async function toggleShoppingReason(reason: string) {
 // The meal's page sends its whole recipe: lines with no text and sections with no title are dropped (that's how they're removed).
 export async function saveRecipeForm(id: number, f: FormData) {
   const all = (key: string) => f.getAll(key).map(String);
-  const texts = all("ingredientText"), buys = all("ingredientBuy"), groups = all("ingredientGroup");
-  const titles = all("sectionTitle"), bodies = all("sectionBody");
+  const texts = all("ingredientText"),
+    buys = all("ingredientBuy"),
+    groups = all("ingredientGroup");
+  const titles = all("sectionTitle"),
+    bodies = all("sectionBody");
   const lines = (text: string) => text.replace(/\r\n/g, "\n"); // a browser sends text boxes with \r\n line ends
   const meal = getDb().prepare("SELECT name FROM meals WHERE id = ?").get(id) as { name: string } | undefined;
   if (!meal) redirect("/meals");
   const recipe = parseRecipe({
-    name: meal.name, summary: lines(str(f, "summary")), serves: str(f, "serves"), activeTime: str(f, "activeTime"), totalTime: str(f, "totalTime"),
+    name: meal.name,
+    summary: lines(str(f, "summary")),
+    serves: str(f, "serves"),
+    activeTime: str(f, "activeTime"),
+    totalTime: str(f, "totalTime"),
     tags: str(f, "tags").split(","),
     ingredients: texts.map((text, i) => ({ text, buy: buys[i] ?? "", group: groups[i] ?? "" })).filter((i) => i.text.trim()),
     sections: titles.map((title, i) => ({ title, body: lines(bodies[i] ?? "") })).filter((s) => s.title.trim()),
@@ -420,10 +469,22 @@ export async function saveRecipeForm(id: number, f: FormData) {
 // The Supplements page form. A nutrient left empty adds nothing.
 export async function saveSupplementForm(id: number | null, f: FormData) {
   const nutrients = Object.fromEntries(NUTRIENTS.flatMap((n) => (str(f, `n:${n.key}`) === "" ? [] : [[n.key, Number(f.get(`n:${n.key}`))]])));
-  const supplement = parseSupplement({ name: str(f, "name"), product: str(f, "product"), amount: str(f, "amount"), time: str(f, "time"), note: str(f, "note"), status: str(f, "status"), nutrients });
+  const supplement = parseSupplement({
+    name: str(f, "name"),
+    product: str(f, "product"),
+    amount: str(f, "amount"),
+    time: str(f, "time"),
+    note: str(f, "note"),
+    status: str(f, "status"),
+    nutrients,
+  });
   let error = "error" in supplement ? supplement.error : null;
   if (!("error" in supplement)) {
-    try { saveSupplement(supplement, id ?? undefined); } catch (e) { error = (e as Error).message; }
+    try {
+      saveSupplement(supplement, id ?? undefined);
+    } catch (e) {
+      error = (e as Error).message;
+    }
   }
   refresh();
   const back = new URLSearchParams({ ...(error && id !== null ? { edit: String(id) } : {}), ...(error ? { error } : {}) });
@@ -439,14 +500,20 @@ export async function deleteSupplement(id: number) {
 // The Prep page form. A cadence left empty takes what the numbers give, which needs the meal to be in the day.
 export async function savePrepForm(f: FormData) {
   const meal = int(f, "meal");
-  const makes = Number(f.get("makes")), keepsDays = str(f, "keepsDays") === "" ? 0 : Number(f.get("keepsDays"));
+  const makes = Number(f.get("makes")),
+    keepsDays = str(f, "keepsDays") === "" ? 0 : Number(f.get("keepsDays"));
   const everyDays = str(f, "everyDays") === "" ? suggestEvery(makes, eatenPerWeek().get(meal) ?? 0) : Number(f.get("everyDays"));
-  const prep = everyDays === null
-    ? { error: "This meal isn't in the day, so there are no numbers to work a cadence from. Say how often you make it." }
-    : parsePrep({ task: str(f, "task"), makes, keepsDays, everyDays });
+  const prep =
+    everyDays === null
+      ? { error: "This meal isn't in the day, so there are no numbers to work a cadence from. Say how often you make it." }
+      : parsePrep({ task: str(f, "task"), makes, keepsDays, everyDays });
   let error = "error" in prep ? prep.error : null;
   if (!("error" in prep)) {
-    try { savePrep(meal, prep); } catch (e) { error = (e as Error).message; }
+    try {
+      savePrep(meal, prep);
+    } catch (e) {
+      error = (e as Error).message;
+    }
   }
   refresh();
   redirect(error ? `/prep?${new URLSearchParams({ error })}` : "/prep");

@@ -65,14 +65,19 @@ const eaten = (group: SolverOption[], state: State) => group.filter((o) => !stat
 
 function totalsOfState(model: Model, state: State): Nutrients {
   const total: Record<string, number> = {};
-  const add = (n: Nutrients, by: number) => { for (const [k, v] of Object.entries(n)) total[k] = (total[k] ?? 0) + (v as number) * by; };
+  const add = (n: Nutrients, by: number) => {
+    for (const [k, v] of Object.entries(n)) total[k] = (total[k] ?? 0) + (v as number) * by;
+  };
   if (model.fixed) add(model.fixed, 1);
   for (const group of groupsOf(model.options)) {
     const left = eaten(group, state);
     for (const option of left) add(option.nutrients, (state.scale.get(option.optionId) ?? 1) / left.length);
   }
   for (const a of state.adds) {
-    const nutrients = a.ingredientId !== null ? (model.ingredientNutrients?.[a.ingredientId] ?? model.pool.find((p) => p.ingredientId === a.ingredientId)?.nutrients) : model.mealNutrients[a.mealId ?? -1];
+    const nutrients =
+      a.ingredientId !== null
+        ? (model.ingredientNutrients?.[a.ingredientId] ?? model.pool.find((p) => p.ingredientId === a.ingredientId)?.nutrients)
+        : model.mealNutrients[a.mealId ?? -1];
     if (nutrients) add(nutrients, a.qty);
   }
   return total as Nutrients;
@@ -85,7 +90,8 @@ export function totalsOf(model: Model, adjustments: Adjustment[]): Nutrients {
 
 function goalLoss(g: Goal, total: number): number {
   const r = total / g.target - 1;
-  const over = Math.max(0, r), under = Math.max(0, -r);
+  const over = Math.max(0, r),
+    under = Math.max(0, -r);
   let loss: number;
   if (g.type === "no_more_than") loss = (3 * over) ** 2;
   else if (g.type === "at_least") loss = under ** 2;
@@ -157,7 +163,8 @@ export function solve(input: SolveInput): SolveResult {
         if (next < SCALE_MIN - EPSILON || next > SCALE_MAX + EPSILON) continue;
         list.push((s) => {
           const out = clone(s);
-          if (Math.abs(next - 1) < EPSILON) out.scale.delete(o.optionId); else out.scale.set(o.optionId, next);
+          if (Math.abs(next - 1) < EPSILON) out.scale.delete(o.optionId);
+          else out.scale.set(o.optionId, next);
           return out;
         });
       }
@@ -175,7 +182,10 @@ export function solve(input: SolveInput): SolveResult {
       const next = move(state);
       if (!next) continue;
       const l = loss(next);
-      if (l < bestLoss) { best = next; bestLoss = l; }
+      if (l < bestLoss) {
+        best = next;
+        bestLoss = l;
+      }
     }
     if (!best) break;
     state = best;

@@ -7,8 +7,15 @@ import { useEffect } from "react";
 const COOKIE = "shop_kept";
 
 function read(): number[] {
-  const value = document.cookie.split("; ").find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? "";
-  return value.split(".").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const value =
+    document.cookie
+      .split("; ")
+      .find((c) => c.startsWith(`${COOKIE}=`))
+      ?.slice(COOKIE.length + 1) ?? "";
+  return value
+    .split(".")
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
 }
 
 function write(ids: number[]) {
@@ -36,5 +43,16 @@ export function Tidy({ count }: { count: number }) {
     };
   }, [router]);
   if (count === 0) return null;
-  return <button type="button" className="shop-tidy" onClick={() => { write([]); router.refresh(); }}>Tidy up ({count})</button>;
+  return (
+    <button
+      type="button"
+      className="shop-tidy"
+      onClick={() => {
+        write([]);
+        router.refresh();
+      }}
+    >
+      Tidy up ({count})
+    </button>
+  );
 }

@@ -17,7 +17,8 @@ test.after(() => {
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 9, 9]);
 const NOT_AN_IMAGE = new Uint8Array([1, 2, 3]);
-const FRONT = "https://images.example/front.jpg", SIDE = "https://images.example/side.png";
+const FRONT = "https://images.example/front.jpg",
+  SIDE = "https://images.example/side.png";
 
 // A stand-in for fetch that serves the given files and answers 404 for anything else. Records what was asked.
 function fakeFetch(files: Record<string, Uint8Array>) {
@@ -37,7 +38,12 @@ test("image addresses are read from the last JSON line; only public https ones a
   assert.deepEqual(readImages('{"images": []}'), []);
   assert.deepEqual(readImages("no json here"), []);
   assert.deepEqual(readImages('{"images": "front.jpg"}'), []);
-  assert.deepEqual(readImages(`{"images": ["http://images.example/a.jpg", "https://localhost/a.jpg", "https://10.0.0.1/a.jpg", "https://[::1]/a.jpg", "https://printer.local/a.jpg", "file:///etc/hosts", 7, "${FRONT}"]}`), [FRONT]);
+  assert.deepEqual(
+    readImages(
+      `{"images": ["http://images.example/a.jpg", "https://localhost/a.jpg", "https://10.0.0.1/a.jpg", "https://[::1]/a.jpg", "https://printer.local/a.jpg", "file:///etc/hosts", 7, "${FRONT}"]}`,
+    ),
+    [FRONT],
+  );
   assert.equal(readImages(`{"images": ["${FRONT}", "${FRONT}1", "${FRONT}2", "${FRONT}3"]}`).length, 3);
 });
 
@@ -81,7 +87,18 @@ test("nothing found, or the search failing, leaves the item alone", async () => 
   const item = addItem({ name: "Acme mustard" });
   assert.equal(await attachProductPhoto(item.id, item.name, { onlyBranded: true }, ask([]), fetcher), undefined);
   assert.equal(await attachProductPhoto(item.id, item.name, { onlyBranded: true }, ask([FRONT]), fetcher), undefined);
-  assert.equal(await attachProductPhoto(item.id, item.name, { onlyBranded: true }, async () => { throw new Error("offline"); }, fetcher), undefined);
+  assert.equal(
+    await attachProductPhoto(
+      item.id,
+      item.name,
+      { onlyBranded: true },
+      async () => {
+        throw new Error("offline");
+      },
+      fetcher,
+    ),
+    undefined,
+  );
   assert.equal(getItem(item.id)!.photo, "");
 });
 
@@ -94,7 +111,8 @@ test("queued lookups run one at a time, in order", async () => {
     events.push(`end ${name}`);
     return [FRONT];
   };
-  const a = addItem({ name: "Acme jam" }), b = addItem({ name: "Acme honey" });
+  const a = addItem({ name: "Acme jam" }),
+    b = addItem({ name: "Acme honey" });
   await Promise.all([queueProductPhoto(a.id, a.name, slow, fetcher), queueProductPhoto(b.id, b.name, slow, fetcher)]);
   assert.deepEqual(events, ["start Acme jam", "end Acme jam", "start Acme honey", "end Acme honey"]);
   assert.notEqual(getItem(b.id)!.photo, "");

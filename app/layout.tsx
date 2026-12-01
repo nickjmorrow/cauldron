@@ -22,10 +22,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const pending = pendingCount();
   return (
     <html lang="en">
-      <head><meta name="darkreader-lock" /></head>
+      <head>
+        <meta name="darkreader-lock" />
+      </head>
       <body>
         <header className="topbar">
-          <Link href="/days" className="brand"><Cauldron />Cauldron</Link>
+          <Link href="/days" className="brand">
+            <Cauldron />
+            Cauldron
+          </Link>
           <Nav pending={pending} />
         </header>
         <main>{children}</main>

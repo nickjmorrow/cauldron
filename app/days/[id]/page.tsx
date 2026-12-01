@@ -31,10 +31,19 @@ export default async function DayPage({ params, searchParams }: { params: Promis
     const likeOptions = listIngredients("approved").map((i) => ({ value: String(i.id), label: i.name, hint: i.serving }));
     return (
       <>
-        <h1>Day<span className="badge" style={{ verticalAlign: 8 }}>Base day</span></h1>
+        <h1>
+          Day
+          <span className="badge" style={{ verticalAlign: 8 }}>
+            Base day
+          </span>
+        </h1>
         <VersionToggles dayId={day.id} versions={day.versions} current="base" />
         <p className="lede">The meals you eat every day. Each version starts from this and drops, resizes or adds foods; open one to see it against its targets.</p>
-        {message && <p className={`notice-line${query.error ? " error" : ""}`} role="status">{message}</p>}
+        {message && (
+          <p className={`notice-line${query.error ? " error" : ""}`} role="status">
+            {message}
+          </p>
+        )}
         <div className="split">
           <BaseSlots slots={day.slots} mealOptions={mealOptions} />
           <SpreadTable slots={day.slots} supplements={supplementTotals()} />
@@ -49,10 +58,19 @@ export default async function DayPage({ params, searchParams }: { params: Promis
     const calories = Object.fromEntries(GOALS.map((g) => [g.value, listTargets(g.value).calories])) as Parameters<typeof Overview>[0]["calories"];
     return (
       <>
-        <h1>Day<span className="badge" style={{ verticalAlign: 8 }}>Overview</span></h1>
+        <h1>
+          Day
+          <span className="badge" style={{ verticalAlign: 8 }}>
+            Overview
+          </span>
+        </h1>
         <VersionToggles dayId={day.id} versions={day.versions} current="overview" />
         <p className="lede">Your base day in each version on one scale. The dashed outline is the base day; open a version to change it.</p>
-        {message && <p className={`notice-line${query.error ? " error" : ""}`} role="status">{message}</p>}
+        {message && (
+          <p className={`notice-line${query.error ? " error" : ""}`} role="status">
+            {message}
+          </p>
+        )}
         <Overview day={day} calories={calories} />
       </>
     );
@@ -68,10 +86,21 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const targets = listTargets(want.goal);
   return (
     <>
-      <h1>Day<span className="badge" style={{ verticalAlign: 8 }}>{versionLabel(want)}</span></h1>
+      <h1>
+        Day
+        <span className="badge" style={{ verticalAlign: 8 }}>
+          {versionLabel(want)}
+        </span>
+      </h1>
       <VersionToggles dayId={day.id} versions={day.versions} current={want} />
-      <p className="lede">Your base day with this version's changes, compared with your daily {want.goal} targets. Every variation counts equally, so the numbers are a typical day.</p>
-      {message && <p className={`notice-line${query.error ? " error" : ""}`} role="status">{message}</p>}
+      <p className="lede">
+        Your base day with this version's changes, compared with your daily {want.goal} targets. Every variation counts equally, so the numbers are a typical day.
+      </p>
+      {message && (
+        <p className={`notice-line${query.error ? " error" : ""}`} role="status">
+          {message}
+        </p>
+      )}
       <FitBar want={want} />
       <div className="split">
         <VersionSlots base={day.slots} resolved={version?.slots ?? day.slots} adjustments={version?.adjustments ?? []} want={want} foodOptions={foodOptions} />

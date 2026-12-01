@@ -7,7 +7,9 @@ const FILE = "data/test-supplements.db";
 process.env.CAULDRON_DB = FILE;
 const { contributions, getSupplement, listSupplements, parseSupplement, removeSupplement, saveSupplement, supplementTotals } = await import("./supplements.ts");
 
-test.after(() => { for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true }); });
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
 
 const parsed = (input: object) => {
   const out = parseSupplement(input);
@@ -38,7 +40,10 @@ test("supplements are saved, listed in the order of the day, changed and removed
   const night = saveSupplement(parsed({ name: "Magnesium", time: "bedtime", amount: "2 capsules", nutrients: { magnesium: 200 } }));
   const morning = saveSupplement(parsed({ name: "Vitamin D", product: "1,000 IU softgel", amount: "1 softgel", nutrients: { vit_d: 1000 } }));
   saveSupplement(parsed({ name: "Fish oil", nutrients: { omega3: 1.2 } }));
-  assert.deepEqual(listSupplements().map((s) => s.name), ["Fish oil", "Vitamin D", "Magnesium"]);
+  assert.deepEqual(
+    listSupplements().map((s) => s.name),
+    ["Fish oil", "Vitamin D", "Magnesium"],
+  );
   assert.equal(getSupplement(morning.id)!.product, "1,000 IU softgel");
 
   const changed = saveSupplement({ ...night, amount: "1 capsule", nutrients: { magnesium: 100 } }, night.id);

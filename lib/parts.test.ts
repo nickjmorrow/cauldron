@@ -8,26 +8,35 @@ process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { getDay, averageTotals, totalsForChoice, describeSlot } = await import("./queries.ts");
 
-test.after(() => { for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true }); });
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
 
 function seed() {
   const db = getDb();
-  const food = (name: string, kcal: number) => Number(db.prepare(
-    "INSERT INTO ingredients (name, serving, status, nutrients) VALUES (?, '1 meal', 'approved', ?)",
-  ).run(name, JSON.stringify({ calories: kcal })).lastInsertRowid);
+  const food = (name: string, kcal: number) =>
+    Number(
+      db.prepare("INSERT INTO ingredients (name, serving, status, nutrients) VALUES (?, '1 meal', 'approved', ?)").run(name, JSON.stringify({ calories: kcal })).lastInsertRowid,
+    );
   const meal = (name: string, kcal: number) => {
     const id = Number(db.prepare("INSERT INTO meals (name, status) VALUES (?, 'approved')").run(name).lastInsertRowid);
     db.prepare("INSERT INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, 1)").run(id, food(name, kcal));
     return id;
   };
-  const shake = meal("Shake", 600), greens = meal("Greens", 50), chicken = meal("Chicken", 500), salmon = meal("Salmon", 560);
+  const shake = meal("Shake", 600),
+    greens = meal("Greens", 50),
+    chicken = meal("Chicken", 500),
+    salmon = meal("Salmon", 560);
   const day = Number(db.prepare("INSERT INTO days (name) VALUES ('Test day')").run().lastInsertRowid);
   const slot = (name: string, position: number) => Number(db.prepare("INSERT INTO day_slots (day_id, name, position) VALUES (?, ?, ?)").run(day, name, position).lastInsertRowid);
   const option = (slotId: number, mealId: number, planned: number, part: number) =>
     db.prepare("INSERT INTO slot_options (slot_id, meal_id, is_planned, part) VALUES (?, ?, ?, ?)").run(slotId, mealId, planned, part);
-  const breakfast = slot("Breakfast", 1), dinner = slot("Dinner", 2);
-  option(breakfast, shake, 1, 0); option(breakfast, greens, 1, 1);   // eaten together
-  option(dinner, chicken, 1, 0); option(dinner, salmon, 0, 0);       // variations
+  const breakfast = slot("Breakfast", 1),
+    dinner = slot("Dinner", 2);
+  option(breakfast, shake, 1, 0);
+  option(breakfast, greens, 1, 1); // eaten together
+  option(dinner, chicken, 1, 0);
+  option(dinner, salmon, 0, 0); // variations
   return { day, breakfast, dinner, salmon: salmon };
 }
 

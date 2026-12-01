@@ -7,7 +7,6 @@ import { keep } from "./kept.tsx";
 // before the row moves.
 const GRACE_MS = 2000;
 
-
 const Check = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
     <path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -49,8 +48,9 @@ export function ShopRow({ id, name, done, children }: { id: number; name: string
 
   return (
     <li className={shownDone ? "shop-item is-done" : "shop-item"}>
-      <button type="button" className="shop-check" onClick={toggle}
-        aria-label={shownDone ? `Put ${name} back on the list` : `Check off ${name}`}>{shownDone && <Check />}</button>
+      <button type="button" className="shop-check" onClick={toggle} aria-label={shownDone ? `Put ${name} back on the list` : `Check off ${name}`}>
+        {shownDone && <Check />}
+      </button>
       {children}
     </li>
   );

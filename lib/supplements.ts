@@ -54,7 +54,7 @@ export function parseSupplement(input: unknown): SupplementInput | { error: stri
     out.status = status.value;
   }
   if (input.nutrients !== undefined) {
-    if (!isObject(input.nutrients)) return { error: "nutrients must be an object of amounts, like {\"vit_d\": 1000}." };
+    if (!isObject(input.nutrients)) return { error: 'nutrients must be an object of amounts, like {"vit_d": 1000}.' };
     for (const [key, value] of Object.entries(input.nutrients)) {
       const nutrient = NUTRIENTS.find((n) => n.key === key);
       if (!nutrient) return { error: `${key} isn't a nutrient. Use one of ${NUTRIENTS.map((n) => n.key).join(", ")}.` };

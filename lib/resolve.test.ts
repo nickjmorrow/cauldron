@@ -11,13 +11,27 @@ const salmon = meal(4, "Salmon bowl", { calories: 640, protein: 38 });
 const banana = { id: 5, name: "Banana", serving: "1 medium", nutrients: { calories: 100, protein: 1 }, status: "approved" } as never;
 
 const base: Slot[] = [
-  { id: 1, name: "Breakfast", parts: [
-    { part: 0, options: [{ optionId: 10, meal: shake, isPlanned: true }] },
-    { part: 1, options: [{ optionId: 11, meal: greens, isPlanned: true }] },
-  ] },
-  { id: 2, name: "Dinner", parts: [
-    { part: 0, options: [{ optionId: 20, meal: chicken, isPlanned: true }, { optionId: 21, meal: salmon, isPlanned: false }] },
-  ] },
+  {
+    id: 1,
+    name: "Breakfast",
+    parts: [
+      { part: 0, options: [{ optionId: 10, meal: shake, isPlanned: true }] },
+      { part: 1, options: [{ optionId: 11, meal: greens, isPlanned: true }] },
+    ],
+  },
+  {
+    id: 2,
+    name: "Dinner",
+    parts: [
+      {
+        part: 0,
+        options: [
+          { optionId: 20, meal: chicken, isPlanned: true },
+          { optionId: 21, meal: salmon, isPlanned: false },
+        ],
+      },
+    ],
+  },
 ];
 const lookup = {
   meal: (id: number) => [shake, greens, chicken, salmon].find((m) => (m as { id: number }).id === id),
@@ -37,7 +51,10 @@ test("a removed meal disappears, and its part goes with it", () => {
 
 test("removing the planned variation leaves the other one eaten", () => {
   const out = resolveVersion(base, [{ id: 1, kind: "remove", optionId: 20 }], lookup);
-  assert.deepEqual(options(out).filter((o) => o.startsWith("Dinner")), ["Dinner/Salmon bowl"]);
+  assert.deepEqual(
+    options(out).filter((o) => o.startsWith("Dinner")),
+    ["Dinner/Salmon bowl"],
+  );
 });
 
 test("a scaled meal keeps its name and scales every nutrient", () => {
@@ -87,12 +104,25 @@ test("adjustments that point at things which no longer exist are ignored", () =>
 test("a plan adjustment picks which variation of a part is the planned one", () => {
   const out = resolveVersion(base, [{ id: 11, kind: "plan", optionId: 21 }], lookup);
   const dinner = out[1].parts[0].options;
-  assert.deepEqual(dinner.map((o) => [(o.meal as { name: string }).name, o.isPlanned]), [["Chicken bowl", false], ["Salmon bowl", true]]);
+  assert.deepEqual(
+    dinner.map((o) => [(o.meal as { name: string }).name, o.isPlanned]),
+    [
+      ["Chicken bowl", false],
+      ["Salmon bowl", true],
+    ],
+  );
   assert.equal(base[1].parts[0].options[0].isPlanned, true, "the base day keeps its own planned meal");
 });
 
 test("a plan adjustment for a removed or missing meal changes nothing", () => {
-  const removedToo: Adjustment[] = [{ id: 12, kind: "remove", optionId: 21 }, { id: 13, kind: "plan", optionId: 21 }, { id: 14, kind: "plan", optionId: 999 }];
-  assert.deepEqual(options(resolveVersion(base, removedToo, lookup)).filter((o) => o.startsWith("Dinner")), ["Dinner/Chicken bowl"]);
+  const removedToo: Adjustment[] = [
+    { id: 12, kind: "remove", optionId: 21 },
+    { id: 13, kind: "plan", optionId: 21 },
+    { id: 14, kind: "plan", optionId: 999 },
+  ];
+  assert.deepEqual(
+    options(resolveVersion(base, removedToo, lookup)).filter((o) => o.startsWith("Dinner")),
+    ["Dinner/Chicken bowl"],
+  );
   assert.equal(resolveVersion(base, removedToo, lookup)[1].parts[0].options[0].isPlanned, true);
 });

@@ -29,7 +29,13 @@ export function Overview({ day, calories }: { day: Day; calories: Record<Goal, T
         const changes = version?.adjustments.length ?? 0;
         return (
           <Link key={goal} href={`/days/${day.id}?goal=${goal}`} className="gh-mini" aria-label={`Open the ${goal} version`}>
-            <h3>{capitalise(goal)}<span className={verdict}>{total.toLocaleString()}{target ? ` / ${Math.round(target).toLocaleString()}` : ""}</span></h3>
+            <h3>
+              {capitalise(goal)}
+              <span className={verdict}>
+                {total.toLocaleString()}
+                {target ? ` / ${Math.round(target).toLocaleString()}` : ""}
+              </span>
+            </h3>
             <div className="gh-col">
               {slots.map((slot) => (
                 <div key={slot.id}>
@@ -38,7 +44,9 @@ export function Overview({ day, calories }: { day: Day; calories: Record<Goal, T
                     const live = p.options.filter((b) => b.status !== "dropped");
                     return <BlockCell key={p.part} block={live.length > 1 ? choices(live) : (live[0] ?? p.options[0])} scale={MINI} compact />;
                   })}
-                  {slot.added.map((b) => <BlockCell key={b.option.optionId} block={b} scale={MINI} compact />)}
+                  {slot.added.map((b) => (
+                    <BlockCell key={b.option.optionId} block={b} scale={MINI} compact />
+                  ))}
                 </div>
               ))}
             </div>

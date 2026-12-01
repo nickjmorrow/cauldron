@@ -36,7 +36,13 @@ export function resolveVersion(base: Slot[], adjustments: Adjustment[], lookup: 
       });
     for (const add of adds.filter((a) => a.slotId === slot.id)) {
       const food = addedFood(add, lookup);
-      if (food) parts.push({ part: ADDED_PART_BASE + add.id, options: [{ optionId: -add.id, meal: food, isPlanned: true, adjust: { kind: "add", adjustmentId: add.id, qty: add.qty, ingredientId: add.ingredientId, mealId: add.mealId } }] });
+      if (food)
+        parts.push({
+          part: ADDED_PART_BASE + add.id,
+          options: [
+            { optionId: -add.id, meal: food, isPlanned: true, adjust: { kind: "add", adjustmentId: add.id, qty: add.qty, ingredientId: add.ingredientId, mealId: add.mealId } },
+          ],
+        });
     }
     return { ...slot, parts };
   });
@@ -56,7 +62,14 @@ function addedFood(add: Extract<Adjustment, { kind: "add" }>, lookup: Lookup): M
   const ingredient = add.ingredientId === null ? undefined : lookup.ingredient(add.ingredientId);
   if (!ingredient) return undefined;
   return {
-    id: -ingredient.id, name: ingredient.name, typical_slot: "", source: "", notes: "", status: "approved", occasional: 0,
-    totals: scale(ingredient.nutrients, add.qty), items: [{ ingredient, qty: add.qty }],
+    id: -ingredient.id,
+    name: ingredient.name,
+    typical_slot: "",
+    source: "",
+    notes: "",
+    status: "approved",
+    occasional: 0,
+    totals: scale(ingredient.nutrients, add.qty),
+    items: [{ ingredient, qty: add.qty }],
   };
 }

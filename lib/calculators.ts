@@ -96,10 +96,7 @@ export function planTargets(p: Profile, goal: Goal) {
 export function goalTargetRows(p: Profile) {
   return GOALS.flatMap(({ value: goal }) => {
     const { daily } = planTargets(p, goal);
-    return [
-      { goal, nutrient: "calories", daily: daily.calories },
-      ...(["carbs", "protein", "fat"] as const).map((n) => ({ goal, nutrient: n, daily: daily[n].g })),
-    ];
+    return [{ goal, nutrient: "calories", daily: daily.calories }, ...(["carbs", "protein", "fat"] as const).map((n) => ({ goal, nutrient: n, daily: daily[n].g }))];
   });
 }
 
@@ -115,7 +112,11 @@ export function metricToImperial(m: { heightCm: number; weightKg: number }) {
 // Reads the form (feet, inches and pounds) into a Profile, or says what is wrong with it.
 export function parseProfile(form: FormData): { profile: Profile } | { error: string } {
   const num = (k: string) => (String(form.get(k) ?? "").trim() === "" ? NaN : Number(form.get(k)));
-  const age = num("age"), feet = num("feet"), inches = num("inches"), pounds = num("pounds"), workoutDays = num("workoutDays");
+  const age = num("age"),
+    feet = num("feet"),
+    inches = num("inches"),
+    pounds = num("pounds"),
+    workoutDays = num("workoutDays");
   const sex = form.get("sex") === "male" || form.get("sex") === "female" ? (form.get("sex") as Sex) : undefined;
   if (!(age >= 15 && age <= 100)) return { error: "Enter your age (15-100)." };
   if (!sex) return { error: "Pick male or female." };

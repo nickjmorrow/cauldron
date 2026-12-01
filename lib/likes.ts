@@ -4,9 +4,9 @@ import { getDb } from "./db.ts";
 export type Like = { ingredientId: number; name: string; slotName: string; status: "proposed" | "approved" };
 
 export function listLikes(): Like[] {
-  const rows = getDb().prepare(
-    `SELECT l.ingredient_id, i.name, l.slot_name, l.status FROM liked_foods l JOIN ingredients i ON i.id = l.ingredient_id ORDER BY l.slot_name, i.name`,
-  ).all() as { ingredient_id: number; name: string; slot_name: string; status: Like["status"] }[];
+  const rows = getDb()
+    .prepare(`SELECT l.ingredient_id, i.name, l.slot_name, l.status FROM liked_foods l JOIN ingredients i ON i.id = l.ingredient_id ORDER BY l.slot_name, i.name`)
+    .all() as { ingredient_id: number; name: string; slot_name: string; status: Like["status"] }[];
   return rows.map((r) => ({ ingredientId: r.ingredient_id, name: r.name, slotName: r.slot_name, status: r.status }));
 }
 
@@ -41,14 +41,21 @@ export function renameLikedSlot(from: string, to: string) {
 export type LikesDraft = { likes: { slot: string; foods: string[] }[] };
 
 // Cuts what the AI returned down to foods and meals that exist; whatever didn't match is reported back.
-export function validLikes(draft: LikesDraft, ingredients: { id: number; name: string }[], slotNames: string[]): { pairs: { ingredientId: number; slotName: string }[]; unmatched: string[] } {
+export function validLikes(
+  draft: LikesDraft,
+  ingredients: { id: number; name: string }[],
+  slotNames: string[],
+): { pairs: { ingredientId: number; slotName: string }[]; unmatched: string[] } {
   const byName = new Map(ingredients.map((i) => [i.name.toLowerCase(), i.id]));
   const slots = new Map(slotNames.map((s) => [s.toLowerCase(), s]));
   const pairs: { ingredientId: number; slotName: string }[] = [];
   const unmatched = new Set<string>();
   for (const like of draft.likes ?? []) {
     const slotName = slots.get(String(like.slot).toLowerCase());
-    if (!slotName) { unmatched.add(`meal “${like.slot}”`); continue; }
+    if (!slotName) {
+      unmatched.add(`meal “${like.slot}”`);
+      continue;
+    }
     for (const food of like.foods ?? []) {
       const id = byName.get(String(food).toLowerCase());
       if (id === undefined) unmatched.add(String(food));

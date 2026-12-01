@@ -2,9 +2,26 @@ import { compareAisles } from "./sections.ts";
 
 // Ingredient categories in the order the Ingredients page lists them.
 export const CATEGORIES = [
-  "Fruit", "Vegetables", "Frozen vegetables", "Frozen fruit", "Meat & poultry", "Seafood", "Eggs", "Dairy",
-  "Beans & legumes", "Grains & bread", "Dips & spreads", "Sauces & condiments", "Pickles & ferments",
-  "Oils & vinegars", "Spices & seasonings", "Sugars & sweeteners", "Baking", "Juices", "Milks", "Shakes & bars",
+  "Fruit",
+  "Vegetables",
+  "Frozen vegetables",
+  "Frozen fruit",
+  "Meat & poultry",
+  "Seafood",
+  "Eggs",
+  "Dairy",
+  "Beans & legumes",
+  "Grains & bread",
+  "Dips & spreads",
+  "Sauces & condiments",
+  "Pickles & ferments",
+  "Oils & vinegars",
+  "Spices & seasonings",
+  "Sugars & sweeteners",
+  "Baking",
+  "Juices",
+  "Milks",
+  "Shakes & bars",
   "Prepared meals",
 ] as const;
 export const UNCATEGORIZED = "Uncategorized";
@@ -26,8 +43,15 @@ export const HOMEMADE = "Made at home";
 // Where a category is found when the ingredient hasn't been given a place of its own. Only the departments around the
 // store's edge can be told from the category; a middle-of-store ingredient has no area until its aisle is set.
 const CATEGORY_AREA: Record<string, string> = {
-  Fruit: "Produce", Vegetables: "Produce", "Frozen vegetables": "Frozen", "Frozen fruit": "Frozen",
-  "Meat & poultry": "Meat & seafood", Seafood: "Meat & seafood", Eggs: "Dairy & eggs", Dairy: "Dairy & eggs", Milks: "Dairy & eggs",
+  Fruit: "Produce",
+  Vegetables: "Produce",
+  "Frozen vegetables": "Frozen",
+  "Frozen fruit": "Frozen",
+  "Meat & poultry": "Meat & seafood",
+  Seafood: "Meat & seafood",
+  Eggs: "Dairy & eggs",
+  Dairy: "Dairy & eggs",
+  Milks: "Dairy & eggs",
 };
 
 // The area of the store an ingredient is in: an aisle number ("4"), a named area ("Produce"), or "" when not known.

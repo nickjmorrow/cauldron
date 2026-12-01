@@ -8,14 +8,17 @@ process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { batchLasts, cadenceLabel, eatenPerWeek, listPrep, parsePrep, removePrep, savePrep, suggestEvery } = await import("./prep.ts");
 
-test.after(() => { for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true }); });
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
 
 const db = getDb();
 const id = (sql: string, ...args: (string | number)[]) => Number(db.prepare(sql).run(...args).lastInsertRowid);
 const day = id("INSERT INTO days (name, position) VALUES ('Standard day', 1)");
 const lunch = id("INSERT INTO day_slots (day_id, name, position) VALUES (?, 'Lunch', 1)", day);
 const dinner = id("INSERT INTO day_slots (day_id, name, position) VALUES (?, 'Dinner', 2)", day);
-const ingredient = (name: string, calories: number) => id("INSERT INTO ingredients (name, serving, status, nutrients) VALUES (?, '100 g', 'approved', ?)", name, JSON.stringify({ calories }));
+const ingredient = (name: string, calories: number) =>
+  id("INSERT INTO ingredients (name, serving, status, nutrients) VALUES (?, '100 g', 'approved', ?)", name, JSON.stringify({ calories }));
 const meal = (name: string, items: [number, number][]) => {
   const m = id("INSERT INTO meals (name, status) VALUES (?, 'approved')", name);
   for (const [ing, qty] of items) db.prepare("INSERT INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, ?)").run(m, ing, qty);
@@ -23,16 +26,29 @@ const meal = (name: string, items: [number, number][]) => {
 };
 const option = (slot: number, m: number, part: number) => db.prepare("INSERT INTO slot_options (slot_id, meal_id, part) VALUES (?, ?, ?)").run(slot, m, part);
 
-const chicken = ingredient("Chicken", 200), oil = ingredient("Oil", 900), bread = ingredient("Bread", 250), rice = ingredient("Rice", 130);
+const chicken = ingredient("Chicken", 200),
+  oil = ingredient("Oil", 900),
+  bread = ingredient("Bread", 250),
+  rice = ingredient("Rice", 130);
 // Dinner: roast chicken or fish (one of 2), with rice every night. Lunch: a wrap or a salad (one of 2).
-const roast = meal("Roast Chicken", [[chicken, 2], [oil, 0.02]]);
+const roast = meal("Roast Chicken", [
+  [chicken, 2],
+  [oil, 0.02],
+]);
 const fish = meal("Fish", []);
 const riceMeal = meal("Rice", [[rice, 2]]);
-const wrap = meal("Chicken Wrap", [[chicken, 1], [bread, 1], [oil, 0.02]]);
+const wrap = meal("Chicken Wrap", [
+  [chicken, 1],
+  [bread, 1],
+  [oil, 0.02],
+]);
 const salad = meal("Salad", []);
 const soup = meal("Soup", []);
-option(dinner, roast, 0); option(dinner, fish, 0); option(dinner, riceMeal, 1);
-option(lunch, wrap, 0); option(lunch, salad, 0);
+option(dinner, roast, 0);
+option(dinner, fish, 0);
+option(dinner, riceMeal, 1);
+option(lunch, wrap, 0);
+option(lunch, salad, 0);
 db.prepare("INSERT INTO meal_lines (meal_id, position, text) VALUES (?, 0, ?)").run(wrap, "100 g cooked chicken — see [[roast chicken]]");
 db.prepare("INSERT INTO meal_lines (meal_id, position, text) VALUES (?, 1, ?)").run(wrap, "bread, and [[Rice]] if there is some");
 
@@ -85,7 +101,14 @@ test("prep is saved per meal, listed most frequent first, and flags a cadence th
   savePrep(soup, { task: "Make a pot", makes: 6, keepsDays: 0, everyDays: 14 });
   savePrep(roast, { task: "Roast a tray", makes: 3, keepsDays: 4, everyDays: 4 }); // replaces
   const list = listPrep();
-  assert.deepEqual(list.map((p) => [p.name, p.everyDays]), [["Roast Chicken", 4], ["Rice", 7], ["Soup", 14]]);
+  assert.deepEqual(
+    list.map((p) => [p.name, p.everyDays]),
+    [
+      ["Roast Chicken", 4],
+      ["Rice", 7],
+      ["Soup", 14],
+    ],
+  );
   const [roastPrep, ricePrep, soupPrep] = list;
   assert.deepEqual([roastPrep.perWeek, roastPrep.lastsDays, roastPrep.suggestedDays, roastPrep.runsOut, roastPrep.outlastsKeeping], [5.25, 4, 4, false, false]);
   // 4 servings at one a day last 4 days but keep 3: weekly runs out, and the last day's serving is past its keeping.

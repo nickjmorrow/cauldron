@@ -20,7 +20,10 @@ test("a shortfall is closed by adding a food from the pool, no more than needed"
   const r = solve(input({ pool: [bean], goals: [goal({ key: "fiber", target: 28, type: "at_least" })] }));
   assert.equal(r.before.fiber, 19); // shake 10, dinner the average of chicken 10 and salmon 8
   assert.equal(r.after.fiber, 29); // the smallest step of beans past 28
-  assert.deepEqual(adds(r).map((a) => [a.slotId, a.ingredientId, a.qty]), [[2, 7, 1.25]]);
+  assert.deepEqual(
+    adds(r).map((a) => [a.slotId, a.ingredientId, a.qty]),
+    [[2, 7, 1.25]],
+  );
 });
 
 test("foods are only added to the slots they are allowed in", () => {
@@ -54,7 +57,10 @@ test("a food is never added past a hard ceiling", () => {
 });
 
 test("meals the user dropped stay dropped, and the planned variation is not changed", () => {
-  const start: Adjustment[] = [{ id: 1, kind: "remove", optionId: 10 }, { id: 2, kind: "plan", optionId: 21 }];
+  const start: Adjustment[] = [
+    { id: 1, kind: "remove", optionId: 10 },
+    { id: 2, kind: "plan", optionId: 21 },
+  ];
   const r = solve(input({ start, goals: [goal({ key: "calories", target: 3000, weight: 4 })], pool: [bean] }));
   assert.ok(r.adjustments.some((a) => a.kind === "remove" && a.optionId === 10));
   assert.ok(r.adjustments.some((a) => a.kind === "plan" && a.optionId === 21));
@@ -66,7 +72,10 @@ test("a slot is never left empty", () => {
   const r = solve(input({ goals: [goal({ key: "calories", target: 100, weight: 4 })] }));
   for (const slotId of [1, 2]) {
     const gone = new Set(r.adjustments.flatMap((a) => (a.kind === "remove" ? [a.optionId] : [])));
-    assert.ok(OPTIONS.filter((o) => o.slotId === slotId).some((o) => !gone.has(o.optionId)), `slot ${slotId} emptied`);
+    assert.ok(
+      OPTIONS.filter((o) => o.slotId === slotId).some((o) => !gone.has(o.optionId)),
+      `slot ${slotId} emptied`,
+    );
   }
 });
 
@@ -74,7 +83,10 @@ test("a suggestion never drops a meal, so every variation stays", () => {
   // Dropping the planned chicken would make the bigger salmon variation the one eaten, which tempts a solver short of calories.
   const options = [OPTIONS[0], OPTIONS[1], option(21, 2, false, { calories: 900, protein: 38 })];
   const r = solve(input({ options, pool: [bean], goals: [goal({ key: "calories", target: 2000, weight: 4 })] }));
-  assert.deepEqual(r.adjustments.filter((a) => a.kind === "remove"), []);
+  assert.deepEqual(
+    r.adjustments.filter((a) => a.kind === "remove"),
+    [],
+  );
   assert.ok(r.after.calories! > r.before.calories!, "it still adds food");
 });
 
@@ -102,10 +114,19 @@ test("totalsOf agrees with the page's typical day for a resolved version", () =>
   const meal = (id: number, nutrients: Record<string, number>) => ({ id, name: `m${id}`, totals: nutrients, items: [], status: "approved" }) as never;
   const slots: Slot[] = [
     { id: 1, name: "Breakfast", parts: [{ part: 0, options: [{ optionId: 10, meal: meal(1, OPTIONS[0].nutrients as Record<string, number>), isPlanned: true }] }] },
-    { id: 2, name: "Dinner", parts: [{ part: 0, options: [
-      { optionId: 20, meal: meal(2, OPTIONS[1].nutrients as Record<string, number>), isPlanned: true },
-      { optionId: 21, meal: meal(3, OPTIONS[2].nutrients as Record<string, number>), isPlanned: false },
-    ] }] },
+    {
+      id: 2,
+      name: "Dinner",
+      parts: [
+        {
+          part: 0,
+          options: [
+            { optionId: 20, meal: meal(2, OPTIONS[1].nutrients as Record<string, number>), isPlanned: true },
+            { optionId: 21, meal: meal(3, OPTIONS[2].nutrients as Record<string, number>), isPlanned: false },
+          ],
+        },
+      ],
+    },
   ];
   const adjustments: Adjustment[] = [
     { id: 1, kind: "scale", optionId: 10, factor: 0.75 },
@@ -127,7 +148,10 @@ test("meals are only ever made smaller, never bigger than the base portion", () 
 test("a food is never added beyond its own cap", () => {
   const condiment: PoolFood = { ingredientId: 9, name: "Lime juice", nutrients: { fiber: 40, calories: 30 }, slotIds: [2], maxQty: 0.5 };
   const r = solve(input({ pool: [condiment], goals: [goal({ key: "fiber", target: 100, type: "at_least", weight: 5 })] }));
-  assert.ok(adds(r).every((a) => a.qty <= 0.5), JSON.stringify(adds(r)));
+  assert.ok(
+    adds(r).every((a) => a.qty <= 0.5),
+    JSON.stringify(adds(r)),
+  );
   assert.ok(adds(r).length > 0, "it should still use the food up to its cap");
 });
 

@@ -19,7 +19,11 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
       <GenerateForm action={generateIngredients} label="Propose ingredients" placeholder="Lean proteins and vegetables for cut days" />
       <GenerateForm action={generateMeal} label="Propose a meal" placeholder="A high-protein breakfast under 500 kcal" />
 
-      {error && <p className="notice-line error" role="alert">{error}</p>}
+      {error && (
+        <p className="notice-line error" role="alert">
+          {error}
+        </p>
+      )}
       {suggestions.length > 0 && (
         <>
           <h2>Suggested changes ({suggestions.length})</h2>
@@ -27,13 +31,29 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
             {suggestions.map((p) => (
               <div key={p.id} className="item proposed">
                 <div className="row">
-                  <h3><Link href={p.versionHref}>{p.versionLabel}</Link></h3>
-                  <span className="muted">{p.kind === "generate" ? "refit from another version (replaces this version's own changes)" : p.focus ? `fix for ${p.focus.replaceAll("_", " ")}` : "match targets better"}</span>
+                  <h3>
+                    <Link href={p.versionHref}>{p.versionLabel}</Link>
+                  </h3>
+                  <span className="muted">
+                    {p.kind === "generate"
+                      ? "refit from another version (replaces this version's own changes)"
+                      : p.focus
+                        ? `fix for ${p.focus.replaceAll("_", " ")}`
+                        : "match targets better"}
+                  </span>
                   <span className="grow" />
-                  <form action={acceptSuggestion.bind(null, p.id)}><button className="primary">Accept</button></form>
-                  <form action={dismissSuggestion.bind(null, p.id)}><button>Dismiss</button></form>
+                  <form action={acceptSuggestion.bind(null, p.id)}>
+                    <button className="primary">Accept</button>
+                  </form>
+                  <form action={dismissSuggestion.bind(null, p.id)}>
+                    <button>Dismiss</button>
+                  </form>
                 </div>
-                <ul className="change-list">{p.changes.map((c) => <li key={c}>{c}</li>)}</ul>
+                <ul className="change-list">
+                  {p.changes.map((c) => (
+                    <li key={c}>{c}</li>
+                  ))}
+                </ul>
                 <div className="progress-rows">
                   {p.rows.map((r) => (
                     <div key={r.label} className="progress-row">
@@ -41,7 +61,9 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
                       <span className="muted">{Math.round((r.before / r.target) * 100)}%</span>
                       <span aria-hidden="true">→</span>
                       <b>{Math.round((r.after / r.target) * 100)}%</b>
-                      <span className="muted">of {Math.round(r.target)} {r.unit}</span>
+                      <span className="muted">
+                        of {Math.round(r.target)} {r.unit}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -57,10 +79,15 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
             {likes.map((l) => (
               <div key={`${l.ingredientId}-${l.slotName}`} className="item proposed">
                 <div className="row">
-                  <h3>{l.name}</h3><span className="muted">for {l.slotName}</span>
+                  <h3>{l.name}</h3>
+                  <span className="muted">for {l.slotName}</span>
                   <span className="grow" />
-                  <form action={approveLikeAction.bind(null, l.ingredientId, l.slotName)}><button className="primary">Approve</button></form>
-                  <form action={rejectLikeAction.bind(null, l.ingredientId, l.slotName)}><button>Reject</button></form>
+                  <form action={approveLikeAction.bind(null, l.ingredientId, l.slotName)}>
+                    <button className="primary">Approve</button>
+                  </form>
+                  <form action={rejectLikeAction.bind(null, l.ingredientId, l.slotName)}>
+                    <button>Reject</button>
+                  </form>
                 </div>
               </div>
             ))}
@@ -73,20 +100,29 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
         <>
           <div className="row" style={{ marginTop: 28 }}>
             <span className="muted">{total} waiting</span>
-            <form action={approveAll}><button>Approve all {total}</button></form>
+            <form action={approveAll}>
+              <button>Approve all {total}</button>
+            </form>
           </div>
           {ingredients.length > 0 && <h2>Ingredients ({ingredients.length})</h2>}
           <div className="items">
             {ingredients.map((i) => (
               <div key={i.id} className="item proposed">
                 <div className="row">
-                  <h3>{i.name}</h3><span className="muted">per {i.serving}</span>
+                  <h3>{i.name}</h3>
+                  <span className="muted">per {i.serving}</span>
                   <span className="grow" />
-                  <form action={approve.bind(null, "ingredient", i.id)}><button className="primary">Approve</button></form>
-                  <form action={reject.bind(null, "ingredient", i.id)}><button>Reject</button></form>
+                  <form action={approve.bind(null, "ingredient", i.id)}>
+                    <button className="primary">Approve</button>
+                  </form>
+                  <form action={reject.bind(null, "ingredient", i.id)}>
+                    <button>Reject</button>
+                  </form>
                 </div>
                 <div className="muted">{i.source}</div>
-                <div>{Math.round(i.nutrients.calories ?? 0)} kcal · {i.nutrients.protein ?? "?"} g protein · {i.nutrients.carbs ?? "?"} g carbs · {i.nutrients.fat ?? "?"} g fat</div>
+                <div>
+                  {Math.round(i.nutrients.calories ?? 0)} kcal · {i.nutrients.protein ?? "?"} g protein · {i.nutrients.carbs ?? "?"} g carbs · {i.nutrients.fat ?? "?"} g fat
+                </div>
               </div>
             ))}
           </div>
@@ -95,13 +131,22 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
             {meals.map((m) => (
               <div key={m.id} className="item proposed">
                 <div className="row">
-                  <h3><Link href={`/meals/${m.id}`}>{m.name}</Link></h3><span className="muted">{m.typical_slot}</span>
+                  <h3>
+                    <Link href={`/meals/${m.id}`}>{m.name}</Link>
+                  </h3>
+                  <span className="muted">{m.typical_slot}</span>
                   <span className="grow" />
-                  <form action={approve.bind(null, "meal", m.id)}><button className="primary">Approve</button></form>
-                  <form action={reject.bind(null, "meal", m.id)}><button>Reject</button></form>
+                  <form action={approve.bind(null, "meal", m.id)}>
+                    <button className="primary">Approve</button>
+                  </form>
+                  <form action={reject.bind(null, "meal", m.id)}>
+                    <button>Reject</button>
+                  </form>
                 </div>
                 <div className="muted">{m.items.map((i) => `${i.qty} × ${i.ingredient.name}`).join(" · ")}</div>
-                <div>{Math.round(m.totals.calories ?? 0)} kcal · {Math.round(m.totals.protein ?? 0)} g protein</div>
+                <div>
+                  {Math.round(m.totals.calories ?? 0)} kcal · {Math.round(m.totals.protein ?? 0)} g protein
+                </div>
               </div>
             ))}
           </div>

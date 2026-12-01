@@ -12,8 +12,16 @@ import { getAisleContents } from "./store-map.ts";
 // aisleFrom: where the aisle came from ('you', 'remembered', 'store' when looked up, 'guess' from the name, or '').
 // looking: the store's aisle is being looked up right now. meals: what it's bought for (meals or any other reason).
 export type ShoppingItem = {
-  id: number; name: string; qty: string; aisle: string; done: boolean; note: string; photo: string;
-  aisleFrom: string; looking: boolean; meals: string[];
+  id: number;
+  name: string;
+  qty: string;
+  aisle: string;
+  done: boolean;
+  note: string;
+  photo: string;
+  aisleFrom: string;
+  looking: boolean;
+  meals: string[];
 };
 // holds: what the aisle holds, when known ("" otherwise).
 export type ShoppingGroup = { title: string; holds: string; items: ShoppingItem[] };
@@ -40,12 +48,29 @@ const IMAGE_SIGNATURES: { type: string; matches: (b: Uint8Array) => boolean }[] 
 ];
 
 type Row = {
-  id: number; name: string; qty: string; aisle: string; note: string; done_at: string | null; photo_type: string; photo_at: string;
-  aisle_from: string; lookup: number; meals: string;
+  id: number;
+  name: string;
+  qty: string;
+  aisle: string;
+  note: string;
+  done_at: string | null;
+  photo_type: string;
+  photo_at: string;
+  aisle_from: string;
+  lookup: number;
+  meals: string;
 };
 const toItem = (r: Row): ShoppingItem => ({
-  id: r.id, name: r.name, qty: r.qty, aisle: r.aisle, done: r.done_at !== null, note: r.note,
-  photo: r.photo_type ? r.photo_at : "", aisleFrom: r.aisle_from, looking: r.lookup === 1, meals: JSON.parse(r.meals) as string[],
+  id: r.id,
+  name: r.name,
+  qty: r.qty,
+  aisle: r.aisle,
+  done: r.done_at !== null,
+  note: r.note,
+  photo: r.photo_type ? r.photo_at : "",
+  aisleFrom: r.aisle_from,
+  looking: r.lookup === 1,
+  meals: JSON.parse(r.meals) as string[],
 });
 const COLUMNS = "id, name, qty, aisle, note, done_at, photo_type, photo_at, aisle_from, lookup, meals";
 
@@ -65,7 +90,11 @@ export function cleanAisle(text: string): string {
 // Items whose aisle is still being looked up wait in a first group, the Inbox, and move to their aisle when it ends.
 // `kept`: items checked off since the list was last tidied. They stay in their aisle (still marked done) instead of
 // moving to done, so the rows below don't jump while someone is shopping. (apple/Shared/InPlace.swift does the same.)
-export function groupItems(items: ShoppingItem[], contents: Record<string, string> = getAisleContents(), kept: ReadonlySet<number> = new Set()): Pick<ShoppingList, "groups" | "done"> {
+export function groupItems(
+  items: ShoppingItem[],
+  contents: Record<string, string> = getAisleContents(),
+  kept: ReadonlySet<number> = new Set(),
+): Pick<ShoppingList, "groups" | "done"> {
   const inPlace = (i: ShoppingItem) => i.done && kept.has(i.id);
   const open = items.filter((i) => !i.done || inPlace(i));
   const placed = open.filter((i) => !i.looking);
@@ -115,9 +144,14 @@ export function parseHidden(input: unknown): string[] | { error: string } {
 
 // The reasons to offer when picking: those on the list now (A to Z), then ones used before, most recent first.
 export function listReasons(): string[] {
-  const rows = getDb().prepare("SELECT meals, cleared, done_at FROM shopping_items WHERE meals != '[]' ORDER BY id DESC").all() as { meals: string; cleared: number; done_at: string | null }[];
+  const rows = getDb().prepare("SELECT meals, cleared, done_at FROM shopping_items WHERE meals != '[]' ORDER BY id DESC").all() as {
+    meals: string;
+    cleared: number;
+    done_at: string | null;
+  }[];
   const seen = new Set<string>();
-  const current: string[] = [], past: string[] = [];
+  const current: string[] = [],
+    past: string[] = [];
   const take = (into: string[], row: { meals: string }) => {
     for (const m of JSON.parse(row.meals) as string[]) {
       if (seen.has(m.toLowerCase())) continue;
@@ -184,7 +218,9 @@ function rememberedAisle(name: string): string {
 
 // Likewise the photo: the most recent item of the same name that has one.
 function rememberedPhoto(name: string): { id: number; photo_type: string } | undefined {
-  return getDb().prepare("SELECT id, photo_type FROM shopping_items WHERE name = ? COLLATE NOCASE AND photo_type != '' ORDER BY id DESC LIMIT 1").get(name) as { id: number; photo_type: string } | undefined;
+  return getDb().prepare("SELECT id, photo_type FROM shopping_items WHERE name = ? COLLATE NOCASE AND photo_type != '' ORDER BY id DESC LIMIT 1").get(name) as
+    | { id: number; photo_type: string }
+    | undefined;
 }
 
 const photoPath = (id: number) => join(PHOTOS_DIR, String(id));
@@ -197,9 +233,9 @@ export function addItem(change: ItemChange & { name: string }, { lookUp = false 
   const [aisle, from] = change.aisle ? [change.aisle, "you"] : remembered ? [remembered, "remembered"] : [guessSection(change.name), "guess"];
   const photo = rememberedPhoto(change.name);
   const meals = change.meals?.length ? change.meals : recipesUsing(change.name);
-  const result = getDb().prepare("INSERT INTO shopping_items (name, qty, aisle, note, done_at, aisle_from, lookup, meals) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(change.name, change.qty ?? "", aisle, change.note ?? "", change.done ? new Date().toISOString() : null,
-      from, lookUp && from === "guess" ? 1 : 0, JSON.stringify(meals));
+  const result = getDb()
+    .prepare("INSERT INTO shopping_items (name, qty, aisle, note, done_at, aisle_from, lookup, meals) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(change.name, change.qty ?? "", aisle, change.note ?? "", change.done ? new Date().toISOString() : null, from, lookUp && from === "guess" ? 1 : 0, JSON.stringify(meals));
   const id = Number(result.lastInsertRowid);
   if (photo && existsSync(photoPath(photo.id))) {
     copyFileSync(photoPath(photo.id), photoPath(id));
@@ -215,8 +251,14 @@ export function updateItem(id: number, change: ItemChange): ShoppingItem | undef
   // Keep the time it was first checked off, so re-sending "done" doesn't move it up the done list.
   const doneAt = after.done ? (before.done ? undefined : new Date().toISOString()) : null;
   const db = getDb();
-  db.prepare("UPDATE shopping_items SET name = ?, qty = ?, aisle = ?, note = ?, meals = ? WHERE id = ?")
-    .run(after.name, after.qty, after.aisle, after.note, JSON.stringify(after.meals), id);
+  db.prepare("UPDATE shopping_items SET name = ?, qty = ?, aisle = ?, note = ?, meals = ? WHERE id = ?").run(
+    after.name,
+    after.qty,
+    after.aisle,
+    after.note,
+    JSON.stringify(after.meals),
+    id,
+  );
   // An aisle set by hand wins over any lookup still running.
   if (change.aisle !== undefined && change.aisle !== before.aisle) db.prepare("UPDATE shopping_items SET aisle_from = 'you', lookup = 0 WHERE id = ?").run(id);
   if (doneAt !== undefined) db.prepare("UPDATE shopping_items SET done_at = ? WHERE id = ?").run(doneAt, id);

@@ -8,7 +8,9 @@ process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { parseRecipe, saveRecipe, getRecipe, findRecipe, listRecipes, recipesUsing, buyName, exportRecipe, isBlank } = await import("./recipes.ts");
 
-test.after(() => { for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true }); });
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
 
 const db = getDb();
 const id = (sql: string, ...args: (string | number)[]) => Number(db.prepare(sql).run(...args).lastInsertRowid);
@@ -25,14 +27,22 @@ meal("Roast", false);
 meal("Shake", true);
 
 const sauce = {
-  name: "Ginger Sauce", summary: "A jar sauce.", serves: "8", activeTime: "~5 min", totalTime: "~5 min", tags: ["sauce", "dinner"],
+  name: "Ginger Sauce",
+  summary: "A jar sauce.",
+  serves: "8",
+  activeTime: "~5 min",
+  totalTime: "~5 min",
+  tags: ["sauce", "dinner"],
   ingredients: [
     { group: "", text: "1/2 cup low-sodium soy sauce", buy: "low-sodium soy sauce" },
     { group: "", text: "2 Tbsp water", buy: "" },
     { group: "", text: "1/2 tsp ground cumin and 1/2 tsp garlic powder", buy: "ground cumin; Garlic powder" },
     { group: "to finish", text: "1/2 tsp sesame seeds, optional", buy: "Sesame seeds" },
   ],
-  sections: [{ title: "instructions", body: "- **1. Mix.** Shake it.\n  - Or stir." }, { title: "log", body: "" }],
+  sections: [
+    { title: "instructions", body: "- **1. Mix.** Shake it.\n  - Or stir." },
+    { title: "log", body: "" },
+  ],
 };
 
 test("a recipe is checked and cleaned on the way in", () => {
@@ -77,7 +87,7 @@ test("a recipe for no meal yet adds an occasional meal with nothing counted", ()
 });
 
 test("a recipe can be saved by id under a new name, which renames the meal, but not under another meal's name", () => {
-  const soup = saveRecipe({ ...parseRecipe({ name: "Leek Soup" }) as typeof sauce, ingredients: [{ group: "", text: "3 leeks", buy: "leeks" }] }).recipe;
+  const soup = saveRecipe({ ...(parseRecipe({ name: "Leek Soup" }) as typeof sauce), ingredients: [{ group: "", text: "3 leeks", buy: "leeks" }] }).recipe;
   assert.equal(saveRecipe({ ...exportRecipe(soup), name: "Leek and Potato Soup" }, soup.id).recipe.name, "Leek and Potato Soup");
   assert.throws(() => saveRecipe({ ...exportRecipe(soup), name: "Ginger Sauce" }, soup.id), /already a meal/);
   assert.throws(() => saveRecipe(sauce, 9999), /already a meal/);
@@ -87,16 +97,24 @@ test("a recipe can be saved by id under a new name, which renames the meal, but 
 
 test("the list holds the meals that say how they're cooked, and which of them are typical", () => {
   saveRecipe({ ...(parseRecipe({ name: "Roast" }) as typeof sauce), ingredients: [{ group: "", text: "leeks, a few", buy: "leek" }] });
-  assert.deepEqual(listRecipes().map((r) => [r.name, r.typical]), [["Cookies", false], ["Ginger Sauce", true], ["Leek Soup", true], ["Roast", false]]); // no Shake
+  assert.deepEqual(
+    listRecipes().map((r) => [r.name, r.typical]),
+    [
+      ["Cookies", false],
+      ["Ginger Sauce", true],
+      ["Leek Soup", true],
+      ["Roast", false],
+    ],
+  ); // no Shake
 });
 
 test("an item is for the typical recipes that list it as something to buy, and no others", () => {
   assert.equal(buyName("Rice vinegar, unseasoned"), "rice vinegar");
-  assert.deepEqual(recipesUsing("Sesame seeds"), ["Ginger Sauce"]);        // Cookies uses them too, but isn't typical
-  assert.deepEqual(recipesUsing("Leek"), ["Leek Soup"]);                   // Roast isn't typical
+  assert.deepEqual(recipesUsing("Sesame seeds"), ["Ginger Sauce"]); // Cookies uses them too, but isn't typical
+  assert.deepEqual(recipesUsing("Leek"), ["Leek Soup"]); // Roast isn't typical
   assert.deepEqual(recipesUsing("low-sodium soy sauce (the green cap)"), ["Ginger Sauce"]);
-  assert.deepEqual(recipesUsing("garlic powder"), ["Ginger Sauce"]);        // the second thing on a line that holds two
-  assert.deepEqual(recipesUsing("Water"), []);                             // listed, but nothing to buy
+  assert.deepEqual(recipesUsing("garlic powder"), ["Ginger Sauce"]); // the second thing on a line that holds two
+  assert.deepEqual(recipesUsing("Water"), []); // listed, but nothing to buy
   assert.deepEqual(recipesUsing("Soy sauce"), []);
   assert.deepEqual(recipesUsing(""), []);
 });
@@ -125,7 +143,9 @@ test("recipes that were their own thing move onto their meals", async () => {
   const { mergeRecipes } = await import("./db.ts");
   db.exec("DELETE FROM meal_lines; DELETE FROM meal_sections; DELETE FROM slot_options; DELETE FROM meals;");
   db.exec(OLD_TABLES);
-  const thighs = meal("Chicken Thighs", true), rice = meal("Rice", true), potatoes = meal("Potatoes", true);
+  const thighs = meal("Chicken Thighs", true),
+    rice = meal("Rice", true),
+    potatoes = meal("Potatoes", true);
   meal("pancakes", false);
   const recipe = (name: string, summary: string, tags: string[], line: string, body: string, meals: number[]) => {
     const r = id("INSERT INTO recipes (name, summary, serves, tags) VALUES (?, ?, '2', ?)", name, summary, JSON.stringify(tags));
@@ -135,7 +155,7 @@ test("recipes that were their own thing move onto their meals", async () => {
   };
   recipe("Lime Chicken", "Sheet-pan thighs.", ["dinner"], "chicken thighs", "- [[starches]]\n- [[Pancakes]]", [thighs]);
   recipe("Starches", "Pick one.", ["side"], "rice; potatoes", "- [[lime chicken]] and [[Trifle]]", [rice, potatoes]);
-  recipe("Pancakes", "Sunday ones.", [], "flour", "- none", []);       // no meal, but one of the same name
+  recipe("Pancakes", "Sunday ones.", [], "flour", "- none", []); // no meal, but one of the same name
   recipe("Trifle", "Layers.", ["dessert"], "custard", "- [[nothing here]]", []); // no meal at all
   db.prepare("INSERT INTO shopping_items (name, meals) VALUES ('Limes', ?), ('Rice', ?), ('Soap', ?)").run('["Lime Chicken","Party"]', '["starches"]', '["House"]');
   db.prepare("INSERT INTO shopping_hidden (reason) VALUES ('Lime Chicken'), ('House')").run();
@@ -156,6 +176,9 @@ test("recipes that were their own thing move onto their meals", async () => {
   assert.deepEqual({ ...trifle }, { status: "approved", occasional: 1, tags: '["dessert"]' });
   const reasons = (name: string) => JSON.parse((db.prepare("SELECT meals FROM shopping_items WHERE name = ?").get(name) as { meals: string }).meals);
   assert.deepEqual([reasons("Limes"), reasons("Rice"), reasons("Soap")], [["Chicken Thighs", "Party"], ["Rice", "Potatoes"], ["House"]]);
-  assert.deepEqual((db.prepare("SELECT reason FROM shopping_hidden ORDER BY reason").all() as { reason: string }[]).map((r) => r.reason), ["Chicken Thighs", "House"]);
+  assert.deepEqual(
+    (db.prepare("SELECT reason FROM shopping_hidden ORDER BY reason").all() as { reason: string }[]).map((r) => r.reason),
+    ["Chicken Thighs", "House"],
+  );
   assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name IN ('recipes', 'recipe_ingredients', 'recipe_sections', 'meal_recipes')").get(), undefined);
 });

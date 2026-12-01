@@ -8,11 +8,25 @@ process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { getDay, createVersion } = await import("./queries.ts");
 const { removeMeal, planMeal } = await import("./adjustments.ts");
-const { poolFor, goalsFor, createFixProposal, createMatchAllProposals, acceptProposal, dismissProposal, describeChanges, listPendingProposals, createFixAllProposals, buildModel, goalsWithData } = await import("./fixes.ts");
+const {
+  poolFor,
+  goalsFor,
+  createFixProposal,
+  createMatchAllProposals,
+  acceptProposal,
+  dismissProposal,
+  describeChanges,
+  listPendingProposals,
+  createFixAllProposals,
+  buildModel,
+  goalsWithData,
+} = await import("./fixes.ts");
 const { setTolerance } = await import("./tolerances.ts");
 const { totalsForChoice } = await import("./queries.ts");
 
-test.after(() => { for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true }); });
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
 
 const db = getDb();
 const food = (name: string, nutrients: Record<string, number>, serving = "1 serving", status = "approved") =>
@@ -27,14 +41,18 @@ const chickenMix = food("Chicken mix", { calories: 700, protein: 55, fiber: 10, 
 const beans = food("Beans", { calories: 100, protein: 6, fiber: 8, sodium: 5 }, "1 cup");
 const cheese = food("Cheese", { calories: 110, protein: 7 }, "1 slice");
 const maybe = food("Maybe food", { calories: 50, fiber: 5 }, "1 piece", "proposed");
-const shake = meal("Shake", shakeMix), chicken = meal("Chicken bowl", chickenMix);
+const shake = meal("Shake", shakeMix),
+  chicken = meal("Chicken bowl", chickenMix);
 
 db.prepare("INSERT INTO days (name, position) VALUES ('Standard day', 1)").run();
 const slot = (name: string, position: number) => Number(db.prepare("INSERT INTO day_slots (day_id, name, position) VALUES (1, ?, ?)").run(name, position).lastInsertRowid);
-const breakfast = slot("Breakfast", 1), dinner = slot("Dinner", 2);
+const breakfast = slot("Breakfast", 1),
+  dinner = slot("Dinner", 2);
 const shakeOpt = Number(db.prepare("INSERT INTO slot_options (slot_id, meal_id, is_planned, part) VALUES (?, ?, 1, 0)").run(breakfast, shake).lastInsertRowid);
 Number(db.prepare("INSERT INTO slot_options (slot_id, meal_id, is_planned, part) VALUES (?, ?, 1, 0)").run(dinner, chicken).lastInsertRowid);
-db.prepare("INSERT INTO liked_foods (ingredient_id, slot_name, status) VALUES (?, 'Dinner', 'approved'), (?, 'Dinner', 'approved'), (?, 'Breakfast', 'approved'), (?, 'Breakfast', 'proposed')").run(beans, cheese, maybe, beans);
+db.prepare(
+  "INSERT INTO liked_foods (ingredient_id, slot_name, status) VALUES (?, 'Dinner', 'approved'), (?, 'Dinner', 'approved'), (?, 'Breakfast', 'approved'), (?, 'Breakfast', 'proposed')",
+).run(beans, cheese, maybe, beans);
 db.prepare("INSERT INTO targets (nutrient, daily, type) VALUES ('fiber', 28, 'at_least'), ('sodium', 2300, 'no_more_than')").run();
 db.prepare("INSERT INTO goal_targets (goal, nutrient, daily) VALUES ('bulk', 'calories', 2000), ('bulk', 'protein', 100), ('cut', 'calories', 1500), ('cut', 'protein', 80)").run();
 db.prepare("INSERT INTO profile (id, age, sex, height_cm, weight_kg, workout_days) VALUES (1, 40, 'male', 175, 80, 4)").run();
@@ -45,7 +63,11 @@ const totalsFor = (v: number) => totalsForChoice({ slots: dayNow().versions.find
 
 test("the pool is the foods you like for a slot plus what the base day already uses there, minus unapproved foods", () => {
   const pool = poolFor(dayNow());
-  const at = (slotId: number) => pool.filter((p) => p.slotIds.includes(slotId)).map((p) => p.name).sort();
+  const at = (slotId: number) =>
+    pool
+      .filter((p) => p.slotIds.includes(slotId))
+      .map((p) => p.name)
+      .sort();
   assert.deepEqual(at(dinner), ["Beans", "Cheese", "Chicken mix"]);
   assert.deepEqual(at(breakfast), ["Shake mix"]); // the proposed "Maybe food" stays out
 });
@@ -113,11 +135,16 @@ test("dismissing a proposal changes nothing", () => {
 
 test("changes are described in words", () => {
   const day = dayNow();
-  const lines = describeChanges(day.slots, [], [
-    { id: -1, kind: "add", slotId: breakfast, mealId: null, ingredientId: beans, qty: 1.5 },
-    { id: -2, kind: "scale", optionId: shakeOpt, factor: 0.75 },
-    { id: -3, kind: "remove", optionId: shakeOpt + 1 },
-  ], new Map([[beans, { name: "Beans", serving: "1 cup" }]]));
+  const lines = describeChanges(
+    day.slots,
+    [],
+    [
+      { id: -1, kind: "add", slotId: breakfast, mealId: null, ingredientId: beans, qty: 1.5 },
+      { id: -2, kind: "scale", optionId: shakeOpt, factor: 0.75 },
+      { id: -3, kind: "remove", optionId: shakeOpt + 1 },
+    ],
+    new Map([[beans, { name: "Beans", serving: "1 cup" }]]),
+  );
   assert.deepEqual(lines, ["Add 1.5 × Beans (1 cup) to Breakfast", "Shrink Shake to ¾ portion", "Drop Chicken bowl"]);
 });
 
@@ -130,9 +157,15 @@ test("pending proposals come with plain-words changes and before and after progr
   assert.ok(view.changes.length > 0 && view.changes.every((c) => typeof c === "string"));
   const fiber = view.rows.find((r) => r.label === "Fiber")!;
   assert.ok(fiber.after > fiber.before, "fiber should rise");
-  assert.ok(view.rows.some((r) => r.label === "Calories"), "calories always show");
+  assert.ok(
+    view.rows.some((r) => r.label === "Calories"),
+    "calories always show",
+  );
   dismissProposal(id);
-  assert.equal(listPendingProposals().some((p) => p.id === id), false);
+  assert.equal(
+    listPendingProposals().some((p) => p.id === id),
+    false,
+  );
 });
 
 test("improving all versions files one suggestion for each that can be improved", () => {
@@ -161,15 +194,25 @@ test("a suggestion is refused once the version has been changed by hand since it
 test("a refit from another version says what it takes away: restored meals and planned choices", () => {
   db.prepare("DELETE FROM proposals").run();
   db.prepare("DELETE FROM version_adjustments").run();
-  const salmonOpt = Number(db.prepare("INSERT INTO slot_options (slot_id, meal_id, is_planned, part) VALUES (?, ?, 0, 0)").run(dinner, meal("Salmon bowl", food("Salmon mix", { calories: 600, protein: 38, fiber: 9, sodium: 900 }))).lastInsertRowid);
+  const salmonOpt = Number(
+    db
+      .prepare("INSERT INTO slot_options (slot_id, meal_id, is_planned, part) VALUES (?, ?, 0, 0)")
+      .run(dinner, meal("Salmon bowl", food("Salmon mix", { calories: 600, protein: 38, fiber: 9, sodium: 900 }))).lastInsertRowid,
+  );
   const target = version("cut");
   removeMeal(target, shakeOpt); // this version drops the shake...
   planMeal(target, salmonOpt); // ...and plans salmon for dinner
   const source = version("bulk"); // the source has neither
   createMatchAllProposals(source);
   const view = listPendingProposals().find((p) => p.versionLabel === "Cut")!;
-  assert.ok(view.changes.some((c) => /Bring back Shake/.test(c)), view.changes.join(" | "));
-  assert.ok(view.changes.some((c) => /Stop planning Salmon bowl/.test(c)), view.changes.join(" | "));
+  assert.ok(
+    view.changes.some((c) => /Bring back Shake/.test(c)),
+    view.changes.join(" | "),
+  );
+  assert.ok(
+    view.changes.some((c) => /Stop planning Salmon bowl/.test(c)),
+    view.changes.join(" | "),
+  );
   db.prepare("DELETE FROM proposals").run();
   db.prepare("DELETE FROM version_adjustments").run();
   db.prepare("DELETE FROM slot_options WHERE id = ?").run(salmonOpt);
@@ -199,9 +242,17 @@ test("matching all versions to one starts every other version from that one's ch
   const source = version("cut");
   removeMeal(source, shakeOpt); // the source drops the breakfast shake
   const ids = createMatchAllProposals(source);
-  const rows = db.prepare(`SELECT id, version_id, kind, adjustments FROM proposals WHERE id IN (${ids.join(",")})`).all() as { id: number; version_id: number; kind: string; adjustments: string }[];
+  const rows = db.prepare(`SELECT id, version_id, kind, adjustments FROM proposals WHERE id IN (${ids.join(",")})`).all() as {
+    id: number;
+    version_id: number;
+    kind: string;
+    adjustments: string;
+  }[];
   assert.equal(rows.length, 1);
   assert.ok(rows.every((r) => r.kind === "generate" && r.version_id !== source));
   assert.equal(new Set(rows.map((r) => r.version_id)).size, 1);
-  assert.ok(rows.every((r) => (JSON.parse(r.adjustments) as { kind: string; optionId?: number }[]).some((a) => a.kind === "remove" && a.optionId === shakeOpt)), "the source's drop carries over");
+  assert.ok(
+    rows.every((r) => (JSON.parse(r.adjustments) as { kind: string; optionId?: number }[]).some((a) => a.kind === "remove" && a.optionId === shakeOpt)),
+    "the source's drop carries over",
+  );
 });

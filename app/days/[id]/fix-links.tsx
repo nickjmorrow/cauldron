@@ -12,8 +12,14 @@ const Which = ({ want }: { want: VersionKey }) => (
 export function FitBar({ want }: { want: VersionKey }) {
   return (
     <div className="fit-bar">
-      <form action={proposeFix}><Which want={want} /><button className="primary">Match targets better</button></form>
-      <form action={proposeForAll}><Which want={want} /><button>Match all versions, starting from this one</button></form>
+      <form action={proposeFix}>
+        <Which want={want} />
+        <button className="primary">Match targets better</button>
+      </form>
+      <form action={proposeForAll}>
+        <Which want={want} />
+        <button>Match all versions, starting from this one</button>
+      </form>
       <span className="muted">Suggestions wait on the Review page until you accept them.</span>
     </div>
   );

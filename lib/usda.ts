@@ -6,12 +6,33 @@ const DATA_TYPES = "SR Legacy,Foundation";
 
 // FDC nutrient numbers; several numbers are summed (omega fats come as individual fatty acids).
 const NUMBERS: Record<Exclude<NutrientKey, "net_carbs">, string[]> = {
-  calories: ["208", "957", "958"], protein: ["203"], carbs: ["205"], fiber: ["291"],
-  sugars: ["269", "269.3"], added_sugars: ["539"], fat: ["204"], sat_fat: ["606"], trans_fat: ["605"],
-  omega3: ["619", "629", "621", "631"], omega6: ["618", "620"], cholesterol: ["601"], sodium: ["307"],
-  potassium: ["306"], calcium: ["301"], iron: ["303"], magnesium: ["304"], zinc: ["309"],
-  vit_a: ["320"], vit_c: ["401"], vit_d: ["324"], vit_e: ["323"], vit_k: ["430"], b12: ["418"],
-  folate: ["417"], choline: ["421"], caffeine: ["262"],
+  calories: ["208", "957", "958"],
+  protein: ["203"],
+  carbs: ["205"],
+  fiber: ["291"],
+  sugars: ["269", "269.3"],
+  added_sugars: ["539"],
+  fat: ["204"],
+  sat_fat: ["606"],
+  trans_fat: ["605"],
+  omega3: ["619", "629", "621", "631"],
+  omega6: ["618", "620"],
+  cholesterol: ["601"],
+  sodium: ["307"],
+  potassium: ["306"],
+  calcium: ["301"],
+  iron: ["303"],
+  magnesium: ["304"],
+  zinc: ["309"],
+  vit_a: ["320"],
+  vit_c: ["401"],
+  vit_d: ["324"],
+  vit_e: ["323"],
+  vit_k: ["430"],
+  b12: ["418"],
+  folate: ["417"],
+  choline: ["421"],
+  caffeine: ["262"],
 };
 // Energy has fallbacks, not parts: take the first number present.
 const FIRST_OF = new Set<string>(["calories", "sugars"]);
@@ -37,7 +58,10 @@ export function mapNutrients(food: FdcFood): Nutrients {
 }
 
 export type Candidate = {
-  fdcId: number; name: string; category: string; nutrients: Nutrients;
+  fdcId: number;
+  name: string;
+  category: string;
+  nutrients: Nutrients;
 };
 
 export async function searchUsda(query: string, limit = 5): Promise<Candidate[]> {

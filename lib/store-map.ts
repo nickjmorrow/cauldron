@@ -18,8 +18,10 @@ export function setAisleContents(aisle: string, holds: string): void {
 }
 
 export function getStoreMap(): AisleEntry[] {
-  const known = getDb().prepare(`SELECT DISTINCT aisle, name FROM shopping_items
-    WHERE aisle_from IN ('you', 'store', 'remembered') AND aisle GLOB '[0-9]*' ORDER BY name COLLATE NOCASE`).all() as { aisle: string; name: string }[];
+  const known = getDb()
+    .prepare(`SELECT DISTINCT aisle, name FROM shopping_items
+    WHERE aisle_from IN ('you', 'store', 'remembered') AND aisle GLOB '[0-9]*' ORDER BY name COLLATE NOCASE`)
+    .all() as { aisle: string; name: string }[];
   const contents = getAisleContents();
   const map = new Map<string, AisleEntry>(Object.entries(contents).map(([aisle, holds]) => [aisle, { aisle, holds, items: [] }]));
   for (const k of known) {

@@ -12,8 +12,23 @@ const SYSTEM = "You output only a single JSON object, no prose, no code fences."
 async function askJson<T>(prompt: string): Promise<T> {
   const { stdout } = await run(
     "claude",
-    ["-p", prompt, "--output-format", "json", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
-      "--setting-sources", "", "--no-session-persistence", "--system-prompt", SYSTEM, "--model", "sonnet"],
+    [
+      "-p",
+      prompt,
+      "--output-format",
+      "json",
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--disable-slash-commands",
+      "--setting-sources",
+      "",
+      "--no-session-persistence",
+      "--system-prompt",
+      SYSTEM,
+      "--model",
+      "sonnet",
+    ],
     { cwd: "data", maxBuffer: 10 * 1024 * 1024, timeout: 120_000 },
   );
   const reply = JSON.parse(stdout) as { result: string; is_error: boolean };
@@ -37,9 +52,15 @@ export async function proposeIngredients(request: string): Promise<ProposalResul
   const result: ProposalResult = { added: [], skipped: [] };
   for (const query of queries.slice(0, 6)) {
     const hit = (await searchUsda(query, 3))[0];
-    if (!hit) { result.skipped.push(`${query} (no match)`); continue; }
+    if (!hit) {
+      result.skipped.push(`${query} (no match)`);
+      continue;
+    }
     const exists = db.prepare("SELECT 1 FROM ingredients WHERE name = ? OR fdc_id = ?").get(hit.name, hit.fdcId);
-    if (exists) { result.skipped.push(`${hit.name} (already have it)`); continue; }
+    if (exists) {
+      result.skipped.push(`${hit.name} (already have it)`);
+      continue;
+    }
     insert.run(hit.name, `USDA FoodData Central (FDC ID ${hit.fdcId}); per 100 g`, hit.fdcId, JSON.stringify(hit.nutrients));
     result.added.push(hit.name);
   }
@@ -59,7 +80,8 @@ export async function proposeMeal(request: string): Promise<ProposalResult> {
   const items = draft.items.filter((i) => byName.has(i.ingredient) && i.qty > 0);
   if (!draft.name || !items.length) throw new Error("The draft used no known ingredients; nothing was added.");
   const db = getDb();
-  const meal = db.prepare("INSERT INTO meals (name, typical_slot, source, notes, status) VALUES (?, ?, 'AI proposal', ?, 'proposed')")
+  const meal = db
+    .prepare("INSERT INTO meals (name, typical_slot, source, notes, status) VALUES (?, ?, 'AI proposal', ?, 'proposed')")
     .run(draft.name, draft.slot ?? "", draft.notes ?? "");
   const add = db.prepare("INSERT OR REPLACE INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, ?)");
   for (const i of items) add.run(Number(meal.lastInsertRowid), byName.get(i.ingredient)!.id, i.qty);
@@ -79,7 +101,11 @@ export async function proposeLikes(text: string): Promise<ProposalResult> {
       `If they mention a food that is not in that list, still include its plain name in "foods" so it can be reported. ` +
       `Return {"likes": [{"slot": exact meal name, "foods": [food names]}]}.`,
   );
-  const { pairs, unmatched } = validLikes(draft, ingredients.map((i) => ({ id: i.id, name: i.name })), slotNames);
+  const { pairs, unmatched } = validLikes(
+    draft,
+    ingredients.map((i) => ({ id: i.id, name: i.name })),
+    slotNames,
+  );
   const names = new Map(ingredients.map((i) => [i.id, i.name]));
   const added: string[] = [];
   for (const p of pairs) {
@@ -114,4 +140,3 @@ export async function proposePlacements(dayIds: number[]): Promise<PlacementResu
   result.unmatched = unmatched;
   return result;
 }
-

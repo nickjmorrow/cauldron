@@ -29,10 +29,18 @@ test("judge: at-least and no-more-than directions", () => {
 import { mapNutrients } from "./usda.ts";
 
 test("USDA mapping: sums omega fats, derives net carbs, leaves unreported nutrients out", () => {
-  const n = mapNutrients({ fdcId: 1, description: "x", foodNutrients: [
-    { nutrientNumber: "208", value: 208 }, { nutrientNumber: "205", value: 10 }, { nutrientNumber: "291", value: 4 },
-    { nutrientNumber: "619", value: 0.2 }, { nutrientNumber: "629", value: 0.7 }, { nutrientNumber: "621", value: 1.1 },
-  ] });
+  const n = mapNutrients({
+    fdcId: 1,
+    description: "x",
+    foodNutrients: [
+      { nutrientNumber: "208", value: 208 },
+      { nutrientNumber: "205", value: 10 },
+      { nutrientNumber: "291", value: 4 },
+      { nutrientNumber: "619", value: 0.2 },
+      { nutrientNumber: "629", value: 0.7 },
+      { nutrientNumber: "621", value: 1.1 },
+    ],
+  });
   assert.equal(n.calories, 208);
   assert.equal(n.net_carbs, 6);
   assert.ok(Math.abs(n.omega3! - 2) < 1e-9);

@@ -21,7 +21,15 @@ export type PrepInput = { task: string; makes: number; keepsDays: number; everyD
 // perWeek: servings eaten in a week. lastsDays: how long a batch lasts at that rate. suggestedDays: the cadence the
 // numbers give. Both are null when the meal isn't in the day. runsOut: a batch is gone before the next one is made.
 // outlastsKeeping: some of a batch is still around after it stops being good, so it needs freezing or a smaller batch.
-export type Prep = PrepInput & { mealId: number; name: string; perWeek: number; lastsDays: number | null; suggestedDays: number | null; runsOut: boolean; outlastsKeeping: boolean };
+export type Prep = PrepInput & {
+  mealId: number;
+  name: string;
+  perWeek: number;
+  lastsDays: number | null;
+  suggestedDays: number | null;
+  runsOut: boolean;
+  outlastsKeeping: boolean;
+};
 // The user meal takes this share of one serving of the source meal each time it's eaten.
 export type Use = { user: number; source: number; share: number };
 
@@ -35,8 +43,10 @@ export function parsePrep(input: unknown): PrepInput | { error: string } {
   if (task.length > MAX_TASK) return { error: `task is longer than ${MAX_TASK} characters.` };
   const { makes, keepsDays = 0, everyDays } = input;
   if (typeof makes !== "number" || !(makes > 0) || makes > MAX_MAKES) return { error: `makes must be a number of servings, more than 0 and at most ${MAX_MAKES}.` };
-  if (typeof keepsDays !== "number" || !Number.isInteger(keepsDays) || keepsDays < 0 || keepsDays > MAX_DAYS) return { error: `keepsDays must be a whole number of days from 0 to ${MAX_DAYS} (0 when not known).` };
-  if (typeof everyDays !== "number" || !Number.isInteger(everyDays) || everyDays < 1 || everyDays > MAX_DAYS) return { error: `everyDays must be a whole number of days from 1 to ${MAX_DAYS}.` };
+  if (typeof keepsDays !== "number" || !Number.isInteger(keepsDays) || keepsDays < 0 || keepsDays > MAX_DAYS)
+    return { error: `keepsDays must be a whole number of days from 0 to ${MAX_DAYS} (0 when not known).` };
+  if (typeof everyDays !== "number" || !Number.isInteger(everyDays) || everyDays < 1 || everyDays > MAX_DAYS)
+    return { error: `everyDays must be a whole number of days from 1 to ${MAX_DAYS}.` };
   return { task, makes, keepsDays, everyDays };
 }
 
@@ -44,9 +54,11 @@ export function parsePrep(input: unknown): PrepInput | { error: string } {
 // 7/n. A meal other meals take from also counts what they take.
 export function weeklyServings(slots: Slot[], uses: Use[] = []): Map<number, number> {
   const direct = new Map<number, number>();
-  for (const slot of slots) for (const part of slot.parts) for (const option of part.options) {
-    direct.set(option.meal.id, (direct.get(option.meal.id) ?? 0) + WEEK / part.options.length);
-  }
+  for (const slot of slots)
+    for (const part of slot.parts)
+      for (const option of part.options) {
+        direct.set(option.meal.id, (direct.get(option.meal.id) ?? 0) + WEEK / part.options.length);
+      }
   const total = new Map(direct);
   for (const use of uses) {
     const eaten = direct.get(use.user);
@@ -90,12 +102,14 @@ function linkedUses(meals: MealWithTotals[]): Use[] {
   const byId = new Map(meals.map((m) => [m.id, m]));
   const lines = getDb().prepare("SELECT meal_id, text FROM meal_lines WHERE text LIKE '%[[%'").all() as { meal_id: number; text: string }[];
   const uses = new Map<string, Use>();
-  for (const line of lines) for (const [, name] of line.text.matchAll(/\[\[([^\]]+)\]\]/g)) {
-    const user = byId.get(line.meal_id), source = byName.get(name.trim().toLowerCase());
-    if (!user || !source || user.id === source.id) continue;
-    const share = shareUsed(user, source);
-    if (share > 0) uses.set(`${user.id}>${source.id}`, { user: user.id, source: source.id, share });
-  }
+  for (const line of lines)
+    for (const [, name] of line.text.matchAll(/\[\[([^\]]+)\]\]/g)) {
+      const user = byId.get(line.meal_id),
+        source = byName.get(name.trim().toLowerCase());
+      if (!user || !source || user.id === source.id) continue;
+      const share = shareUsed(user, source);
+      if (share > 0) uses.set(`${user.id}>${source.id}`, { user: user.id, source: source.id, share });
+    }
   return [...uses.values()];
 }
 
@@ -108,15 +122,24 @@ type Row = { meal_id: number; name: string; task: string; makes: number; keeps_d
 
 // Every meal's prep, most frequent first.
 export function listPrep(): Prep[] {
-  const rows = getDb().prepare(`SELECT p.meal_id, m.name, p.task, p.makes, p.keeps_days, p.every_days FROM meal_prep p JOIN meals m ON m.id = p.meal_id
-    ORDER BY p.every_days, m.name COLLATE NOCASE`).all() as Row[];
+  const rows = getDb()
+    .prepare(`SELECT p.meal_id, m.name, p.task, p.makes, p.keeps_days, p.every_days FROM meal_prep p JOIN meals m ON m.id = p.meal_id
+    ORDER BY p.every_days, m.name COLLATE NOCASE`)
+    .all() as Row[];
   const eaten = rows.length ? eatenPerWeek() : new Map<number, number>();
   return rows.map((r) => {
     const perWeek = eaten.get(r.meal_id) ?? 0;
     const lastsDays = batchLasts(r.makes, perWeek);
     return {
-      mealId: r.meal_id, name: r.name, task: r.task, makes: r.makes, keepsDays: r.keeps_days, everyDays: r.every_days,
-      perWeek, lastsDays, suggestedDays: suggestEvery(r.makes, perWeek),
+      mealId: r.meal_id,
+      name: r.name,
+      task: r.task,
+      makes: r.makes,
+      keepsDays: r.keeps_days,
+      everyDays: r.every_days,
+      perWeek,
+      lastsDays,
+      suggestedDays: suggestEvery(r.makes, perWeek),
       runsOut: lastsDays !== null && lastsDays + SLACK_DAYS < r.every_days,
       outlastsKeeping: r.keeps_days > 0 && Math.min(r.every_days, lastsDays ?? r.every_days) > r.keeps_days,
     };
@@ -128,8 +151,13 @@ export function savePrep(mealId: number, input: PrepInput): void {
   const db = getDb();
   if (!db.prepare("SELECT 1 FROM meals WHERE id = ?").get(mealId)) throw new Error("No meal with that id.");
   db.prepare(`INSERT INTO meal_prep (meal_id, task, makes, keeps_days, every_days) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (meal_id) DO UPDATE SET task = excluded.task, makes = excluded.makes, keeps_days = excluded.keeps_days, every_days = excluded.every_days`)
-    .run(mealId, input.task, input.makes, input.keepsDays, input.everyDays);
+    ON CONFLICT (meal_id) DO UPDATE SET task = excluded.task, makes = excluded.makes, keeps_days = excluded.keeps_days, every_days = excluded.every_days`).run(
+    mealId,
+    input.task,
+    input.makes,
+    input.keepsDays,
+    input.everyDays,
+  );
 }
 
 export function removePrep(mealId: number): void {

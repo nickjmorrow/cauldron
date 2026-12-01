@@ -10,9 +10,9 @@ function check(ok: boolean, message: string) {
 }
 
 function ownsOption(versionId: number, optionId: number): boolean {
-  return !!getDb().prepare(
-    `SELECT 1 FROM slot_options o JOIN day_slots s ON s.id = o.slot_id JOIN day_versions v ON v.day_id = s.day_id WHERE o.id = ? AND v.id = ?`,
-  ).get(optionId, versionId);
+  return !!getDb()
+    .prepare(`SELECT 1 FROM slot_options o JOIN day_slots s ON s.id = o.slot_id JOIN day_versions v ON v.day_id = s.day_id WHERE o.id = ? AND v.id = ?`)
+    .get(optionId, versionId);
 }
 
 function ownsSlot(versionId: number, slotId: number): boolean {
@@ -65,16 +65,23 @@ export function addFood(versionId: number, slotId: number, food: { ingredientId?
   checkQty(qty);
   check(ownsSlot(versionId, slotId), "That slot is not part of this day.");
   const db = getDb();
-  const ingredientId = food.ingredientId ?? null, mealId = food.mealId ?? null;
-  const same = db.prepare(
-    "SELECT id, qty FROM version_adjustments WHERE version_id = ? AND kind = 'add' AND slot_id = ? AND ingredient_id IS ? AND meal_id IS ?",
-  ).get(versionId, slotId, ingredientId, mealId) as { id: number; qty: number } | undefined;
+  const ingredientId = food.ingredientId ?? null,
+    mealId = food.mealId ?? null;
+  const same = db
+    .prepare("SELECT id, qty FROM version_adjustments WHERE version_id = ? AND kind = 'add' AND slot_id = ? AND ingredient_id IS ? AND meal_id IS ?")
+    .get(versionId, slotId, ingredientId, mealId) as { id: number; qty: number } | undefined;
   if (same) {
     checkQty(same.qty + qty);
     db.prepare("UPDATE version_adjustments SET qty = ? WHERE id = ?").run(same.qty + qty, same.id);
     return;
   }
-  db.prepare("INSERT INTO version_adjustments (version_id, kind, slot_id, ingredient_id, meal_id, qty) VALUES (?, 'add', ?, ?, ?, ?)").run(versionId, slotId, ingredientId, mealId, qty);
+  db.prepare("INSERT INTO version_adjustments (version_id, kind, slot_id, ingredient_id, meal_id, qty) VALUES (?, 'add', ?, ?, ?, ?)").run(
+    versionId,
+    slotId,
+    ingredientId,
+    mealId,
+    qty,
+  );
 }
 
 // Zero removes the added food.

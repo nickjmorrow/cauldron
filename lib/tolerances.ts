@@ -6,7 +6,11 @@ import { getProfile, listTargets } from "./queries.ts";
 export type Tolerance = { okToExceed: boolean; upTo: number | null };
 
 export function listTolerances(): Record<string, Tolerance> {
-  const rows = getDb().prepare("SELECT nutrient, ok_to_exceed, up_to FROM tolerances WHERE ok_to_exceed = 1").all() as { nutrient: string; ok_to_exceed: number; up_to: number | null }[];
+  const rows = getDb().prepare("SELECT nutrient, ok_to_exceed, up_to FROM tolerances WHERE ok_to_exceed = 1").all() as {
+    nutrient: string;
+    ok_to_exceed: number;
+    up_to: number | null;
+  }[];
   return Object.fromEntries(rows.map((r) => [r.nutrient, { okToExceed: true, upTo: r.up_to }]));
 }
 
@@ -20,6 +24,9 @@ export function setTolerance(key: NutrientKey, okToExceed: boolean, upTo: number
   // A target's direction is the same for every goal, so any goal's copy will do.
   const problem = checkTolerance(key, listTargets("bulk")[key], upTo, healthCeilings(getProfile()?.weightKg));
   if (problem) return problem;
-  db.prepare("INSERT INTO tolerances (nutrient, ok_to_exceed, up_to) VALUES (?, 1, ?) ON CONFLICT (nutrient) DO UPDATE SET ok_to_exceed = 1, up_to = excluded.up_to").run(key, upTo);
+  db.prepare("INSERT INTO tolerances (nutrient, ok_to_exceed, up_to) VALUES (?, 1, ?) ON CONFLICT (nutrient) DO UPDATE SET ok_to_exceed = 1, up_to = excluded.up_to").run(
+    key,
+    upTo,
+  );
   return null;
 }

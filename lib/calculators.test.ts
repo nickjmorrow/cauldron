@@ -69,11 +69,14 @@ test("imperial inputs convert to metric", () => {
 
 test("parseProfile reports what is wrong", () => {
   const form = new FormData();
-  const set = (o: Record<string, string>) => { for (const [k, v] of Object.entries(o)) form.set(k, v); };
+  const set = (o: Record<string, string>) => {
+    for (const [k, v] of Object.entries(o)) form.set(k, v);
+  };
   set({ age: "40", sex: "male", feet: "5", inches: "9", pounds: "170", workoutDays: "4" });
   assert.ok("profile" in parseProfile(form));
   form.set("age", "");
   assert.match((parseProfile(form) as { error: string }).error, /age/i);
-  form.set("age", "40"); form.set("workoutDays", "9");
+  form.set("age", "40");
+  form.set("workoutDays", "9");
   assert.match((parseProfile(form) as { error: string }).error, /workout days/i);
 });
