@@ -108,7 +108,7 @@ The `CauldronMac` scheme is the Mac app: a sidebar with the native shopping list
 | `CAULDRON_DEPLOY_HOST` | ssh host `ops/deploy.sh` deploys to | none (required to deploy) |
 | `CAULDRON_SERVE_PORT` | Tailnet HTTPS port `ops/deploy.sh` serves on | `8456` |
 | `CAULDRON_AISLE_LOOKUP` | `off` turns off store aisle lookups. They run the `claude` command (Claude Code, signed in on the server) with web search, so they need no API key | on when `claude` is installed |
-| `CAULDRON_STORE` | The store aisle lookups search for, e.g. `Mariano's, <neighborhood>, <city>` | a typical US grocery store |
+| `CAULDRON_STORE` | The store aisle lookups search for, e.g. `Example Market, <neighborhood>, <city>` | a typical US grocery store |
 | `CAULDRON_PRODUCT_PHOTOS` | `off` turns off product photos. They run the `claude` command with web search, like aisle lookups | on when `claude` is installed |
 | `CAULDRON_BACKUP_DIR` | Where `ops/backup.sh` writes the nightly copies | `~/CauldronBackups` |
 

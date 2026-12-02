@@ -2,7 +2,7 @@
 // on the server; it uses that subscription, no API key). Claude gets the store map (lib/store-map.ts: the aisles your
 // items are known to be in) and the store's departments, and answers from those alone: no web search, so it's quick.
 // Anything it can't place waits under "No aisle yet" until you type its aisle once.
-// CAULDRON_STORE names the store (for example "Mariano's, <neighborhood>, <city>"); CAULDRON_AISLE_LOOKUP=off turns lookups off.
+// CAULDRON_STORE names the store (for example "Example Market, <neighborhood>, <city>"); CAULDRON_AISLE_LOOKUP=off turns lookups off.
 // Until the lookup answers, the item sits under a section guessed from its name (lib/sections.ts).
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
