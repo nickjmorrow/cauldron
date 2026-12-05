@@ -14,6 +14,7 @@ struct MacShoppingView: View {
     @State private var hoveredID: Int?
     @State private var layout: Layout?          // where items sat when the list last settled: check-offs stay put till then
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var groups: [ItemGroup] { store.list.visibleGroups(focus: focus, keeping: layout) }
     private var doneItems: [Item] { store.list.doneSection(keeping: layout) }
@@ -23,7 +24,7 @@ struct MacShoppingView: View {
     /// Moves the crossed-out items to Done: the list takes its sorted shape again.
     private func settle() {
         grace.applyAll()
-        withAnimation { layout = Layout(store.list) }
+        withAnimation(Motion.resolved(Motion.settle, reduceMotion: reduceMotion)) { layout = Layout(store.list) }
     }
 
     var body: some View {
@@ -35,7 +36,7 @@ struct MacShoppingView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(groups) { group in
                         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                            Text(group.title).textRole(.headline).foregroundStyle(ThemeColor.dim)
+                            SectionLabel(group.title)
                             if let holds = group.aisleHolds {
                                 Text(holds).font(.callout).foregroundStyle(ThemeColor.dim.opacity(0.8)).lineLimit(1)
                             }
@@ -49,8 +50,7 @@ struct MacShoppingView: View {
             }
             .overlay {
                 if groups.isEmpty && doneItems.isEmpty {
-                    Text(focus != nil ? "Nothing left for \(focus == noReason ? "no reason" : focus ?? "")." : store.list.hiddenCount > 0 ? "Nothing for this trip. Everything left is for a reason that's switched off." : "Nothing on the list.")
-                        .foregroundStyle(ThemeColor.dim)
+                    EmptyList(list: store.list, focus: focus, hint: "Add an item above.")
                 }
             }
         }
@@ -86,7 +86,7 @@ struct MacShoppingView: View {
         return VStack(alignment: .leading, spacing: Space.s) {
             MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             if !store.list.chips.isEmpty || focus != nil {
-                ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation { store.toggleHidden(reason) } }
+                ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
             }
             HStack {
                 Text(open == 1 ? "1 item this trip" : "\(open) items this trip").textRole(.caption).foregroundStyle(ThemeColor.dim)
@@ -111,11 +111,15 @@ struct MacShoppingView: View {
     private var doneSection: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack {
-                Button { withAnimation { showDone.toggle() } } label: {
-                    Label("Done (\(doneItems.count))", systemImage: showDone ? "chevron.down" : "chevron.right")
-                        .textRole(.headline).foregroundStyle(ThemeColor.dim)
+                Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
+                    HStack(spacing: Space.s) {
+                        Image(systemName: showDone ? "chevron.down" : "chevron.right").textRole(.caption)
+                        SectionLabel("Done", count: doneItems.count)
+                    }
+                    .foregroundStyle(ThemeColor.dim)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
+                .accessibilityValue(showDone ? "shown" : "hidden")
                 Spacer()
                 if showDone { Button("Clear done", role: .destructive) { store.clearDone() }.foregroundStyle(ThemeColor.danger) }
             }
@@ -129,7 +133,7 @@ struct MacShoppingView: View {
         let item = grace.shown(stored)
         return HStack(spacing: Space.m) {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckMark(done: item.done, size: checkSize) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
             // One click opens what the item is for. It stays (dimmed) while a check-off waits, so the row doesn't shift.
             if !stored.done || inPlace {
@@ -139,7 +143,7 @@ struct MacShoppingView: View {
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .disabled(item.done)
                 .opacity(item.done ? 0.35 : 1)
                 .padding(.horizontal, -Space.xs)
@@ -164,7 +168,7 @@ struct MacShoppingView: View {
             Spacer(minLength: Space.m)
             if item.isLooking { LookingNote() }
             if let meals = item.meals, !meals.isEmpty {
-                Button { reasonsFor = stored } label: { MealTag(meals: meals) }.buttonStyle(.plain).disabled(stored.done)
+                Button { reasonsFor = stored } label: { ReasonTag(reasons: meals) }.buttonStyle(.pressable).disabled(stored.done)
             }
             if let url = store.photoURL(item) {
                 Button { viewing = item } label: {
@@ -172,14 +176,14 @@ struct MacShoppingView: View {
                         .frame(width: 26, height: 26)
                         .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel("Photo of \(item.name)")
             }
             // Shows only under the pointer; it keeps its place when hidden, so the row doesn't shift.
             Button { ShoppingUndo.delete(stored, store: store, undo: undoManager) } label: {
                 Image(systemName: "trash").foregroundStyle(ThemeColor.dim).frame(width: 28, height: 28).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .opacity(hoveredID == stored.id ? 1 : 0)
             .padding(.horizontal, -Space.xs)
             .help("Delete (⌘Z puts it back)")

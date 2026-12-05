@@ -82,6 +82,7 @@ struct ReasonChips: View {
     var chips: [ReasonChip]
     @Binding var focus: String?
     var toggle: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -89,7 +90,7 @@ struct ReasonChips: View {
                 ForEach(chips) { chip in
                     #if os(macOS)
                     Button { tap(chip) } label: { label(chip) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                         .help(focus == nil ? "Click to show or hide these items. Shift-click to show only these." : "Click to show everything again")
                         .accessibilityValue(value(chip))
                     #else
@@ -125,7 +126,7 @@ struct ReasonChips: View {
                 .overlay(Capsule().strokeBorder(ThemeColor.dim, lineWidth: 1))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         #if os(macOS)
         .keyboardShortcut(.cancelAction)
         #endif
@@ -153,7 +154,7 @@ struct ReasonChips: View {
         return focus != nil ? "dimmed" : chip.shown ? "shown" : "hidden"
     }
 
-    private func setFocus(_ reason: String?) { withAnimation { focus = reason } }
+    private func setFocus(_ reason: String?) { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { focus = reason } }
 
     /// A plain tap while focused only ends the focus, so no switch is flipped by accident.
     private func tap(_ chip: ReasonChip) {
@@ -161,6 +162,34 @@ struct ReasonChips: View {
         if NSEvent.modifierFlags.contains(.shift) { setFocus(focus == chip.reason ? nil : chip.reason); return }
         #endif
         if focus != nil { setFocus(nil) } else { toggle(chip.reason) }
+    }
+}
+
+/// "Lemon pasta, Lentil soup": what an item is bought for, as a small brass tag on its row.
+struct ReasonTag: View {
+    var reasons: [String]
+
+    var body: some View {
+        Chip(reasons.joined(separator: ", "), tone: .accent)
+            .accessibilityLabel("For " + reasons.joined(separator: ", "))
+    }
+}
+
+/// What the list shows when nothing is on it, or nothing is left for this trip or for the focused reason.
+struct EmptyList: View {
+    var list: ShoppingList
+    var focus: String?
+    /// How to get an item onto the list here: "Add an item below."
+    var hint: String
+
+    var body: some View {
+        if let focus {
+            EmptyState("Nothing left for \(focus == noReason ? "no reason" : focus)", systemImage: "tag")
+        } else if list.hiddenCount > 0 {
+            EmptyState("Nothing for this trip", systemImage: "eye.slash", message: "Everything left is for a reason that's switched off.")
+        } else {
+            EmptyState("Nothing on the list", systemImage: "cart", message: hint)
+        }
     }
 }
 
@@ -201,7 +230,7 @@ struct ReasonPicker: View {
                             .frame(minHeight: rowHeight)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                         .accessibilityAddTraits(isPicked(reason) ? .isSelected : [])
                     }
                 }

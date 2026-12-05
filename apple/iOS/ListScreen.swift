@@ -5,6 +5,7 @@ import SwiftUI
 struct ListScreen: View {
     var store: Store
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showDone = false
     @State private var reasonsFor: Item?        // the item whose reasons are being picked
     @State private var grace = Grace()
@@ -22,7 +23,7 @@ struct ListScreen: View {
         NavigationStack {
             List {
                 if !store.list.chips.isEmpty || focus != nil {
-                    ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation { store.toggleHidden(reason) } }
+                    ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
@@ -31,7 +32,7 @@ struct ListScreen: View {
                         ForEach(group.items) { item in row(item, inPlace: true) }
                     } header: {
                         VStack(alignment: .leading, spacing: Space.xxs) {
-                            Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(ThemeColor.dim)
+                            SectionLabel(group.title)
                             if let holds = group.aisleHolds {
                                 Text(holds).textRole(.caption).foregroundStyle(ThemeColor.dim.opacity(0.8)).textCase(nil)
                             }
@@ -45,8 +46,7 @@ struct ListScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .overlay {
                 if store.list.visibleGroups(focus: focus, keeping: layout).isEmpty && doneItems.isEmpty {
-                    Text(focus != nil ? "Nothing left for \(focus == noReason ? "no reason" : focus ?? "")." : store.list.hiddenCount > 0 ? "Nothing for this trip.\nEverything left is for a reason that's switched off." : "Nothing on the list.")
-                        .multilineTextAlignment(.center).foregroundStyle(ThemeColor.dim)
+                    EmptyList(list: store.list, focus: focus, hint: "Add an item below.")
                 }
             }
             .refreshable { await store.sync(); settle() }
@@ -106,7 +106,7 @@ struct ListScreen: View {
     /// Moves the crossed-out items to Done: the list takes its sorted shape again.
     private func settle() {
         grace.applyAll()
-        withAnimation { layout = Layout(store.list) }
+        withAnimation(Motion.resolved(Motion.settle, reduceMotion: reduceMotion)) { layout = Layout(store.list) }
     }
 
     private func upload(_ image: UIImage, for item: Item) async {
@@ -122,7 +122,7 @@ struct ListScreen: View {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
                 CheckMark(done: item.done).frame(height: Target.minimum).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
             // One tap opens what the item is for. It stays (dimmed) while a check-off waits, so the row doesn't shift.
             if !underDone {
@@ -130,10 +130,11 @@ struct ListScreen: View {
                     Image(systemName: item.reasons.isEmpty ? "tag" : "tag.fill")
                         .font(.title3)
                         .foregroundStyle(item.reasons.isEmpty ? ThemeColor.dim : ThemeColor.accent)
-                        .frame(width: Target.minimum, height: Target.minimum)
+                        // At least a full target; wider when large text makes the tag bigger, so it never covers the checkbox.
+                        .frame(minWidth: Target.minimum, minHeight: Target.minimum)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .disabled(item.done)
                 .opacity(item.done ? 0.35 : 1)
                 .accessibilityLabel("What \(item.name) is for")
@@ -142,7 +143,7 @@ struct ListScreen: View {
             nameButton(item, stored: stored).padding(.leading, underDone ? Space.m : 0)
             if let url = store.photoURL(item) {
                 Button { viewing = item } label: { Thumbnail(url: url) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .padding(.leading, Space.m)
                     .accessibilityLabel("Photo of \(item.name)")
             }
@@ -179,7 +180,7 @@ struct ListScreen: View {
                     if !detail.isEmpty || item.meals?.isEmpty == false {
                         HStack(spacing: Space.s) {
                             if !detail.isEmpty { Text(detail).textRole(.secondary).foregroundStyle(ThemeColor.dim).lineLimit(1) }
-                            if let meals = item.meals, !meals.isEmpty { MealTag(meals: meals) }
+                            if let meals = item.meals, !meals.isEmpty { ReasonTag(reasons: meals) }
                         }
                     }
                     if item.isLooking { LookingNote() }
@@ -189,7 +190,7 @@ struct ListScreen: View {
             .padding(.vertical, Space.xs)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
     }
 
     private var doneSection: some View {
@@ -202,18 +203,18 @@ struct ListScreen: View {
                     .listRowBackground(ThemeColor.card.view)
             }
         } header: {
-            Button { withAnimation { showDone.toggle() } } label: {
+            Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
                 HStack {
-                    Text("Done (\(doneItems.count))")
+                    SectionLabel("Done", count: doneItems.count)
                     Spacer()
-                    Image(systemName: "chevron.right").rotationEffect(.degrees(showDone ? 90 : 0))
+                    Image(systemName: "chevron.right").textRole(.caption).rotationEffect(.degrees(showDone ? 90 : 0))
                 }
-                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ThemeColor.dim)
                 .frame(minHeight: Target.minimum)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
+            .accessibilityValue(showDone ? "shown" : "hidden")
         }
     }
 
@@ -332,23 +333,23 @@ private struct AddBar: View {
                     .foregroundStyle(reasons.isEmpty ? ThemeColor.dim : ThemeColor.onAccent)
                     .background(reasons.isEmpty ? ThemeColor.field : ThemeColor.accent, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
+            .buttonStyle(.pressable)
             .accessibilityLabel("What it's for")
             .accessibilityValue(reasons.joined(separator: ", "))
             .sheet(isPresented: $picking) {
                 ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }
                     .presentationDetents([.medium, .large])
             }
-            Button(action: submit) {
-                Image(systemName: "plus").font(.body.weight(.semibold))
-                    .frame(width: Target.minimum, height: Target.minimum)
-                    .foregroundStyle(ThemeColor.onAccent)
-                    .background(ThemeColor.accent, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-            }
+            Button(action: submit) { Image(systemName: "plus").frame(minWidth: Target.minimum - 2 * Space.m) }
+                .buttonStyle(.primary(compact: true))
             .accessibilityLabel("Add")
             .disabled(trimmed.isEmpty)
             .opacity(trimmed.isEmpty ? 0.4 : 1)
         }
         .foregroundStyle(ThemeColor.text)
+        // A bar of four controls has no room to wrap: past this size its text would be cut off and the tag would
+        // spill out of its button.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }

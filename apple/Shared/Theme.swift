@@ -7,14 +7,11 @@ import SharedUI
 /// The Watch can't link SharedUI, so it has its own copy in Watch/WatchTheme.swift.
 enum Theme {
     static let bg = SharedTheme.cauldron.color(.background)
-    static let surface = SharedTheme.cauldron.color(.card)
     static let raised = SharedTheme.cauldron.color(.raised)
     static let line = SharedTheme.cauldron.color(.line)
-    static let fg = SharedTheme.cauldron.color(.text)
     static let muted = SharedTheme.cauldron.color(.dim)
     static let sun = SharedTheme.cauldron.color(.accent)
     static let sunInk = SharedTheme.cauldron.color(.onAccent)
-    static let bad = SharedTheme.cauldron.color(.danger)
 }
 #endif
 
@@ -39,22 +36,6 @@ struct CheckMark: View {
         // The whole box takes the click. Without this only the drawn outline does: on the Mac a click in the middle
         // of an unchecked box did nothing.
         .contentShape(Rectangle())
-    }
-}
-
-/// "for Stuffing": the meals or other reasons an item is bought for, as a small brass tag.
-struct MealTag: View {
-    var meals: [String]
-
-    var body: some View {
-        Text(meals.joined(separator: ", "))
-            .font(.caption.weight(.medium))
-            .lineLimit(1)
-            .foregroundStyle(Theme.sun)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Theme.sun.opacity(0.12), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.sun.opacity(0.35), lineWidth: 1))
-            .accessibilityLabel("For " + meals.joined(separator: ", "))
     }
 }
 
