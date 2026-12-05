@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cauldron — Shopping &amp; Prep</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Cauldron Dark Palette — SharedUI Roles */
+      --color-background: #190909;
+      --color-bar: #1E0D0D;
+      --color-card: #241111;
+      --color-field: #2B1615;
+      --color-raised: #321A19;
+      --color-line: #462D29;
+      --color-text: #EFE5D2;
+      --color-dim: #BDAB96;
+      --color-faint: #8F7A6E;
+      --color-accent: #D9B165;
+      --color-accent-bright: #E3C07C;
+      --color-on-accent: #250E0E;
+      --color-done: #86D3AA;
+      --color-danger: #F6838E;
+      --color-warning: #E8A15C;
+      --color-info: #86B9D8;
+      --color-record: #D9B165;
+
+      /* Extra Named Category Colors (non-status) */
+      --color-cat-dinner: #D49A89;
+      --color-cat-breakfast: #C9B37C;
+      --color-cat-snacks: #9BB89E;
+      --color-cat-none: #BDAB96;
+
+      /* Presentation Canvas */
+      --canvas-bg: #120606;
+
+      /* SharedUI Spacing Scale (pt/px) */
+      --space-xxs: 2px;
+      --space-xs: 4px;
+      --space-s: 8px;
+      --space-m: 12px;
+      --space-l: 16px;
+      --space-xl: 24px;
+      --space-xxl: 32px;
+
+      /* SharedUI Radii */
+      --radius-xxs: 2px;
+      --radius-xs: 4px;
+      --radius-small: 6px;
+      --radius-control: 10px;
+      --radius-card: 12px;
+      --radius-sheet: 20px;
+      --radius-widget: 22px;
+      --radius-widget-inset: 16px;
+      --radius-capsule: 999px;
+
+      /* Motion */
+      --motion-press: 150ms;
+      --motion-standard: 280ms;
+      --motion-settle: 400ms;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--canvas-bg);
+      background-image: radial-gradient(circle at 50% 0%, #271212 0%, #120606 68%);
+      color: var(--color-text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Stage Wrapper */
+    .showcase {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-xxl) var(--space-l);
+      gap: var(--space-xl);
+    }
+
+    .phones-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 48px;
+      flex-wrap: wrap;
+      width: 100%;
+      max-width: 920px;
+    }
+
+    /* iPhone Device Frame */
+    .iphone {
+      width: 390px;
+      aspect-ratio: 390 / 844;
+      background-color: var(--color-background);
+      border-radius: 52px;
+      border: 1px solid var(--color-line);
+      box-shadow:
+        0 0 0 6px #140808,
+        0 0 0 7px rgba(70, 45, 41, 0.45),
+        0 32px 72px rgba(0, 0, 0, 0.72),
+        0 12px 24px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      animation: phoneArrive var(--motion-settle) var(--ease-out) both;
+    }
+
+    .iphone:nth-child(2) {
+      animation-delay: 100ms;
+    }
+
+    @keyframes phoneArrive {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* iOS Status Bar */
+    .status-bar {
+      height: 50px;
+      padding: 0 var(--space-xl);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 10;
+      background: var(--color-background);
+    }
+
+    .status-time {
+      font-size: 15px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-text);
+      letter-spacing: -0.01em;
+    }
+
+    .dynamic-island {
+      width: 120px;
+      height: 32px;
+      background: #0A0303;
+      border-radius: var(--radius-capsule);
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      transform: translateX(-50%);
+      border: 1px solid rgba(70, 45, 41, 0.35);
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--color-text);
+    }
+
+    /* Scrollable Screen Content */
+    .screen-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: var(--space-s) var(--space-l) var(--space-xl);
+      scrollbar-width: none;
+    }
+
+    .screen-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Typography Roles */
+    .t-display {
+      font-size: 34px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--color-text);
+    }
+
+    .t-title {
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      color: var(--color-text);
+    }
+
+    .t-headline {
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--color-text);
+    }
+
+    .t-body {
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-text);
+    }
+
+    .t-callout {
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-text);
+    }
+
+    .t-secondary {
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-dim);
+    }
+
+    .t-footnote {
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-dim);
+    }
+
+    .t-caption {
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.3;
+      color: var(--color-dim);
+    }
+
+    .t-label {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--color-dim);
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Screen Header */
+    .screen-header {
+      margin-bottom: var(--space-m);
+    }
+
+    /* FilterChip Row */
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+      overflow-x: auto;
+      padding-bottom: var(--space-xs);
+      margin-bottom: var(--space-l);
+      scrollbar-width: none;
+    }
+
+    .filter-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-chip {
+      height: 32px;
+      padding: 0 var(--space-m);
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-line);
+      background: var(--color-field);
+      color: var(--color-dim);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background var(--motion-press) ease, border-color var(--motion-press) ease, color var(--motion-press) ease, transform var(--motion-press) ease;
+    }
+
+    .filter-chip:active {
+      transform: scale(0.97);
+    }
+
+    .filter-chip .count {
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+    }
+
+    .filter-chip.is-active {
+      background: var(--color-accent);
+      border-color: var(--color-accent);
+      color: var(--color-on-accent);
+      font-weight: 600;
+    }
+
+    .filter-chip.is-active .count {
+      opacity: 0.9;
+    }
+
+    /* Section Groups */
+    .section-group {
+      margin-bottom: var(--space-xl);
+    }
+
+    .section-group:last-of-type {
+      margin-bottom: var(--space-l);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-s);
+      padding: 0 var(--space-xs) var(--space-s);
+    }
+
+    .section-sub {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--color-faint);
+      letter-spacing: 0.01em;
+    }
+
+    /* Card */
+    .card {
+      background: var(--color-card);
+      border-radius: var(--radius-card);
+      border: 1px solid var(--color-line);
+      overflow: hidden;
+    }
+
+    /* List Rows */
+    .list-row {
+      display: flex;
+      align-items: center;
+      min-height: 52px;
+      padding: var(--space-s) var(--space-m) var(--space-s) var(--space-s);
+      gap: var(--space-s);
+      position: relative;
+      transition: background var(--motion-press) ease, opacity var(--motion-standard) ease;
+    }
+
+    .list-row + .list-row {
+      border-top: 1px solid var(--color-line);
+    }
+
+    .list-row.is-hidden {
+      display: none;
+    }
+
+    /* Square Checkbox (44pt tap target) */
+    .check-btn {
+      width: 44px;
+      height: 44px;
+      margin: -6px 0 -6px -4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .check-box {
+      width: 22px;
+      height: 22px;
+      border-radius: var(--radius-small);
+      border: 1.5px solid var(--color-dim);
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--color-on-accent);
+      transition: background var(--motion-press) ease, border-color var(--motion-press) ease, transform var(--motion-press) ease;
+    }
+
+    .check-btn:active .check-box {
+      transform: scale(0.92);
+    }
+
+    .check-box svg {
+      width: 14px;
+      height: 14px;
+      opacity: 0;
+      transform: scale(0.75);
+      transition: opacity var(--motion-press) ease, transform var(--motion-press) ease;
+    }
+
+    .list-row.is-checked .check-box {
+      background: var(--color-done);
+      border-color: var(--color-done);
+    }
+
+    .list-row.is-checked .check-box svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .list-row.is-checked .row-title {
+      text-decoration: line-through;
+      color: var(--color-faint);
+    }
+
+    .list-row.is-checked .row-subtitle {
+      color: var(--color-faint);
+      opacity: 0.8;
+    }
+
+    /* Row Content */
+    .row-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xxs);
+    }
+
+    .row-title-line {
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+      flex-wrap: wrap;
+    }
+
+    .row-title {
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.3;
+      color: var(--color-text);
+      transition: color var(--motion-press) ease;
+    }
+
+    .row-subtitle {
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-dim);
+    }
+
+    /* Reason Chip inside Shopping Row */
+    .reason-chip {
+      height: 22px;
+      padding: 0 var(--space-s);
+      border-radius: var(--radius-capsule);
+      border: none;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity var(--motion-press) ease;
+    }
+
+    .reason-chip[data-reason="dinner"] {
+      background: rgba(212, 154, 137, 0.16);
+      color: #F0C4B8;
+    }
+
+    .reason-chip[data-reason="breakfast"] {
+      background: rgba(201, 179, 124, 0.16);
+      color: #E8D5A6;
+    }
+
+    .reason-chip[data-reason="snacks"] {
+      background: rgba(155, 184, 158, 0.16);
+      color: #C7DEC9;
+    }
+
+    .reason-chip[data-reason="none"] {
+      background: rgba(189, 171, 150, 0.14);
+      color: var(--color-dim);
+    }
+
+    /* Product Photo Thumbnail */
+    .item-thumb {
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-small);
+      background: var(--color-field);
+      border: 1px solid rgba(70, 45, 41, 0.6);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .item-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Collapsed Done / Folded Row */
+    .folded-card {
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-card);
+      min-height: 48px;
+      padding: var(--space-m) var(--space-l);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-m);
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      color: var(--color-dim);
+      font-family: inherit;
+      transition: background var(--motion-press) ease;
+    }
+
+    .folded-card:active {
+      background: var(--color-raised);
+    }
+
+    .folded-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+      min-width: 0;
+    }
+
+    .done-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-xs);
+      border: 1.5px solid var(--color-done);
+      background: rgba(134, 211, 170, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--color-done);
+      flex-shrink: 0;
+    }
+
+    .folded-chevron {
+      color: var(--color-faint);
+      flex-shrink: 0;
+      transition: transform var(--motion-standard) var(--ease-out);
+    }
+
+    /* Prep Session Header */
+    .session-lead {
+      margin-bottom: var(--space-xl);
+    }
+
+    .session-title-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+      margin-bottom: var(--space-xs);
+    }
+
+    .status-chip {
+      height: 24px;
+      padding: 0 var(--space-s);
+      border-radius: var(--radius-capsule);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      background: rgba(232, 161, 92, 0.16);
+      color: #F3B97D;
+    }
+
+    /* Shopping Add Bar (above tab bar) */
+    .add-bar {
+      background: var(--color-bar);
+      border-top: 1px solid var(--color-line);
+      padding: var(--space-s) var(--space-l);
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+      flex-shrink: 0;
+    }
+
+    .add-input {
+      height: 44px;
+      background: var(--color-field);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-control);
+      padding: 0 var(--space-m);
+      color: var(--color-text);
+      font-family: inherit;
+      font-size: 15px;
+      outline: none;
+      transition: border-color var(--motion-press) ease;
+    }
+
+    .add-input::placeholder {
+      color: var(--color-faint);
+    }
+
+    .add-input:focus {
+      border-color: var(--color-accent);
+    }
+
+    .add-input.item-field {
+      flex: 1.4;
+      min-width: 0;
+    }
+
+    .add-input.aisle-field {
+      flex: 0.9;
+      min-width: 0;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--color-line);
+      background: var(--color-field);
+      color: var(--color-dim);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background var(--motion-press) ease, color var(--motion-press) ease, transform var(--motion-press) ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn.primary {
+      background: linear-gradient(180deg, var(--color-accent-bright) 0%, var(--color-accent) 100%);
+      border-color: transparent;
+      color: var(--color-on-accent);
+    }
+
+    /* Bottom Tab Bar */
+    .tab-bar {
+      background: var(--color-bar);
+      border-top: 1px solid var(--color-line);
+      padding: var(--space-s) var(--space-l) 26px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .tab-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      background: transparent;
+      border: none;
+      color: var(--color-dim);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      position: relative;
+      transition: color var(--motion-press) ease;
+    }
+
+    .tab-item.is-active {
+      color: var(--color-accent);
+    }
+
+    .tab-item.is-active::after {
+      content: "";
+      position: absolute;
+      bottom: -4px;
+      width: 24px;
+      height: 2px;
+      border-radius: var(--radius-capsule);
+      background: var(--color-accent);
+      transform-origin: left center;
+      animation: drawUnderline 400ms var(--ease-out) 250ms both;
+    }
+
+    @keyframes drawUnderline {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .home-indicator {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 134px;
+      height: 5px;
+      border-radius: var(--radius-capsule);
+      background: rgba(239, 229, 210, 0.25);
+      pointer-events: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .iphone, .tab-item.is-active::after {
+        animation: none;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .phones-row {
+        gap: var(--space-xxl);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="showcase">
+    <div class="phones-row">
+
+      <!-- SCREEN 1: SHOPPING -->
+      <section class="iphone" aria-label="Shopping screen">
+        <div class="status-bar" aria-hidden="true">
+          <span class="status-time">9:41</span>
+          <div class="dynamic-island"></div>
+          <div class="status-icons">
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="20" x2="4" y2="16"></line>
+              <line x1="9" y1="20" x2="9" y2="12"></line>
+              <line x1="14" y1="20" x2="14" y2="8"></line>
+              <line x1="19" y1="20" x2="19" y2="4"></line>
+            </svg>
+            <svg width="15" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
+            <svg width="22" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="7" width="18" height="10" rx="2"></rect>
+              <line x1="22" y1="11" x2="22" y2="13"></line>
+              <rect x="4.5" y="9.5" width="11" height="5" rx="1" fill="currentColor" stroke="none"></rect>
+            </svg>
+          </div>
+        </div>
+
+        <div class="screen-scroll" id="shopping-scroll">
+          <header class="screen-header">
+            <h1 class="t-display">Shopping</h1>
+          </header>
+
+          <!-- FilterChips -->
+          <div class="filter-row" role="group" aria-label="Filter by reason">
+            <button type="button" class="filter-chip" data-filter="dinner" aria-pressed="false">
+              <span>Dinner</span><span class="count">6</span>
+            </button>
+            <button type="button" class="filter-chip" data-filter="breakfast" aria-pressed="false">
+              <span>Breakfast</span><span class="count">3</span>
+            </button>
+            <button type="button" class="filter-chip" data-filter="snacks" aria-pressed="false">
+              <span>Snacks</span><span class="count">2</span>
+            </button>
+            <button type="button" class="filter-chip" data-filter="none" aria-pressed="false">
+              <span>No reason</span><span class="count">1</span>
+            </button>
+          </div>
+
+          <!-- INBOX -->
+          <div class="section-group" data-aisle-group="inbox">
+            <div class="section-header">
+              <span class="t-label">Inbox</span>
+              <span class="section-sub">Aisle still being found</span>
+            </div>
+            <div class="card">
+              <div class="list-row" data-reason="breakfast">
+                <button type="button" class="check-btn" aria-label="Check Oat milk" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Oat milk</span>
+                    <button type="button" class="reason-chip" data-reason="breakfast">Breakfast</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/0.jpg" alt="Pale oat milk carton lit softly" data-img="0">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PRODUCE -->
+          <div class="section-group" data-aisle-group="produce">
+            <div class="section-header">
+              <span class="t-label">Produce</span>
+            </div>
+            <div class="card">
+              <div class="list-row" data-reason="dinner">
+                <button type="button" class="check-btn" aria-label="Check Spinach" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Spinach</span>
+                    <button type="button" class="reason-chip" data-reason="dinner">Dinner</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/1.jpg" alt="Dark green spinach leaves" data-img="0">
+                </div>
+              </div>
+
+              <div class="list-row" data-reason="dinner">
+                <button type="button" class="check-btn" aria-label="Check Lemons" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Lemons</span>
+                    <button type="button" class="reason-chip" data-reason="dinner">Dinner</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/2.jpg" alt="Bright yellow lemon" data-img="0">
+                </div>
+              </div>
+
+              <div class="list-row" data-reason="dinner">
+                <button type="button" class="check-btn" aria-label="Check Sweet potatoes" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Sweet potatoes</span>
+                    <button type="button" class="reason-chip" data-reason="dinner">Dinner</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/3.jpg" alt="Orange sweet potato" data-img="0">
+                </div>
+              </div>
+
+              <div class="list-row" data-reason="dinner">
+                <button type="button" class="check-btn" aria-label="Check Cilantro" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Cilantro</span>
+                    <button type="button" class="reason-chip" data-reason="dinner">Dinner</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/4.jpg" alt="Fresh green cilantro" data-img="0">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AISLE 3 -->
+          <div class="section-group" data-aisle-group="aisle3">
+            <div class="section-header">
+              <span class="t-label">Aisle 3 · Pasta, rice and beans</span>
+            </div>
+            <div class="card">
+              <div class="list-row" data-reason="dinner">
+                <button type="button" class="check-btn" aria-label="Check Jasmine rice" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Jasmine rice</span>
+                    <button type="button" class="reason-chip" data-reason="dinner">Dinner</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/5.jpg" alt="Small bowl of white jasmine rice" data-img="0">
+                </div>
+              </div>
+
+              <div class="list-row" data-reason="dinner">
+                <button type="button" class="check-btn" aria-label="Check Black beans" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Black beans</span>
+                    <button type="button" class="reason-chip" data-reason="dinner">Dinner</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/6.jpg" alt="Jar of black beans" data-img="0">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DAIRY -->
+          <div class="section-group" data-aisle-group="dairy">
+            <div class="section-header">
+              <span class="t-label">Dairy</span>
+            </div>
+            <div class="card">
+              <div class="list-row" data-reason="breakfast">
+                <button type="button" class="check-btn" aria-label="Check Greek yogurt" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Greek yogurt</span>
+                    <button type="button" class="reason-chip" data-reason="breakfast">Breakfast</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/7.jpg" alt="Tub of Greek yogurt" data-img="0">
+                </div>
+              </div>
+
+              <div class="list-row" data-reason="snacks">
+                <button type="button" class="check-btn" aria-label="Check Eggs" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="row-title">Eggs</span>
+                    <button type="button" class="reason-chip" data-reason="snacks">Snacks</button>
+                  </div>
+                </div>
+                <div class="item-thumb">
+                  <img src="https://images.tryjuice.ai/assets/gen_jo41JamljFYgRPXjrdxtMSD5/8.jpg" alt="Carton of brown eggs" data-img="0">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsed Done Row -->
+          <button type="button" class="folded-card" id="done-toggle" aria-expanded="false">
+            <span class="folded-left">
+              <span class="done-dot">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+              <span class="t-secondary tabular" id="done-label">Done 12</span>
+            </span>
+            <svg class="folded-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Add Bar -->
+        <form class="add-bar" id="add-item-form" autocomplete="off">
+          <input type="text" class="add-input item-field" id="new-item-input" placeholder="Add item" aria-label="Add item">
+          <input type="text" class="add-input aisle-field" id="new-aisle-input" placeholder="Aisle" aria-label="Aisle">
+          <button type="button" class="icon-btn" id="new-tag-btn" aria-label="Select reason tag" title="Tag reason">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            </svg>
+          </button>
+          <button type="submit" class="icon-btn primary" aria-label="Add to shopping list">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+        </form>
+
+        <!-- Bottom Tab Bar -->
+        <nav class="tab-bar" aria-label="Primary navigation">
+          <button type="button" class="tab-item is-active" aria-current="page">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
+            <span>Shopping</span>
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+              <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+            <span>Prep</span>
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.5 20.5L3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z"></path>
+              <line x1="8.5" y1="8.5" x2="15.5" y2="15.5"></line>
+            </svg>
+            <span>Supplements</span>
+          </button>
+          <div class="home-indicator" aria-hidden="true"></div>
+        </nav>
+      </section>
+
+      <!-- SCREEN 2: PREP -->
+      <section class="iphone" aria-label="Prep screen">
+        <div class="status-bar" aria-hidden="true">
+          <span class="status-time">9:41</span>
+          <div class="dynamic-island"></div>
+          <div class="status-icons">
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="20" x2="4" y2="16"></line>
+              <line x1="9" y1="20" x2="9" y2="12"></line>
+              <line x1="14" y1="20" x2="14" y2="8"></line>
+              <line x1="19" y1="20" x2="19" y2="4"></line>
+            </svg>
+            <svg width="15" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
+            <svg width="22" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="7" width="18" height="10" rx="2"></rect>
+              <line x1="22" y1="11" x2="22" y2="13"></line>
+              <rect x="4.5" y="9.5" width="11" height="5" rx="1" fill="currentColor" stroke="none"></rect>
+            </svg>
+          </div>
+        </div>
+
+        <div class="screen-scroll" id="prep-scroll">
+          <header class="screen-header">
+            <h1 class="t-display">Prep</h1>
+          </header>
+
+          <!-- Next Prep Session Lead -->
+          <div class="session-lead">
+            <div class="session-title-row">
+              <h2 class="t-title">Sunday</h2>
+              <span class="status-chip">Tomorrow</span>
+            </div>
+            <p class="t-secondary tabular" id="prep-summary">For Sun–Tue · 7 to do</p>
+          </div>
+
+          <!-- OUT OF THE FREEZER -->
+          <div class="section-group">
+            <div class="section-header">
+              <span class="t-label">Out of the freezer</span>
+            </div>
+            <div class="card">
+              <div class="list-row prep-row">
+                <button type="button" class="check-btn" aria-label="Check Tomato sauce" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <span class="row-title">Tomato sauce · 1 serving</span>
+                </div>
+              </div>
+
+              <div class="list-row prep-row">
+                <button type="button" class="check-btn" aria-label="Check Lentil soup" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <span class="row-title">Lentil soup · 2 servings</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- MAKE -->
+          <div class="section-group">
+            <div class="section-header">
+              <span class="t-label">Make</span>
+            </div>
+            <div class="card">
+              <div class="list-row prep-row">
+                <button type="button" class="check-btn" aria-label="Check Roast vegetables" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <span class="row-title">Roast vegetables</span>
+                  <span class="row-subtitle">Roast a tray · about 2 servings</span>
+                </div>
+              </div>
+
+              <!-- Ticked row -->
+              <div class="list-row prep-row is-checked">
+                <button type="button" class="check-btn" aria-label="Check Granola" aria-pressed="true">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <span class="row-title">Granola</span>
+                  <span class="row-subtitle">Bake a batch · lasts 2 weeks</span>
+                </div>
+              </div>
+
+              <div class="list-row prep-row">
+                <button type="button" class="check-btn" aria-label="Check Rice" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <span class="row-title">Rice</span>
+                  <span class="row-subtitle">Cook 2 cups · about 3 servings</span>
+                </div>
+              </div>
+
+              <div class="list-row prep-row">
+                <button type="button" class="check-btn" aria-label="Check Chicken thighs" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <span class="row-title">Chicken thighs</span>
+                  <span class="row-subtitle">Roast and portion · about 2 servings</span>
+                </div>
+              </div>
+
+              <div class="list-row prep-row">
+                <button type="button" class="check-btn" aria-label="Check Overnight oats" aria-pressed="false">
+                  <span class="check-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                </button>
+                <div class="row-main">
+                  <span class="row-title">Overnight oats</span>
+                  <span class="row-subtitle">Fill the jars · about 2 servings</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Folded Wednesday Row -->
+          <button type="button" class="folded-card" aria-expanded="false">
+            <span class="t-secondary tabular">Then Wednesday · For Wed–Sat · 6 to do</span>
+            <svg class="folded-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Bottom Tab Bar -->
+        <nav class="tab-bar" aria-label="Primary navigation">
+          <button type="button" class="tab-item">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
+            <span>Shopping</span>
+          </button>
+          <button type="button" class="tab-item is-active" aria-current="page">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+              <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+            <span>Prep</span>
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.5 20.5L3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z"></path>
+              <line x1="8.5" y1="8.5" x2="15.5" y2="15.5"></line>
+            </svg>
+            <span>Supplements</span>
+          </button>
+          <div class="home-indicator" aria-hidden="true"></div>
+        </nav>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      // Interactive Checkboxes on both screens
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.check-btn');
+        if (!btn) return;
+        const row = btn.closest('.list-row');
+        if (!row) return;
+        const checked = row.classList.toggle('is-checked');
+        btn.setAttribute('aria-pressed', checked ? 'true' : 'false');
+
+        // Update Prep remaining count
+        if (row.classList.contains('prep-row')) {
+          const allPrep = document.querySelectorAll('.prep-row');
+          let remaining = 0;
+          allPrep.forEach(function (r) {
+            if (!r.classList.contains('is-checked')) remaining++;
+          });
+          const summary = document.getElementById('prep-summary');
+          if (summary) {
+            summary.textContent = 'For Sun\u2013Tue \u00b7 ' + remaining + ' to do';
+          }
+        }
+      });
+
+      // Interactive FilterChips on Shopping screen
+      const filterChips = document.querySelectorAll('.filter-chip');
+      let activeFilter = null;
+
+      filterChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          const reason = chip.getAttribute('data-filter');
+          if (activeFilter === reason) {
+            activeFilter = null;
+            chip.classList.remove('is-active');
+            chip.setAttribute('aria-pressed', 'false');
+          } else {
+            activeFilter = reason;
+            filterChips.forEach(function (c) {
+              c.classList.remove('is-active');
+              c.setAttribute('aria-pressed', 'false');
+            });
+            chip.classList.add('is-active');
+            chip.setAttribute('aria-pressed', 'true');
+          }
+
+          const groups = document.querySelectorAll('[data-aisle-group]');
+          groups.forEach(function (group) {
+            const rows = group.querySelectorAll('.list-row');
+            let visibleCount = 0;
+            rows.forEach(function (row) {
+              const match = !activeFilter || row.getAttribute('data-reason') === activeFilter;
+              row.classList.toggle('is-hidden', !match);
+              if (match) visibleCount++;
+            });
+            group.style.display = visibleCount > 0 ? '' : 'none';
+          });
+        });
+      });
+
+      // Add Item Bar interaction
+      const addForm = document.getElementById('add-item-form');
+      const itemInput = document.getElementById('new-item-input');
+      const aisleInput = document.getElementById('new-aisle-input');
+
+      if (addForm && itemInput) {
+        addForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const name = itemInput.value.trim();
+          if (!name) return;
+
+          const inboxCard = document.querySelector('[data-aisle-group="inbox"] .card');
+          if (inboxCard) {
+            const row = document.createElement('div');
+            row.className = 'list-row';
+            row.setAttribute('data-reason', 'none');
+            row.innerHTML =
+              '<button type="button" class="check-btn" aria-label="Check ' + name.replace(/"/g, '&quot;') + '" aria-pressed="false">' +
+                '<span class="check-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>' +
+              '</button>' +
+              '<div class="row-main"><div class="row-title-line">' +
+                '<span class="row-title"></span>' +
+                '<button type="button" class="reason-chip" data-reason="none">No reason</button>' +
+              '</div></div>' +
+              '<div class="item-thumb"></div>';
+            row.querySelector('.row-title').textContent = name;
+            inboxCard.appendChild(row);
+          }
+
+          itemInput.value = '';
+          if (aisleInput) aisleInput.value = '';
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

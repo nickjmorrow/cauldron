@@ -1,0 +1,39 @@
+Redesign the iPhone screens of Cauldron, a personal meal-planning app: a grocery list and a weekly meal-prep checklist. It should feel polished, modern and Apple-like, calm rather than busy, never "vibe coded". Keep the app's name and its warm "cauldron" character (deep oxblood, cream and brass, from its app icon), but you are free to refine the palette.
+
+Show two screens side by side, each a full iPhone screen with a bottom tab bar of three tabs: Shopping, Prep, Supplements.
+
+1. Shopping. A large title "Shopping". Under it a row of on/off filter chips for why an item is on the list, each with a count: "Dinner 6", "Breakfast 3", "Snacks 2", "No reason 1". Then the list grouped by aisle, in the order you walk the store, each group headed by a small-capitals label and what the aisle holds:
+   - INBOX (aisle still being found): Oat milk
+   - PRODUCE: Spinach, Lemons, Sweet potatoes, Cilantro
+   - AISLE 3 · Pasta, rice and beans: Jasmine rice, Black beans
+   - DAIRY: Greek yogurt, Eggs
+   Each row: a square checkbox, the item name, a small tag button showing its reason, and a small product photo square on the right (a neutral placeholder is fine). At the bottom a collapsed "Done 12" row. Above the tab bar, an add bar: "Add item" field, "Aisle" field, a tag button, a plus button.
+
+2. Prep. A title "Prep". The next prep session leads: "Sunday" in the title face with a "Tomorrow" chip, and under it "For Sun–Tue · 7 to do". Then two groups:
+   - OUT OF THE FREEZER: "Tomato sauce · 1 serving", "Lentil soup · 2 servings" (one line each)
+   - MAKE: "Roast vegetables — Roast a tray · about 2 servings", "Granola — Bake a batch · lasts 2 weeks", "Rice — Cook 2 cups · about 3 servings", "Chicken thighs — Roast and portion · about 2 servings", "Overnight oats — Fill the jars · about 2 servings"
+   Each row a square checkbox, the name, and a dimmer line under it. One row is ticked (struck through, dimmed). At the bottom, a folded row "Then Wednesday · For Wed–Sat · 6 to do" with a chevron.
+
+Checkboxes are square. Use sample content exactly as written above.
+
+Design system constraints (SharedUI, Cauldron theme). The app is built in SwiftUI from this system, so the design must be expressible in it.
+
+Fixed, use exactly these:
+- Spacing scale (pt): xxs 2, xs 4, s 8, m 12, l 16, xl 24, xxl 32. Screen gutters and card padding are 16; between sections 24. No other spacing values.
+- Corner radii (pt): xxs 2, xs 4, small 6, control 10, card 12, sheet 20, widget 22, widgetInset 16. Cards and primary buttons 12, fields and compact cards 10, chips are capsules.
+- Text roles (iPhone pt/weight): display 34/700, title 22/600, titleSmall 20/600, headline 17/600, body 17/400, callout 16/400, secondary 15/400, footnote 13/400, caption 12/400, columnHeader 12/600, fine 11/400, label 11/600, figureSmall 12/400, figureFootnote 13/400, figureSecondary 15/400, figureCallout 16/400, figure 17/400, figureMedium 20/600, figureLarge 28/600, figureHero 52/700. Titles use the title face, figures (any number that changes) use tabular digits. Nothing smaller than 11 pt.
+- Color is used by role, one value per role: background (screens), bar (bars, sheets), card (grouped content), field (inputs, secondary buttons), raised (pressed, selected), line (separators), text, dim (secondary text), faint (decoration only), accent (what you can act on, one accent only), accentBright, onAccent, done, danger, warning, info, record. Status colors (done, danger, warning, info, record) mean status only: color categories or groups with the extra colors, or new named ones.
+- Contrast: text on card and background at least 7:1, dim and accent and status colors on a card at least 4.5:1, faint at least 3:1, onAccent on accent at least 4.5:1. Text on its own soft tint (a chip's label) still reaches 4.5:1: darken it toward the text color where the tint pulls it under.
+- Tappable things are at least 44 pt tall. Motion is quick and never bouncy (press 150ms, standard 280ms, settle 400ms).
+- Components that exist, use them by these names where they fit: primary button (accent gradient fill, 44 tall, radius 12), secondary button (field fill, accent text; danger text and a 1 pt danger outline when destructive), pill button (a capsule primary 32 tall for the one action inside a row, such as Start), StatTile (a figure over a caption, centered on a field-colored tile, radius 10, two to four in a row), IconTile (a symbol on a 30 pt rounded square tinted with its tone at 16%, at the start of a row), Chip (capsule tag; tones neutral, accent, done, danger, warning, info, record; soft, filled, large, outlined, quiet), FilterChip (on/off capsule, 32 tall; solid, soft, outlined), Card (card color, 16 padding, radius 12; compact 12/10; edged with a 3 pt colored leading edge that covers any outline; a theme may outline its cards with a 1 pt line and a faint shadow), inset surface (field color block inside a card), list rows on the card color with line separators, SegmentedPill (two to five choices in a field-colored capsule at least 44 tall; the chosen one under a sliding thumb of the accent at 18% with a 1 pt accent outline and a semibold text-colored label, the others dim), Scrubber (a 4 pt line-colored track, accent fill and a 12 pt accent thumb that grows to 20 while dragged, with a raised preview label above the thumb), ProgressLine (a 2 to 4 pt capsule track in the line color with an accent fill), UndoToast (a raised capsule with a symbol and label, a hairline and an X, over a light lift shadow), SectionLabel (small capitals over a group, optional count), EmptyState (title, message, optional action).
+
+Open, propose freely:
+- The palette: a value for each color role above (and for dark and light if both are shown), plus any extra named colors the design needs.
+- The title face and the figure face (system sans, serif, rounded, monospaced, or a named font).
+- New components the design needs that are not in the list: draw them from the same spacing, radii and roles, and name them.
+
+Current Cauldron values, as the starting point:
+- Dark: background #190909, bar #1E0D0D, card #241111, field #2B1615, raised #321A19, line #462D29, text #EFE5D2, dim #BDAB96, faint #8F7A6E, accent #D9B165, accentBright #E3C07C, onAccent #250E0E, done #86D3AA, danger #F6838E, warning #E8A15C, info #86B9D8, record #D9B165
+- Title face: system sans. Figure face: system sans.
+
+In the HTML you return, declare the palette as CSS custom properties named --color-<role> (for example --color-accent, --color-on-accent) on :root, so the values can be read back.

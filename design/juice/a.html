@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cauldron — Shopping &amp; Prep</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=STIX+Two+Text:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Cauldron SharedUI Color Roles */
+      --color-background: #190909;
+      --color-bar: #1E0D0D;
+      --color-card: #241111;
+      --color-field: #2B1615;
+      --color-raised: #321A19;
+      --color-line: #462D29;
+      --color-text: #EFE5D2;
+      --color-dim: #BDAB96;
+      --color-faint: #8F7A6E;
+      --color-accent: #D9B165;
+      --color-accent-bright: #E3C07C;
+      --color-on-accent: #250E0E;
+      --color-done: #86D3AA;
+      --color-danger: #F6838E;
+      --color-warning: #E8A15C;
+      --color-info: #86B9D8;
+      --color-record: #D9B165;
+
+      /* Extra named category colors (non-status, >= 4.5:1 on card/tint) */
+      --color-cat-dinner: #D4B483;
+      --color-cat-breakfast: #A7C4B5;
+      --color-cat-snacks: #C9A7C7;
+      --color-cat-none: #BDAB96;
+
+      /* Typography */
+      --font-title: 'STIX Two Text', Georgia, serif;
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+      /* Spacing Scale (pt) */
+      --space-xxs: 2px;
+      --space-xs: 4px;
+      --space-s: 8px;
+      --space-m: 12px;
+      --space-l: 16px;
+      --space-xl: 24px;
+      --space-xxl: 32px;
+
+      /* Corner Radii (pt) */
+      --radius-xxs: 2px;
+      --radius-xs: 4px;
+      --radius-small: 6px;
+      --radius-control: 10px;
+      --radius-card: 12px;
+      --radius-sheet: 20px;
+      --radius-widget: 22px;
+      --radius-widget-inset: 16px;
+      --radius-capsule: 9999px;
+
+      /* Motion */
+      --motion-press: 150ms;
+      --motion-standard: 280ms;
+      --motion-settle: 400ms;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--color-background);
+      color: var(--color-text);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Showcase Stage */
+    .stage {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-xxl) var(--space-l);
+      overflow-x: hidden;
+    }
+
+    /* Warm brass ambient glow behind the two phones */
+    .stage-glow {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 960px;
+      height: 760px;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(ellipse at center, rgba(163, 128, 68, 0.22) 0%, rgba(36, 17, 17, 0.08) 48%, rgba(25, 9, 9, 0) 74%);
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      animation: glowIn 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes glowIn {
+      from { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+      to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+
+    .phones-pair {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: var(--space-xxl);
+      flex-wrap: wrap;
+    }
+
+    /* iPhone Device Frame */
+    .phone {
+      width: 390px;
+      aspect-ratio: 390 / 844;
+      background-color: var(--color-field);
+      border-radius: 52px;
+      padding: 12px;
+      box-shadow: inset 0 0 0 1px rgba(143, 122, 110, 0.35), 0 24px 64px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      transition: box-shadow var(--motion-standard) ease;
+      opacity: 0;
+      transform: translateY(24px);
+    }
+
+    .phone:hover {
+      box-shadow: inset 0 0 0 1px rgba(217, 177, 101, 0.45), 0 28px 72px rgba(0, 0, 0, 0.65);
+    }
+
+    .phone--shopping {
+      animation: phoneSettle 700ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+    }
+
+    .phone--prep {
+      animation: phoneSettle 700ms cubic-bezier(0.22, 1, 0.36, 1) 300ms forwards;
+    }
+
+    @keyframes phoneSettle {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .screen {
+      position: relative;
+      flex: 1;
+      background-color: var(--color-background);
+      border-radius: 42px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(70, 45, 41, 0.6);
+    }
+
+    /* Status Bar + Dynamic Island */
+    .status-bar {
+      position: relative;
+      height: 48px;
+      padding: 0 var(--space-xl);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      background-color: var(--color-background);
+      z-index: 10;
+    }
+
+    .status-time {
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-text);
+      letter-spacing: -0.01em;
+    }
+
+    .dynamic-island {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 108px;
+      height: 28px;
+      background-color: #0D0404;
+      border-radius: var(--radius-capsule);
+      border: 1px solid rgba(70, 45, 41, 0.4);
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--color-text);
+    }
+
+    .status-icons svg {
+      display: block;
+    }
+
+    /* Scrollable Screen Content */
+    .screen-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: var(--space-s) var(--space-l) var(--space-xl);
+      scrollbar-width: none;
+    }
+
+    .screen-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Typography Roles */
+    .type-display {
+      font-family: var(--font-title);
+      font-size: 34px;
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      color: var(--color-text);
+    }
+
+    .type-title {
+      font-family: var(--font-title);
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+      color: var(--color-text);
+    }
+
+    .type-body {
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.3;
+      color: var(--color-text);
+    }
+
+    .type-secondary {
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-dim);
+    }
+
+    .type-footnote {
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-dim);
+    }
+
+    .type-label {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--color-dim);
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* FilterChip Row */
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+      margin-top: var(--space-m);
+      margin-bottom: var(--space-xl);
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: var(--space-xxs);
+    }
+
+    .filter-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-chip {
+      height: 32px;
+      padding: 0 var(--space-m);
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-line);
+      background-color: var(--color-card);
+      color: var(--color-dim);
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--motion-press) ease, color var(--motion-press) ease, border-color var(--motion-press) ease;
+    }
+
+    .filter-chip:hover {
+      border-color: var(--color-faint);
+      color: var(--color-text);
+    }
+
+    .filter-chip[aria-pressed="true"] {
+      background-color: rgba(217, 177, 101, 0.16);
+      border-color: var(--color-accent);
+      color: var(--color-accent-bright);
+    }
+
+    .filter-chip .count {
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+    }
+
+    /* Section Groups */
+    .section-group {
+      margin-bottom: var(--space-xl);
+    }
+
+    .section-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-s);
+      margin-bottom: var(--space-s);
+      padding: 0 var(--space-xs);
+    }
+
+    .section-sub {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--color-faint);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    /* Card (Grouped List) */
+    .list-card {
+      background-color: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+    }
+
+    /* Shopping Row */
+    .shop-row {
+      min-height: 56px;
+      padding: var(--space-s) var(--space-m);
+      display: flex;
+      align-items: center;
+      gap: var(--space-m);
+      border-bottom: 1px solid var(--color-line);
+      transition: background-color var(--motion-press) ease, opacity var(--motion-standard) ease;
+    }
+
+    .shop-row:last-child {
+      border-bottom: none;
+    }
+
+    .shop-row.is-hidden {
+      display: none;
+    }
+
+    .shop-row-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-xs);
+    }
+
+    .shop-item-name {
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.25;
+      color: var(--color-text);
+      transition: color var(--motion-press) ease;
+    }
+
+    .shop-row.is-checked .shop-item-name {
+      color: var(--color-faint);
+      text-decoration: line-through;
+    }
+
+    /* Square Checkbox (44px touch target wrapper) */
+    .check-btn {
+      width: 44px;
+      height: 44px;
+      margin: -11px -10px -11px -10px;
+      background: transparent;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-box {
+      width: 22px;
+      height: 22px;
+      border-radius: var(--radius-small);
+      border: 1.5px solid var(--color-faint);
+      background-color: var(--color-field);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--color-on-accent);
+      transition: background-color var(--motion-press) ease, border-color var(--motion-press) ease;
+    }
+
+    .check-btn:hover .check-box {
+      border-color: var(--color-accent);
+    }
+
+    .is-checked .check-box {
+      background-color: var(--color-done);
+      border-color: var(--color-done);
+    }
+
+    .check-box svg {
+      opacity: 0;
+      transform: scale(0.75);
+      transition: opacity var(--motion-press) ease, transform var(--motion-press) ease;
+    }
+
+    .is-checked .check-box svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Reason Tag Chip */
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 var(--space-s);
+      border-radius: var(--radius-capsule);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      border: none;
+      cursor: pointer;
+      transition: filter var(--motion-press) ease;
+    }
+
+    .tag-chip--dinner {
+      background-color: rgba(212, 180, 131, 0.16);
+      color: var(--color-cat-dinner);
+    }
+
+    .tag-chip--breakfast {
+      background-color: rgba(167, 196, 181, 0.16);
+      color: var(--color-cat-breakfast);
+    }
+
+    .tag-chip--snacks {
+      background-color: rgba(201, 167, 199, 0.16);
+      color: var(--color-cat-snacks);
+    }
+
+    .tag-chip--none {
+      background-color: rgba(189, 171, 150, 0.14);
+      color: var(--color-dim);
+    }
+
+    /* Product Photo Square */
+    .product-thumb {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-small);
+      object-fit: cover;
+      background-color: var(--color-field);
+      border: 1px solid rgba(70, 45, 41, 0.7);
+      flex-shrink: 0;
+    }
+
+    /* Collapsed Disclosure Row (Done 12 / Then Wednesday) */
+    .folded-row {
+      width: 100%;
+      min-height: 48px;
+      padding: var(--space-m) var(--space-l);
+      background-color: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-m);
+      color: var(--color-dim);
+      font-family: var(--font-body);
+      font-size: 15px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color var(--motion-press) ease, border-color var(--motion-press) ease;
+    }
+
+    .folded-row:hover {
+      background-color: var(--color-raised);
+      border-color: var(--color-faint);
+    }
+
+    .folded-row-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+    }
+
+    .done-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: var(--radius-capsule);
+      background-color: var(--color-done);
+      flex-shrink: 0;
+    }
+
+    .folded-row-stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xxs);
+    }
+
+    .folded-row-title {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--color-text);
+    }
+
+    .folded-row-sub {
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--color-dim);
+    }
+
+    /* Add Bar (above tab bar on Shopping) */
+    .add-bar {
+      padding: var(--space-s) var(--space-m);
+      background-color: var(--color-bar);
+      border-top: 1px solid var(--color-line);
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+      flex-shrink: 0;
+    }
+
+    .add-input {
+      height: 44px;
+      padding: 0 var(--space-m);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--color-line);
+      background-color: var(--color-field);
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-size: 14px;
+      outline: none;
+      transition: border-color var(--motion-press) ease;
+    }
+
+    .add-input::placeholder {
+      color: var(--color-faint);
+    }
+
+    .add-input:focus {
+      border-color: var(--color-accent);
+    }
+
+    .add-input--item {
+      flex: 1.4;
+      min-width: 0;
+    }
+
+    .add-input--aisle {
+      flex: 0.9;
+      min-width: 0;
+    }
+
+    .add-icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--color-line);
+      background-color: var(--color-field);
+      color: var(--color-dim);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: color var(--motion-press) ease, border-color var(--motion-press) ease;
+    }
+
+    .add-icon-btn:hover {
+      color: var(--color-accent);
+      border-color: var(--color-faint);
+    }
+
+    .add-plus-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-card);
+      border: none;
+      background: linear-gradient(180deg, var(--color-accent-bright) 0%, var(--color-accent) 100%);
+      color: var(--color-on-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: filter var(--motion-press) ease, transform var(--motion-press) ease;
+    }
+
+    .add-plus-btn:hover {
+      filter: brightness(1.06);
+    }
+
+    .add-plus-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Prep Session Header */
+    .prep-session-head {
+      margin-top: var(--space-l);
+      margin-bottom: var(--space-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+
+    .prep-day-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-s);
+    }
+
+    .chip-tomorrow {
+      height: 24px;
+      padding: 0 var(--space-m);
+      border-radius: var(--radius-capsule);
+      background-color: rgba(217, 177, 101, 0.16);
+      border: 1px solid rgba(217, 177, 101, 0.45);
+      color: var(--color-accent-bright);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* Prep Row */
+    .prep-row {
+      min-height: 52px;
+      padding: var(--space-m) var(--space-m);
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-m);
+      border-bottom: 1px solid var(--color-line);
+      transition: background-color var(--motion-press) ease;
+    }
+
+    .prep-row--single {
+      align-items: center;
+    }
+
+    .prep-row:last-child {
+      border-bottom: none;
+    }
+
+    .prep-row-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xxs);
+    }
+
+    .prep-task-name {
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.3;
+      color: var(--color-text);
+      transition: color var(--motion-press) ease;
+    }
+
+    .prep-task-detail {
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--color-dim);
+      transition: color var(--motion-press) ease;
+    }
+
+    .prep-row.is-checked .prep-task-name {
+      color: var(--color-faint);
+      text-decoration: line-through;
+    }
+
+    .prep-row.is-checked .prep-task-detail {
+      color: var(--color-faint);
+      opacity: 0.75;
+    }
+
+    .prep-single-line {
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.3;
+      color: var(--color-text);
+    }
+
+    .prep-single-line .serving {
+      color: var(--color-dim);
+      font-size: 14px;
+    }
+
+    .prep-row.is-checked .prep-single-line {
+      color: var(--color-faint);
+      text-decoration: line-through;
+    }
+
+    /* Bottom Tab Bar */
+    .tab-bar {
+      height: 76px;
+      padding: var(--space-s) var(--space-l) var(--space-m);
+      background-color: var(--color-bar);
+      border-top: 1px solid var(--color-line);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .tab-item {
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+      color: var(--color-dim);
+      text-decoration: none;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      font-family: var(--font-body);
+    }
+
+    .tab-item.is-active {
+      color: var(--color-accent);
+    }
+
+    .tab-label {
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    /* Home Indicator */
+    .home-indicator {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 134px;
+      height: 4px;
+      border-radius: var(--radius-capsule);
+      background-color: rgba(239, 229, 210, 0.28);
+      pointer-events: none;
+    }
+
+    /* Responsive */
+    @media (max-width: 860px) {
+      .stage {
+        padding: var(--space-xl) var(--space-l);
+      }
+      .phones-pair {
+        gap: var(--space-xl);
+      }
+    }
+
+    @media (max-width: 440px) {
+      .phone {
+        width: 100%;
+        max-width: 390px;
+        border-radius: 40px;
+      }
+      .screen {
+        border-radius: 32px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .stage-glow,
+      .phone--shopping,
+      .phone--prep {
+        animation: none;
+        opacity: 1;
+        transform: none;
+      }
+      .stage-glow {
+        transform: translate(-50%, -50%);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <div class="stage-glow" aria-hidden="true"></div>
+
+    <div class="phones-pair">
+      <!-- ==================== SCREEN 1: SHOPPING ==================== -->
+      <section class="phone phone--shopping" aria-label="Cauldron Shopping Screen">
+        <div class="screen">
+          <!-- Status Bar -->
+          <div class="status-bar">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="4" y1="18" x2="4" y2="15"/>
+                <line x1="9" y1="18" x2="9" y2="12"/>
+                <line x1="14" y1="18" x2="14" y2="9"/>
+                <line x1="19" y1="18" x2="19" y2="6"/>
+              </svg>
+              <svg width="15" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                <circle cx="12" cy="19.5" r="1" fill="currentColor"/>
+              </svg>
+              <svg width="22" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="7" width="17" height="10" rx="2"/>
+                <rect x="4.5" y="9.5" width="12" height="5" rx="1" fill="var(--color-accent)" stroke="none"/>
+                <line x1="21.5" y1="10" x2="21.5" y2="14"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Scrollable Content -->
+          <div class="screen-scroll">
+            <h1 class="type-display">Shopping</h1>
+
+            <!-- FilterChip Row -->
+            <div class="filter-row" role="group" aria-label="Filter by reason">
+              <button class="filter-chip" type="button" data-filter="dinner" aria-pressed="false">
+                Dinner <span class="count">6</span>
+              </button>
+              <button class="filter-chip" type="button" data-filter="breakfast" aria-pressed="false">
+                Breakfast <span class="count">3</span>
+              </button>
+              <button class="filter-chip" type="button" data-filter="snacks" aria-pressed="false">
+                Snacks <span class="count">2</span>
+              </button>
+              <button class="filter-chip" type="button" data-filter="none" aria-pressed="false">
+                No reason <span class="count">1</span>
+              </button>
+            </div>
+
+            <!-- INBOX -->
+            <div class="section-group">
+              <div class="section-header">
+                <h2 class="type-label">INBOX</h2>
+                <span class="section-sub">aisle still being found</span>
+              </div>
+              <div class="list-card">
+                <div class="shop-row" data-reason="none">
+                  <button class="check-btn" type="button" aria-label="Check Oat milk">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Oat milk</span>
+                    <button class="tag-chip tag-chip--none" type="button">No reason</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/0.jpg" alt="Tall cream oat milk carton with green label on pale neutral studio ground">
+                </div>
+              </div>
+            </div>
+
+            <!-- PRODUCE -->
+            <div class="section-group">
+              <div class="section-header">
+                <h2 class="type-label">PRODUCE</h2>
+              </div>
+              <div class="list-card">
+                <div class="shop-row" data-reason="dinner">
+                  <button class="check-btn" type="button" aria-label="Check Spinach">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Spinach</span>
+                    <button class="tag-chip tag-chip--dinner" type="button">Dinner</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/1.jpg" alt="Loose dark green spinach leaves in a clear clamshell on pale neutral ground">
+                </div>
+
+                <div class="shop-row" data-reason="dinner">
+                  <button class="check-btn" type="button" aria-label="Check Lemons">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Lemons</span>
+                    <button class="tag-chip tag-chip--dinner" type="button">Dinner</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/2.jpg" alt="Three bright yellow lemons on pale neutral studio ground">
+                </div>
+
+                <div class="shop-row" data-reason="dinner">
+                  <button class="check-btn" type="button" aria-label="Check Sweet potatoes">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Sweet potatoes</span>
+                    <button class="tag-chip tag-chip--dinner" type="button">Dinner</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/3.jpg" alt="Two orange-red sweet potatoes on pale neutral studio ground">
+                </div>
+
+                <div class="shop-row" data-reason="dinner">
+                  <button class="check-btn" type="button" aria-label="Check Cilantro">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Cilantro</span>
+                    <button class="tag-chip tag-chip--dinner" type="button">Dinner</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/4.jpg" alt="Bunch of fresh green cilantro tied with red string on pale neutral ground">
+                </div>
+              </div>
+            </div>
+
+            <!-- AISLE 3 -->
+            <div class="section-group">
+              <div class="section-header">
+                <h2 class="type-label">AISLE 3</h2>
+                <span class="section-sub">· Pasta, rice and beans</span>
+              </div>
+              <div class="list-card">
+                <div class="shop-row" data-reason="dinner">
+                  <button class="check-btn" type="button" aria-label="Check Jasmine rice">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Jasmine rice</span>
+                    <button class="tag-chip tag-chip--dinner" type="button">Dinner</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/5.jpg" alt="Clear pouch of white jasmine rice with blue label on pale neutral ground">
+                </div>
+
+                <div class="shop-row" data-reason="snacks">
+                  <button class="check-btn" type="button" aria-label="Check Black beans">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Black beans</span>
+                    <button class="tag-chip tag-chip--snacks" type="button">Snacks</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/6.jpg" alt="Small brown glass jar of black beans with cream label on pale neutral ground">
+                </div>
+              </div>
+            </div>
+
+            <!-- DAIRY -->
+            <div class="section-group">
+              <div class="section-header">
+                <h2 class="type-label">DAIRY</h2>
+              </div>
+              <div class="list-card">
+                <div class="shop-row" data-reason="breakfast">
+                  <button class="check-btn" type="button" aria-label="Check Greek yogurt">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Greek yogurt</span>
+                    <button class="tag-chip tag-chip--breakfast" type="button">Breakfast</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/7.jpg" alt="White tub of Greek yogurt with blue rim on pale neutral studio ground">
+                </div>
+
+                <div class="shop-row" data-reason="breakfast">
+                  <button class="check-btn" type="button" aria-label="Check Eggs">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="shop-row-main">
+                    <span class="shop-item-name">Eggs</span>
+                    <button class="tag-chip tag-chip--breakfast" type="button">Breakfast</button>
+                  </div>
+                  <img class="product-thumb" data-img="0" src="https://images.tryjuice.ai/assets/gen_Tezn7EineBD50goWDuJfTbUS/8.jpg" alt="Six pale eggs in an open carton on pale neutral studio ground">
+                </div>
+              </div>
+            </div>
+
+            <!-- Collapsed Done 12 Row -->
+            <button class="folded-row" type="button">
+              <span class="folded-row-left">
+                <span class="done-dot" aria-hidden="true"></span>
+                <span class="tabular">Done 12</span>
+              </span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 6 15 12 9 18"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Add Bar -->
+          <form class="add-bar" onsubmit="return false;" aria-label="Add grocery item">
+            <input class="add-input add-input--item" type="text" placeholder="Add item" aria-label="Add item">
+            <input class="add-input add-input--aisle" type="text" placeholder="Aisle" aria-label="Aisle">
+            <button class="add-icon-btn" type="button" aria-label="Choose reason tag">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
+                <circle cx="7" cy="7" r="1.25" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
+            <button class="add-plus-btn" type="submit" aria-label="Add to list">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </button>
+          </form>
+
+          <!-- Tab Bar -->
+          <nav class="tab-bar" aria-label="Main tabs">
+            <button class="tab-item is-active" type="button" aria-current="page">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 7h12l-1 13H7L6 7z"/>
+                <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+              </svg>
+              <span class="tab-label">Shopping</span>
+            </button>
+            <button class="tab-item" type="button">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/>
+                <polyline points="8.5 12.5 11 15 15.5 9.5"/>
+              </svg>
+              <span class="tab-label">Prep</span>
+            </button>
+            <button class="tab-item" type="button">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="7" y="6" width="10" height="14" rx="3"/>
+                <line x1="9" y1="3" x2="15" y2="3"/>
+                <line x1="10" y1="12" x2="14" y2="12"/>
+              </svg>
+              <span class="tab-label">Supplements</span>
+            </button>
+          </nav>
+
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 2: PREP ==================== -->
+      <section class="phone phone--prep" aria-label="Cauldron Prep Screen">
+        <div class="screen">
+          <!-- Status Bar -->
+          <div class="status-bar">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="4" y1="18" x2="4" y2="15"/>
+                <line x1="9" y1="18" x2="9" y2="12"/>
+                <line x1="14" y1="18" x2="14" y2="9"/>
+                <line x1="19" y1="18" x2="19" y2="6"/>
+              </svg>
+              <svg width="15" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                <circle cx="12" cy="19.5" r="1" fill="currentColor"/>
+              </svg>
+              <svg width="22" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="7" width="17" height="10" rx="2"/>
+                <rect x="4.5" y="9.5" width="12" height="5" rx="1" fill="var(--color-accent)" stroke="none"/>
+                <line x1="21.5" y1="10" x2="21.5" y2="14"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Scrollable Content -->
+          <div class="screen-scroll">
+            <h1 class="type-display">Prep</h1>
+
+            <!-- Next Prep Session Header -->
+            <div class="prep-session-head">
+              <div class="prep-day-row">
+                <h2 class="type-title">Sunday</h2>
+                <span class="chip-tomorrow">Tomorrow</span>
+              </div>
+              <p class="type-secondary tabular">For Sun–Tue · 7 to do</p>
+            </div>
+
+            <!-- OUT OF THE FREEZER -->
+            <div class="section-group">
+              <div class="section-header">
+                <h3 class="type-label">OUT OF THE FREEZER</h3>
+              </div>
+              <div class="list-card">
+                <div class="prep-row prep-row--single">
+                  <button class="check-btn" type="button" aria-label="Check Tomato sauce">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="prep-row-text">
+                    <span class="prep-single-line">Tomato sauce <span class="serving">· 1 serving</span></span>
+                  </div>
+                </div>
+
+                <div class="prep-row prep-row--single">
+                  <button class="check-btn" type="button" aria-label="Check Lentil soup">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="prep-row-text">
+                    <span class="prep-single-line">Lentil soup <span class="serving">· 2 servings</span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- MAKE -->
+            <div class="section-group">
+              <div class="section-header">
+                <h3 class="type-label">MAKE</h3>
+              </div>
+              <div class="list-card">
+                <div class="prep-row is-checked">
+                  <button class="check-btn" type="button" aria-label="Uncheck Roast vegetables">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="prep-row-text">
+                    <span class="prep-task-name">Roast vegetables</span>
+                    <span class="prep-task-detail">Roast a tray · about 2 servings</span>
+                  </div>
+                </div>
+
+                <div class="prep-row">
+                  <button class="check-btn" type="button" aria-label="Check Granola">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="prep-row-text">
+                    <span class="prep-task-name">Granola</span>
+                    <span class="prep-task-detail">Bake a batch · lasts 2 weeks</span>
+                  </div>
+                </div>
+
+                <div class="prep-row">
+                  <button class="check-btn" type="button" aria-label="Check Rice">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="prep-row-text">
+                    <span class="prep-task-name">Rice</span>
+                    <span class="prep-task-detail">Cook 2 cups · about 3 servings</span>
+                  </div>
+                </div>
+
+                <div class="prep-row">
+                  <button class="check-btn" type="button" aria-label="Check Chicken thighs">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="prep-row-text">
+                    <span class="prep-task-name">Chicken thighs</span>
+                    <span class="prep-task-detail">Roast and portion · about 2 servings</span>
+                  </div>
+                </div>
+
+                <div class="prep-row">
+                  <button class="check-btn" type="button" aria-label="Check Overnight oats">
+                    <span class="check-box">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 13 10 18 19 7"/></svg>
+                    </span>
+                  </button>
+                  <div class="prep-row-text">
+                    <span class="prep-task-name">Overnight oats</span>
+                    <span class="prep-task-detail">Fill the jars · about 2 servings</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Folded Next Session Row -->
+            <button class="folded-row" type="button">
+              <div class="folded-row-stack">
+                <span class="folded-row-title">Then Wednesday</span>
+                <span class="folded-row-sub tabular">For Wed–Sat · 6 to do</span>
+              </div>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 6 15 12 9 18"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Tab Bar -->
+          <nav class="tab-bar" aria-label="Main tabs">
+            <button class="tab-item" type="button">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 7h12l-1 13H7L6 7z"/>
+                <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+              </svg>
+              <span class="tab-label">Shopping</span>
+            </button>
+            <button class="tab-item is-active" type="button" aria-current="page">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/>
+                <polyline points="8.5 12.5 11 15 15.5 9.5"/>
+              </svg>
+              <span class="tab-label">Prep</span>
+            </button>
+            <button class="tab-item" type="button">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="7" y="6" width="10" height="14" rx="3"/>
+                <line x1="9" y1="3" x2="15" y2="3"/>
+                <line x1="10" y1="12" x2="14" y2="12"/>
+              </svg>
+              <span class="tab-label">Supplements</span>
+            </button>
+          </nav>
+
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // Interactive square checkboxes
+    document.querySelectorAll('.check-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const row = btn.closest('.shop-row, .prep-row');
+        if (row) {
+          row.classList.toggle('is-checked');
+        }
+      });
+    });
+
+    // Interactive FilterChips on Shopping screen
+    const filterChips = document.querySelectorAll('.filter-chip');
+    const shopRows = document.querySelectorAll('.shop-row');
+
+    filterChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const isPressed = chip.getAttribute('aria-pressed') === 'true';
+        filterChips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+        if (!isPressed) {
+          chip.setAttribute('aria-pressed', 'true');
+          const reason = chip.dataset.filter;
+          shopRows.forEach(row => {
+            row.classList.toggle('is-hidden', row.dataset.reason !== reason);
+          });
+        } else {
+          shopRows.forEach(row => row.classList.remove('is-hidden'));
+        }
+      });
+    });
+  </script>
+</body>
+</html>
