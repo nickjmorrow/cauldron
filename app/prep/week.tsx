@@ -31,20 +31,18 @@ export function PrepWeekList({ days, action }: { days: PrepDay[]; action: Tick }
       <div className="prep-day">
         <h3>
           {next.label}
-          {next.when && <span className="badge proposed">{next.when.toLowerCase()}</span>}
-          <span className="muted">for {next.covers}</span>
-          <span className="muted prep-left">{status(next)}</span>
+          {next.when && <span className="tag tag-warning">{next.when}</span>}
         </h3>
+        <p className="prep-for">
+          For {next.covers} · {status(next)}
+        </p>
         <Tasks day={next} isDone={isDone} toggle={toggle} />
       </div>
       {after && (
-        <details className="more">
+        <details className="fold-card">
           <summary>
             Then {after.label}
-            {after.when && ` (${after.when.toLowerCase()})`}{" "}
-            <span className="muted">
-              · for {after.covers} · {status(after)}
-            </span>
+            {after.when && ` (${after.when.toLowerCase()})`} · For {after.covers} · {status(after)}
           </summary>
           <div className="prep-day">
             <Tasks day={after} isDone={isDone} toggle={toggle} />
@@ -63,23 +61,23 @@ function Tasks({ day, isDone, toggle }: { day: PrepDay; isDone: (d: PrepDay, t: 
   ].filter((g) => g.tasks.length > 0);
   return groups.map((g) => (
     <section key={g.title} aria-label={g.title}>
-      <p className="muted prep-group">{g.title}</p>
+      <h2 className="prep-group">{g.title}</h2>
       <ul className="prep-tasks">
         {g.tasks.map((t) => {
           const done = isDone(day, t);
           return (
             <li key={t.key} className={done ? "done" : undefined}>
               <label>
-                <input type="checkbox" checked={done} onChange={(e) => toggle(day, t, e.target.checked)} />
+                <input type="checkbox" className="box" checked={done} onChange={(e) => toggle(day, t, e.target.checked)} />
                 <span className="prep-what">
                   <span className="prep-name">
                     {t.name}
-                    {t.kind === "thaw" && t.note && <span className="muted"> · {t.note}</span>}
+                    {t.kind === "thaw" && t.note && <> · {t.note}</>}
                   </span>
                   {t.kind === "make" && (
                     <span className="prep-text">
                       {t.text}
-                      {t.note && <span className="muted"> · {t.note}</span>}
+                      {t.note && <> · {t.note}</>}
                     </span>
                   )}
                 </span>

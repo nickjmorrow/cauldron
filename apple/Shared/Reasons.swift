@@ -138,14 +138,36 @@ struct ReasonChips: View {
     }
 }
 
-/// "Lemon pasta, Lentil soup": what an item is bought for, as a small brass tag on its row.
+/// The theme extras a reason tag is drawn in, one per reason by a stable hash of its name, so a reason keeps its
+/// colour on every client. Until the theme has them, tags are the neutral chip.
+enum ReasonColor {
+    static let extras = (1...6).map { "reason\($0)" }
+
+    static func extra(for reason: String) -> String {
+        var hash: UInt32 = 5381
+        for byte in reason.lowercased().utf8 { hash = (hash &* 33) &+ UInt32(byte) }
+        return extras[Int(hash % UInt32(extras.count))]
+    }
+}
+
+/// "Lemon pasta, Lentil soup": what an item is bought for, as a small tag beside its name, in the first reason's
+/// colour. With no reason it is a quiet tag symbol.
 struct ReasonTag: View {
     var reasons: [String]
+    @Environment(\.sharedTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Chip(reasons.joined(separator: ", "), tone: .accent)
-            .accessibilityLabel("For " + reasons.joined(separator: ", "))
+        if reasons.isEmpty {
+            Chip(systemImage: "tag", label: "No reason").quiet()
+        } else if let first = reasons.first, let rgb = theme.extra(ReasonColor.extra(for: first), for: scheme) {
+            Chip(text, color: rgb.color).accessibilityLabel("For " + text)
+        } else {
+            Chip(text).accessibilityLabel("For " + text)
+        }
     }
+
+    private var text: String { reasons.joined(separator: ", ") }
 }
 
 /// What the list shows when nothing is on it, or nothing is left for this trip or for the focused reason.

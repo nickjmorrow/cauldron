@@ -23,12 +23,11 @@ struct PrepScreen: View {
                         DisclosureGroup(isExpanded: $showAfter) {
                             ForEach(after.tasks) { task in row(task, on: after) }
                         } label: {
-                            VStack(alignment: .leading, spacing: Space.xxs) {
-                                Text("Then \(after.label)").textRole(.headline).foregroundStyle(ThemeColor.text)
-                                Text("For \(after.covers) · \(status(after))").textRole(.caption).foregroundStyle(ThemeColor.dim)
-                            }
-                            .frame(minHeight: Target.minimum, alignment: .leading)
+                            Text("Then \(after.label) · For \(after.covers) · \(status(after))")
+                                .textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
+                                .frame(minHeight: Target.minimum, alignment: .leading)
                         }
+                        .tint(ThemeColor.faint)
                     }
                     .listRowBackground(ThemeColor.card.view)
                 }
@@ -60,11 +59,11 @@ struct PrepScreen: View {
     /// The next prep day's name, when it is, and how much is left.
     private func title(_ day: PrepDay) -> some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            HStack(spacing: Space.s) {
                 Text(day.label).textRole(.title).foregroundStyle(ThemeColor.text)
-                if !day.when.isEmpty { Chip(day.when, tone: .accent) }
+                if !day.when.isEmpty { Chip(day.when, tone: .warning) }
             }
-            Text("For \(day.covers) · \(status(day))").textRole(.secondary).foregroundStyle(ThemeColor.dim)
+            Text("For \(day.covers) · \(status(day))").textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
         }
         .padding(.top, Space.s)
     }
@@ -94,22 +93,20 @@ struct PrepScreen: View {
         Button {
             Task { await planner.tick(task, on: day, !task.done) }
         } label: {
-            HStack(alignment: .top, spacing: Space.m) {
+            HStack(spacing: Space.m) {
                 CheckMark(done: task.done)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Text(task.name).textRole(.headline).foregroundStyle(ThemeColor.text)
-                        if task.isThaw, !task.note.isEmpty {
-                            Text(task.note).textRole(.caption).foregroundStyle(ThemeColor.dim)
-                        }
-                    }
+                    // A thaw is one line ("Tomato sauce · 1 serving"); a batch to make has what to do under its name.
+                    Text(task.isThaw && !task.note.isEmpty ? "\(task.name) · \(task.note)" : task.name)
+                        .textRole(.callout)
+                        .foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
+                        .strikethrough(task.done, color: Theme.faint)
                     if !task.isThaw {
                         Text(task.note.isEmpty ? task.text : "\(task.text) · \(task.note)")
-                            .textRole(.secondary).foregroundStyle(ThemeColor.dim)
+                            .textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
                     }
                 }
-                .strikethrough(task.done, color: Theme.muted)
-                .opacity(task.done ? 0.6 : 1)
+                .padding(.vertical, Space.s)
                 Spacer(minLength: 0)
             }
             .frame(minHeight: Target.minimum)

@@ -49,7 +49,7 @@ export function ShopRow({ id, name, done, children }: { id: number; name: string
   return (
     <li className={shownDone ? "shop-item is-done" : "shop-item"}>
       <button type="button" className="shop-check" onClick={toggle} aria-label={shownDone ? `Put ${name} back on the list` : `Check off ${name}`}>
-        {shownDone && <Check />}
+        <span className="shop-box">{shownDone && <Check />}</span>
       </button>
       {children}
     </li>

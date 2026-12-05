@@ -10,20 +10,22 @@ enum Theme {
     static let muted = SharedTheme.cauldron.color(.dim)
     static let sun = SharedTheme.cauldron.color(.accent)
     static let sunInk = SharedTheme.cauldron.color(.onAccent)
+    static let done = SharedTheme.cauldron.color(.done)
+    static let faint = SharedTheme.cauldron.color(.faint)
 }
 
-/// The checkbox at the start of a row: a filled brass box with a tick when done, a quiet outlined box when not.
+/// The checkbox at the start of a row: a filled green box with a tick when done, a quiet outlined box when not.
 struct CheckMark: View {
     var done: Bool
-    var size: CGFloat = 26
+    var size: CGFloat = 22
 
-    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.24, style: .continuous) }
+    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.small, style: .continuous) }
 
     var body: some View {
         ZStack {
-            box.strokeBorder(done ? Theme.sun : Theme.muted.opacity(0.7), lineWidth: 1.5)
+            box.strokeBorder(done ? Theme.done : Theme.muted, lineWidth: 1.5)
             if done {
-                box.fill(Theme.sun)
+                box.fill(Theme.done)
                 // Sized to the box, not to a text style: the tick is half the box at every text size.
                 Image(systemName: "checkmark").resizable().scaledToFit().fontWeight(.bold)
                     .frame(width: size * 0.5, height: size * 0.5).foregroundStyle(Theme.sunInk)

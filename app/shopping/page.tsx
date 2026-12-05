@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { getDb } from "../../lib/db.ts";
 import { getStoreMap } from "../../lib/store-map.ts";
 import { isShownWithFocus, NO_REASON, shoppingList, type ShoppingItem } from "../../lib/shopping.ts";
+import { reasonColor } from "../../lib/reason-color.ts";
 import { PhotoForm } from "./photo-form.tsx";
 import { RefreshWhile } from "./refresh-while.tsx";
 import { ReasonChips } from "./reason-chips.tsx";
@@ -34,27 +35,25 @@ function Item({ item, reasons, inPlace = false }: { item: ShoppingItem; reasons:
   return (
     // Keyed by what's saved, so a row that waited on a tap starts fresh once the change is in.
     <ShopRow key={String(item.done)} id={item.id} name={item.name} done={item.done}>
+      <div className="shop-text">
+        <span className="shop-name">{item.name}</span>
+        {underDone ? (
+          item.meals.length > 0 && <span className={`shop-meals reason-${reasonColor(item.meals[0])}`}>{item.meals.join(", ")}</span>
+        ) : (
+          <ReasonEditor id={item.id} name={item.name} picked={item.meals} reasons={reasons} />
+        )}
+        {(item.qty || item.note) && <span className="muted shop-detail">{[item.qty, item.note].filter(Boolean).join(" · ")}</span>}
+      </div>
+      {item.looking && (
+        <span className="shop-looking" role="status">
+          <span className="spinner" aria-hidden="true" /> Finding its aisle…
+        </span>
+      )}
       {item.photo && (
         <a href={`/api/shopping/${item.id}/photo?v=${encodeURIComponent(item.photo)}`} className="shop-thumb" aria-label={`Photo of ${item.name}`}>
           <img src={`/api/shopping/${item.id}/photo?v=${encodeURIComponent(item.photo)}`} alt="" loading="lazy" />
         </a>
       )}
-      <div className="shop-text">
-        <span className="shop-name">{item.name}</span>
-        {(item.qty || item.note) && <span className="muted shop-detail">{[item.qty, item.note].filter(Boolean).join(" · ")}</span>}
-      </div>
-      <span className="shop-extra">
-        {item.looking && (
-          <span className="shop-looking" role="status">
-            <span className="spinner" aria-hidden="true" /> Finding its aisle…
-          </span>
-        )}
-        {underDone ? (
-          item.meals.length > 0 && <span className="shop-meals">{item.meals.join(", ")}</span>
-        ) : (
-          <ReasonEditor id={item.id} name={item.name} picked={item.meals} reasons={reasons} />
-        )}
-      </span>
       {!underDone && (
         <details className="shop-edit">
           <summary aria-label={`Change ${item.name}`}>Change</summary>
@@ -139,7 +138,7 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
       {shown.map((g) => (
         <section key={g.title} className="shop-group">
           <h2>
-            {g.title} <span className="muted">({g.items.filter((i) => !i.done).length})</span>
+            {g.title}
             {g.holds && <span className="shop-holds">{g.holds}</span>}
           </h2>
           <ul className="shop-list">
@@ -150,21 +149,22 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
         </section>
       ))}
       {done.length > 0 && (
-        <section className="shop-group">
-          <div className="row">
-            <h2>
-              Done <span className="muted">({done.length})</span>
-            </h2>
-            <form action={clearShoppingDone}>
-              <button>Clear done</button>
-            </form>
-          </div>
+        <details className="fold-card shop-done">
+          <summary>
+            <span className="done-mark" aria-hidden="true">
+              ✓
+            </span>
+            Done {done.length}
+          </summary>
           <ul className="shop-list">
             {done.map((i) => (
               <Item key={i.id} item={i} reasons={reasons} />
             ))}
           </ul>
-        </section>
+          <form action={clearShoppingDone}>
+            <button>Clear done</button>
+          </form>
+        </details>
       )}
 
       <details className="more">

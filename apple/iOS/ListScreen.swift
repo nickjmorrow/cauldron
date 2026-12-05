@@ -31,10 +31,10 @@ struct ListScreen: View {
                     Section {
                         ForEach(group.items) { item in row(item, inPlace: true) }
                     } header: {
-                        VStack(alignment: .leading, spacing: Space.xxs) {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                             SectionLabel(group.title)
                             if let holds = group.aisleHolds {
-                                Text(holds).textRole(.caption).foregroundStyle(ThemeColor.dim.opacity(0.8)).textCase(nil)
+                                Text(holds).textRole(.fine).foregroundStyle(ThemeColor.faint).textCase(nil).lineLimit(1)
                             }
                         }
                     }
@@ -114,40 +114,42 @@ struct ListScreen: View {
         await store.setPhoto(item.id, jpeg: jpeg)
     }
 
-    /// `inPlace`: the row is in its aisle, even if it's been checked off (it keeps its tag button, so nothing shifts).
+    /// `inPlace`: the row is in its aisle, even if it's been checked off (it keeps its tag, so nothing shifts).
+    /// One line: the checkbox, the name with what it's for beside it, then its photo.
     private func row(_ stored: Item, inPlace: Bool = false) -> some View {
         let item = grace.shown(stored)
         let underDone = stored.done && !inPlace
-        return HStack(spacing: 0) {
+        return HStack(spacing: Space.s) {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
-                CheckMark(done: item.done).frame(height: Target.minimum).contentShape(Rectangle())
+                CheckMark(done: item.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
+            nameButton(item, stored: stored)
             // One tap opens what the item is for. It stays (dimmed) while a check-off waits, so the row doesn't shift.
             if !underDone {
                 Button { reasonsFor = stored } label: {
-                    Image(systemName: item.reasons.isEmpty ? "tag" : "tag.fill")
-                        .font(.title3)
-                        .foregroundStyle(item.reasons.isEmpty ? ThemeColor.dim : ThemeColor.accent)
-                        // At least a full target; wider when large text makes the tag bigger, so it never covers the checkbox.
-                        .frame(minWidth: Target.minimum, minHeight: Target.minimum)
-                        .contentShape(Rectangle())
+                    ReasonTag(reasons: item.reasons).frame(minHeight: Target.minimum).contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
                 .disabled(item.done)
                 .opacity(item.done ? 0.35 : 1)
                 .accessibilityLabel("What \(item.name) is for")
-                .accessibilityValue(item.reasons.joined(separator: ", "))
+                .accessibilityValue(item.reasons.isEmpty ? "nothing yet" : item.reasons.joined(separator: ", "))
             }
-            nameButton(item, stored: stored).padding(.leading, underDone ? Space.m : 0)
+            // The rest of the row checks the item off too, like the name.
+            Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
+                Color.clear.frame(maxWidth: .infinity, minHeight: Target.minimum).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
             if let url = store.photoURL(item) {
                 Button { viewing = item } label: { Thumbnail(url: url) }
                     .buttonStyle(.pressable)
-                    .padding(.leading, Space.m)
                     .accessibilityLabel("Photo of \(item.name)")
             }
         }
+        .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.m))
         .listRowBackground(ThemeColor.card.view)
         .listRowSeparatorTint(Theme.line)
         .contextMenu {
@@ -167,34 +169,43 @@ struct ListScreen: View {
         }
     }
 
-    /// The name and details: tapping them checks the item off, like the checkbox.
+    /// The name and any quantity or note under it: tapping them checks the item off, like the checkbox.
     private func nameButton(_ item: Item, stored: Item) -> some View {
         Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(item.name)
-                        .font(.title3.weight(.medium))
-                        .foregroundStyle(item.done ? ThemeColor.dim : ThemeColor.text)
-                        .strikethrough(item.done, color: Theme.muted)
-                    let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !detail.isEmpty || item.meals?.isEmpty == false {
-                        HStack(spacing: Space.s) {
-                            if !detail.isEmpty { Text(detail).textRole(.secondary).foregroundStyle(ThemeColor.dim).lineLimit(1) }
-                            if let meals = item.meals, !meals.isEmpty { ReasonTag(reasons: meals) }
-                        }
-                    }
-                    if item.isLooking { LookingNote() }
-                }
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(item.name)
+                    .textRole(.callout)
+                    .foregroundStyle(item.done ? ThemeColor.faint : ThemeColor.text)
+                    .strikethrough(item.done, color: Theme.faint)
+                let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !detail.isEmpty { Text(detail).textRole(.footnote).foregroundStyle(ThemeColor.dim).lineLimit(1) }
+                if item.isLooking { LookingNote() }
             }
-            .padding(.vertical, Space.xs)
+            .padding(.vertical, Space.s)
             .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
+        .layoutPriority(1)
     }
 
+    /// "Done 12", folded; open, the checked-off items and a way to clear them.
     private var doneSection: some View {
         Section {
+            Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
+                HStack(spacing: Space.s) {
+                    Chip(systemImage: "checkmark", label: "Done", tone: .done)
+                    Text("Done \(doneItems.count)").textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
+                    Spacer()
+                    Image(systemName: "chevron.right").textRole(.footnote).foregroundStyle(ThemeColor.faint)
+                        .rotationEffect(.degrees(showDone ? 90 : 0))
+                }
+                .frame(minHeight: Target.minimum)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel("Done, \(doneItems.count) items")
+            .accessibilityValue(showDone ? "shown" : "hidden")
+            .listRowBackground(ThemeColor.card.view)
             if showDone {
                 ForEach(doneItems) { item in row(item) }
                 Button("Clear done", role: .destructive) { store.clearDone() }
@@ -202,19 +213,6 @@ struct ListScreen: View {
                     .foregroundStyle(ThemeColor.danger)
                     .listRowBackground(ThemeColor.card.view)
             }
-        } header: {
-            Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
-                HStack {
-                    SectionLabel("Done", count: doneItems.count)
-                    Spacer()
-                    Image(systemName: "chevron.right").textRole(.caption).rotationEffect(.degrees(showDone ? 90 : 0))
-                }
-                .foregroundStyle(ThemeColor.dim)
-                .frame(minHeight: Target.minimum)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
-            .accessibilityValue(showDone ? "shown" : "hidden")
         }
     }
 
@@ -238,8 +236,9 @@ private struct Thumbnail: View {
         } placeholder: {
             ThemeColor.raised.view
         }
-        .frame(width: 48, height: 48)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .frame(width: 38, height: 38)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
     }
 }
 
@@ -320,18 +319,21 @@ private struct AddBar: View {
                 .onSubmit(submit)
                 .padding(.horizontal, Space.m).frame(minHeight: Target.minimum)
                 .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
             TextField("Aisle", text: $aisle)
                 .multilineTextAlignment(.center)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit(submit)
-                .frame(width: 60).frame(minHeight: Target.minimum)
+                .frame(width: 72).frame(minHeight: Target.minimum)
                 .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
             Button { picking = true } label: {
                 Image(systemName: reasons.isEmpty ? "tag" : "tag.fill")
                     .frame(width: Target.minimum, height: Target.minimum)
                     .foregroundStyle(reasons.isEmpty ? ThemeColor.dim : ThemeColor.onAccent)
                     .background(reasons.isEmpty ? ThemeColor.field : ThemeColor.accent, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: reasons.isEmpty ? 1 : 0))
             }
             .buttonStyle(.pressable)
             .accessibilityLabel("What it's for")

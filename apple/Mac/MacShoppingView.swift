@@ -38,7 +38,7 @@ struct MacShoppingView: View {
                         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                             SectionLabel(group.title)
                             if let holds = group.aisleHolds {
-                                Text(holds).font(.callout).foregroundStyle(ThemeColor.dim.opacity(0.8)).lineLimit(1)
+                                Text(holds).textRole(.fine).foregroundStyle(ThemeColor.faint).lineLimit(1)
                             }
                         }
                             .padding(.top, Space.l).padding(.bottom, Space.s).padding(.horizontal, Space.xs)
@@ -105,26 +105,32 @@ struct MacShoppingView: View {
             }
         }
         .cardSurface(.rows)
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
     }
 
+    /// "Done 12" on a folded card; open, the checked-off items and a way to clear them.
     private var doneSection: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            HStack {
-                Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
-                    HStack(spacing: Space.s) {
-                        Image(systemName: showDone ? "chevron.down" : "chevron.right").textRole(.caption)
-                        SectionLabel("Done", count: doneItems.count)
-                    }
-                    .foregroundStyle(ThemeColor.dim)
+            Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
+                HStack(spacing: Space.s) {
+                    Chip(systemImage: "checkmark", label: "Done", tone: .done)
+                    Text("Done \(doneItems.count)").monospacedDigit().foregroundStyle(ThemeColor.dim)
+                    Spacer()
+                    Image(systemName: "chevron.right").textRole(.caption).foregroundStyle(ThemeColor.faint)
+                        .rotationEffect(.degrees(showDone ? 90 : 0))
                 }
-                .buttonStyle(.pressable)
-                .accessibilityValue(showDone ? "shown" : "hidden")
-                Spacer()
-                if showDone { Button("Clear done", role: .destructive) { store.clearDone() }.foregroundStyle(ThemeColor.danger) }
+                .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+                .contentShape(Rectangle())
             }
-            .padding(.top, Space.l).padding(.horizontal, Space.xs)
-            if showDone { card(doneItems) }
+            .buttonStyle(.pressable)
+            .cardSurface(.rows)
+            .accessibilityLabel("Done, \(doneItems.count) items")
+            .accessibilityValue(showDone ? "shown" : "hidden")
+            .padding(.top, Space.l)
+            if showDone {
+                card(doneItems)
+                Button("Clear done", role: .destructive) { store.clearDone() }.foregroundStyle(ThemeColor.danger)
+                    .padding(.horizontal, Space.xs)
+            }
         }
     }
 
@@ -135,46 +141,39 @@ struct MacShoppingView: View {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckMark(done: item.done, size: checkSize) }
                 .buttonStyle(.pressable)
                 .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
-            // One click opens what the item is for. It stays (dimmed) while a check-off waits, so the row doesn't shift.
-            if !stored.done || inPlace {
-                Button { reasonsFor = stored } label: {
-                    Image(systemName: item.reasons.isEmpty ? "tag" : "tag.fill")
-                        .foregroundStyle(item.reasons.isEmpty ? ThemeColor.dim : ThemeColor.accent)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .disabled(item.done)
-                .opacity(item.done ? 0.35 : 1)
-                .padding(.horizontal, -Space.xs)
-                .help("What it's for: click to change")
-                .accessibilityLabel("What \(item.name) is for")
-                .popover(isPresented: Binding(get: { reasonsFor?.id == stored.id }, set: { if !$0 { reasonsFor = nil } }), arrowEdge: .trailing) {
-                    ReasonPicker(title: "\(stored.name) is for", known: store.list.knownReasons, picked: stored.reasons) { store.setReasons(stored.id, $0) }
-                        .frame(width: 300, height: 380)
-                        .sharedTheme(.cauldron)
-                }
-            }
-            // One line across the row: name, amount and note, then (on the right) lookup, meal tag and photo.
+            // One line across the row: the name with what it's for beside it, amount and note, then lookup and photo.
             Text(item.name)
-                .foregroundStyle(item.done ? ThemeColor.dim : ThemeColor.text)
-                .strikethrough(item.done, color: Theme.muted)
+                .foregroundStyle(item.done ? ThemeColor.faint : ThemeColor.text)
+                .strikethrough(item.done, color: Theme.faint)
                 .lineLimit(1)
                 .layoutPriority(2)
+            // One click opens what the item is for. It stays (dimmed) while a check-off waits, so the row doesn't shift.
+            if !stored.done || inPlace {
+                Button { reasonsFor = stored } label: { ReasonTag(reasons: item.reasons) }
+                    .buttonStyle(.pressable)
+                    .disabled(item.done)
+                    .opacity(item.done ? 0.35 : 1)
+                    .help("What it's for: click to change")
+                    .accessibilityLabel("What \(item.name) is for")
+                    .accessibilityValue(item.reasons.isEmpty ? "nothing yet" : item.reasons.joined(separator: ", "))
+                    .popover(isPresented: Binding(get: { reasonsFor?.id == stored.id }, set: { if !$0 { reasonsFor = nil } }), arrowEdge: .trailing) {
+                        ReasonPicker(title: "\(stored.name) is for", known: store.list.knownReasons, picked: stored.reasons) { store.setReasons(stored.id, $0) }
+                            .frame(width: 300, height: 380)
+                            .sharedTheme(.cauldron)
+                    }
+            }
             let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
             if !detail.isEmpty {
-                Text(detail).font(.callout).foregroundStyle(ThemeColor.dim).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(detail).textRole(.footnote).foregroundStyle(ThemeColor.dim).lineLimit(1).truncationMode(.tail).layoutPriority(1)
             }
             Spacer(minLength: Space.m)
             if item.isLooking { LookingNote() }
-            if let meals = item.meals, !meals.isEmpty {
-                Button { reasonsFor = stored } label: { ReasonTag(reasons: meals) }.buttonStyle(.pressable).disabled(stored.done)
-            }
             if let url = store.photoURL(item) {
                 Button { viewing = item } label: {
                     AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { ThemeColor.raised.view }
                         .frame(width: 26, height: 26)
                         .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel("Photo of \(item.name)")

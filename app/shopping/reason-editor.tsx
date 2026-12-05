@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { reasonColor } from "../../lib/reason-color.ts";
 import { changeShoppingItem } from "../actions.ts";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -37,12 +38,12 @@ export function ReasonEditor({ id, name, picked: saved, reasons }: { id: number;
     <span className="shop-reason-edit">
       <button
         type="button"
-        className={picked.length > 0 ? "shop-meals" : "shop-meals is-empty"}
+        className={picked.length > 0 ? `shop-meals reason-${reasonColor(picked[0])}` : "shop-meals is-empty"}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         aria-label={picked.length > 0 ? `${name} is for ${picked.join(", ")}: change` : `Say what ${name} is for`}
       >
-        {picked.length > 0 ? picked.join(", ") : "+ For"}
+        {picked.length > 0 ? picked.join(", ") : "No reason"}
       </button>
       {open && (
         <span className="shop-reason-panel" role="group" aria-label={`What ${name} is for`}>
