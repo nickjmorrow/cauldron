@@ -39,7 +39,7 @@ struct CheckMark: View {
 /// The small "looking up its aisle" note shown while the server asks Claude.
 struct LookingNote: View {
     var body: some View {
-        HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Finding its aisle…") }
-            .font(.caption).foregroundStyle(Theme.muted)
+        HStack(spacing: Space.xs) { ProgressView().controlSize(.mini); Text("Finding its aisle…") }
+            .textRole(.caption).foregroundStyle(ThemeColor.dim)
     }
 }

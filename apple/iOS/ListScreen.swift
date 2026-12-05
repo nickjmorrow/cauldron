@@ -70,7 +70,7 @@ struct ListScreen: View {
                     AddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
                 }
                 .padding(.horizontal, Space.l).padding(.vertical, Space.s)
-                .background(ThemeColor.background)
+                .bottomBarSurface()
             }
             .sheet(isPresented: $showSettings) { SettingsSheet(store: store) }
             .sheet(item: $reasonsFor) { item in
