@@ -85,7 +85,7 @@ struct ReasonChips: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.s) {
                 ForEach(chips) { chip in
                     #if os(macOS)
                     Button { tap(chip) } label: { label(chip) }
@@ -94,6 +94,8 @@ struct ReasonChips: View {
                         .accessibilityValue(value(chip))
                     #else
                     label(chip)
+                        .frame(minHeight: Target.minimum)
+                        .contentShape(Rectangle())
                         .onTapGesture { tap(chip) }
                         .onLongPressGesture { setFocus(focus == chip.reason ? nil : chip.reason) }
                         .accessibilityElement(children: .ignore)
@@ -118,9 +120,9 @@ struct ReasonChips: View {
         Button { setFocus(nil) } label: {
             Label("Show all", systemImage: "xmark")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Theme.fg)
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .overlay(Capsule().strokeBorder(Theme.muted, lineWidth: 1))
+                .foregroundStyle(ThemeColor.text)
+                .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+                .overlay(Capsule().strokeBorder(ThemeColor.dim, lineWidth: 1))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -132,13 +134,13 @@ struct ReasonChips: View {
     private func label(_ chip: ReasonChip) -> some View {
         let focused = focus == chip.reason
         let lit = focus == nil ? chip.shown : focused
-        return HStack(spacing: 6) {
+        return HStack(spacing: Space.xs) {
             Text(chip.title).strikethrough(focus == nil && !chip.shown)
-            Text("\(chip.count)").font(.caption).opacity(0.75)
+            Text("\(chip.count)").textRole(.figureSmall).opacity(0.75)
         }
         .font(.subheadline.weight(focused ? .semibold : .medium))
         .foregroundStyle(focused ? Theme.sunInk : lit ? Theme.sun : Theme.muted)
-        .padding(.horizontal, 12).padding(.vertical, 7)
+        .padding(.horizontal, Space.m).padding(.vertical, Space.s)
         .background(focused ? Theme.sun : lit ? Theme.sun.opacity(0.12) : .clear, in: Capsule())
         .overlay(Capsule().strokeBorder(focused ? Theme.sun : lit ? Theme.sun.opacity(0.35) : Theme.line, lineWidth: 1))
         .opacity(focus != nil && !focused ? 0.5 : 1)
@@ -173,30 +175,30 @@ struct ReasonPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.m) {
             HStack {
-                Text(title).font(.headline).foregroundStyle(Theme.fg).lineLimit(1)
+                Text(title).textRole(.headline).foregroundStyle(ThemeColor.text).lineLimit(1)
                 Spacer()
                 Button("Done") { addNew(); dismiss() }
             }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.s) {
                 TextField("New reason", text: $new).onSubmit(addNew).textFieldStyle(.plain)
-                    .foregroundStyle(Theme.fg)
-                    .padding(.horizontal, 10).frame(height: 36)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+                    .foregroundStyle(ThemeColor.text)
+                    .padding(.horizontal, Space.m).frame(minHeight: fieldHeight)
+                    .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
                 Button("Add", action: addNew).disabled(trimmed.isEmpty)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(known, id: \.self) { reason in
                         Button { toggle(reason) } label: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: Space.m) {
                                 CheckMark(done: isPicked(reason), size: 22)
-                                Text(reason).foregroundStyle(Theme.fg)
+                                Text(reason).foregroundStyle(ThemeColor.text)
                                 Spacer(minLength: 0)
                             }
-                            .frame(minHeight: 40)
+                            .frame(minHeight: rowHeight)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -205,12 +207,21 @@ struct ReasonPicker: View {
                 }
             }
         }
-        .padding(16)
+        .padding(Space.l)
         .frame(minWidth: 280, minHeight: 320)
         // Saved as it changes, so swiping the sheet away keeps what was picked.
         .onChange(of: picked) { _, now in done(now) }
-        .background(Theme.bg)
+        .background(ThemeColor.bar)
     }
+
+    // A finger needs the full target; a pointer doesn't, so the Mac popover stays compact.
+    #if os(macOS)
+    private let fieldHeight: CGFloat = 36
+    private let rowHeight: CGFloat = 40
+    #else
+    private let fieldHeight = Target.minimum
+    private let rowHeight = Target.minimum
+    #endif
 
     private var trimmed: String { new.trimmingCharacters(in: .whitespaces) }
     private func isPicked(_ reason: String) -> Bool { picked.contains { $0.caseInsensitiveCompare(reason) == .orderedSame } }

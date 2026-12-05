@@ -30,10 +30,10 @@ struct ListScreen: View {
                     Section {
                         ForEach(group.items) { item in row(item, inPlace: true) }
                     } header: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                        VStack(alignment: .leading, spacing: Space.xxs) {
+                            Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(ThemeColor.dim)
                             if let holds = group.aisleHolds {
-                                Text(holds).font(.caption).foregroundStyle(Theme.muted.opacity(0.8)).textCase(nil)
+                                Text(holds).textRole(.caption).foregroundStyle(ThemeColor.dim.opacity(0.8)).textCase(nil)
                             }
                         }
                     }
@@ -41,13 +41,12 @@ struct ListScreen: View {
                 if !doneItems.isEmpty { doneSection }
             }
             .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
+            .listSurface()
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.bg)
             .overlay {
                 if store.list.visibleGroups(focus: focus, keeping: layout).isEmpty && doneItems.isEmpty {
                     Text(focus != nil ? "Nothing left for \(focus == noReason ? "no reason" : focus ?? "")." : store.list.hiddenCount > 0 ? "Nothing for this trip.\nEverything left is for a reason that's switched off." : "Nothing on the list.")
-                        .multilineTextAlignment(.center).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center).foregroundStyle(ThemeColor.dim)
                 }
             }
             .refreshable { await store.sync(); settle() }
@@ -66,12 +65,12 @@ struct ListScreen: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 6) {
+                VStack(spacing: Space.s) {
                     status
                     AddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
                 }
-                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
-                .background(Theme.bg)
+                .padding(.horizontal, Space.l).padding(.vertical, Space.s)
+                .background(ThemeColor.background)
             }
             .sheet(isPresented: $showSettings) { SettingsSheet(store: store) }
             .sheet(item: $reasonsFor) { item in
@@ -121,7 +120,7 @@ struct ListScreen: View {
         let underDone = stored.done && !inPlace
         return HStack(spacing: 0) {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
-                CheckMark(done: item.done).frame(height: 44).contentShape(Rectangle())
+                CheckMark(done: item.done).frame(height: Target.minimum).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
@@ -130,8 +129,8 @@ struct ListScreen: View {
                 Button { reasonsFor = stored } label: {
                     Image(systemName: item.reasons.isEmpty ? "tag" : "tag.fill")
                         .font(.title3)
-                        .foregroundStyle(item.reasons.isEmpty ? Theme.muted : Theme.sun)
-                        .frame(width: 44, height: 44)
+                        .foregroundStyle(item.reasons.isEmpty ? ThemeColor.dim : ThemeColor.accent)
+                        .frame(width: Target.minimum, height: Target.minimum)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -140,15 +139,15 @@ struct ListScreen: View {
                 .accessibilityLabel("What \(item.name) is for")
                 .accessibilityValue(item.reasons.joined(separator: ", "))
             }
-            nameButton(item, stored: stored).padding(.leading, underDone ? 14 : 0)
+            nameButton(item, stored: stored).padding(.leading, underDone ? Space.m : 0)
             if let url = store.photoURL(item) {
                 Button { viewing = item } label: { Thumbnail(url: url) }
                     .buttonStyle(.plain)
-                    .padding(.leading, 12)
+                    .padding(.leading, Space.m)
                     .accessibilityLabel("Photo of \(item.name)")
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(ThemeColor.card.view)
         .listRowSeparatorTint(Theme.line)
         .contextMenu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -171,15 +170,15 @@ struct ListScreen: View {
     private func nameButton(_ item: Item, stored: Item) -> some View {
         Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
             HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(item.name)
                         .font(.title3.weight(.medium))
-                        .foregroundStyle(item.done ? Theme.muted : Theme.fg)
+                        .foregroundStyle(item.done ? ThemeColor.dim : ThemeColor.text)
                         .strikethrough(item.done, color: Theme.muted)
                     let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !detail.isEmpty || item.meals?.isEmpty == false {
-                        HStack(spacing: 8) {
-                            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1) }
+                        HStack(spacing: Space.s) {
+                            if !detail.isEmpty { Text(detail).textRole(.secondary).foregroundStyle(ThemeColor.dim).lineLimit(1) }
                             if let meals = item.meals, !meals.isEmpty { MealTag(meals: meals) }
                         }
                     }
@@ -187,7 +186,7 @@ struct ListScreen: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, Space.xs)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -198,9 +197,9 @@ struct ListScreen: View {
             if showDone {
                 ForEach(doneItems) { item in row(item) }
                 Button("Clear done", role: .destructive) { store.clearDone() }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.bad)
-                    .listRowBackground(Theme.surface)
+                    .textRole(.secondary)
+                    .foregroundStyle(ThemeColor.danger)
+                    .listRowBackground(ThemeColor.card.view)
             }
         } header: {
             Button { withAnimation { showDone.toggle() } } label: {
@@ -210,7 +209,8 @@ struct ListScreen: View {
                     Image(systemName: "chevron.right").rotationEffect(.degrees(showDone ? 90 : 0))
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.muted)
+                .foregroundStyle(ThemeColor.dim)
+                .frame(minHeight: Target.minimum)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -219,11 +219,11 @@ struct ListScreen: View {
 
     @ViewBuilder private var status: some View {
         if let error = store.error {
-            Text(error).font(.footnote).foregroundStyle(Theme.bad).frame(maxWidth: .infinity, alignment: .leading)
+            Text(error).textRole(.footnote).foregroundStyle(ThemeColor.danger).frame(maxWidth: .infinity, alignment: .leading)
         }
         if !store.pending.isEmpty {
             Text(store.pending.count == 1 ? "1 change waiting" : "\(store.pending.count) changes waiting")
-                .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                .textRole(.footnote).foregroundStyle(ThemeColor.dim).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -235,7 +235,7 @@ private struct Thumbnail: View {
         AsyncImage(url: url) { image in
             image.resizable().scaledToFill()
         } placeholder: {
-            Theme.raised
+            ThemeColor.raised.view
         }
         .frame(width: 48, height: 48)
         .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
@@ -255,7 +255,7 @@ private struct PhotoViewer: View {
                 ProgressView()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bg)
+            .screenSurface()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -312,25 +312,25 @@ private struct AddBar: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.s) {
             TextField("Add item", text: $name)
                 .focused($nameFocused)
                 .submitLabel(.done)
                 .onSubmit(submit)
-                .padding(.horizontal, 12).frame(height: 44)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .padding(.horizontal, Space.m).frame(minHeight: Target.minimum)
+                .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             TextField("Aisle", text: $aisle)
                 .multilineTextAlignment(.center)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit(submit)
-                .frame(width: 60, height: 44)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .frame(width: 60).frame(minHeight: Target.minimum)
+                .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             Button { picking = true } label: {
                 Image(systemName: reasons.isEmpty ? "tag" : "tag.fill")
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(reasons.isEmpty ? Theme.muted : Theme.sunInk)
-                    .background(reasons.isEmpty ? Theme.surface : Theme.sun, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .frame(width: Target.minimum, height: Target.minimum)
+                    .foregroundStyle(reasons.isEmpty ? ThemeColor.dim : ThemeColor.onAccent)
+                    .background(reasons.isEmpty ? ThemeColor.field : ThemeColor.accent, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
             .accessibilityLabel("What it's for")
             .accessibilityValue(reasons.joined(separator: ", "))
@@ -340,15 +340,15 @@ private struct AddBar: View {
             }
             Button(action: submit) {
                 Image(systemName: "plus").font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(Theme.sunInk)
-                    .background(Theme.sun, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .frame(width: Target.minimum, height: Target.minimum)
+                    .foregroundStyle(ThemeColor.onAccent)
+                    .background(ThemeColor.accent, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
             .accessibilityLabel("Add")
             .disabled(trimmed.isEmpty)
             .opacity(trimmed.isEmpty ? 0.4 : 1)
         }
-        .foregroundStyle(Theme.fg)
+        .foregroundStyle(ThemeColor.text)
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
@@ -374,15 +374,14 @@ private struct SettingsSheet: View {
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(ThemeColor.card.view)
                 } header: {
                     Text("Server address")
                 } footer: {
                     Text("Leave empty to use the built-in address.")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .listSurface()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -86,14 +86,14 @@ struct MainView: View {
                     if let base = store.serverURL {
                         WebPage(url: base.appending(path: path))
                     } else {
-                        Text("Set the server address in Settings (⌘,).").foregroundStyle(Theme.muted)
+                        Text("Set the server address in Settings (⌘,).").foregroundStyle(ThemeColor.dim)
                     }
                 } else {
                     MacShoppingView(store: store)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bg)
+            .screenSurface()
             .navigationTitle(place.title)
         }
     }
@@ -110,14 +110,14 @@ struct MacSettings: View {
     var body: some View {
         Form {
             TextField("Server address", text: $url, prompt: Text(Store.defaultServerURL.isEmpty ? "https://…" : Store.defaultServerURL))
-            Text("Leave empty to use the built-in address.").font(.footnote).foregroundStyle(.secondary)
+            Text("Leave empty to use the built-in address.").textRole(.footnote).foregroundStyle(ThemeColor.dim)
             Button("Save") {
                 store.serverOverride = url
                 Task { await store.sync() }
                 NotificationCenter.default.post(name: .reload, object: nil)
             }
         }
-        .padding(20)
+        .padding(Space.xl)
         .frame(width: 420)
         .onAppear { url = store.serverOverride }
     }

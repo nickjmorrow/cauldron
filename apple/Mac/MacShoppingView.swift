@@ -17,6 +17,8 @@ struct MacShoppingView: View {
 
     private var groups: [ItemGroup] { store.list.visibleGroups(focus: focus, keeping: layout) }
     private var doneItems: [Item] { store.list.doneSection(keeping: layout) }
+    /// The checkbox's side; the hairlines between rows start where the names do.
+    private let checkSize: CGFloat = 20
 
     /// Moves the crossed-out items to Done: the list takes its sorted shape again.
     private func settle() {
@@ -32,23 +34,23 @@ struct MacShoppingView: View {
                 // Plain headings that scroll with the list (a List pins them under the title bar).
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(groups) { group in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(group.title).font(.headline).foregroundStyle(Theme.muted)
+                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                            Text(group.title).textRole(.headline).foregroundStyle(ThemeColor.dim)
                             if let holds = group.aisleHolds {
-                                Text(holds).font(.callout).foregroundStyle(Theme.muted.opacity(0.8)).lineLimit(1)
+                                Text(holds).font(.callout).foregroundStyle(ThemeColor.dim.opacity(0.8)).lineLimit(1)
                             }
                         }
-                            .padding(.top, 18).padding(.bottom, 6).padding(.horizontal, 4)
+                            .padding(.top, Space.l).padding(.bottom, Space.s).padding(.horizontal, Space.xs)
                         card(group.items, inPlace: true)
                     }
                     if !doneItems.isEmpty { doneSection }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 24)
+                .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
             .overlay {
                 if groups.isEmpty && doneItems.isEmpty {
                     Text(focus != nil ? "Nothing left for \(focus == noReason ? "no reason" : focus ?? "")." : store.list.hiddenCount > 0 ? "Nothing for this trip. Everything left is for a reason that's switched off." : "Nothing on the list.")
-                        .foregroundStyle(Theme.muted)
+                        .foregroundStyle(ThemeColor.dim)
                 }
             }
         }
@@ -72,7 +74,8 @@ struct MacShoppingView: View {
                     .frame(minWidth: 480, minHeight: 480)
                 Button("Done") { viewing = nil }.keyboardShortcut(.defaultAction)
             }
-            .padding()
+            .padding(Space.l)
+            .sharedTheme(.cauldron)
         }
     }
 
@@ -80,43 +83,43 @@ struct MacShoppingView: View {
     /// trip.
     private var topBar: some View {
         let open = groups.reduce(0) { $0 + $1.items.filter { !$0.done }.count }
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: Space.s) {
             MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             if !store.list.chips.isEmpty || focus != nil {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation { store.toggleHidden(reason) } }
             }
             HStack {
-                Text(open == 1 ? "1 item this trip" : "\(open) items this trip").font(.caption).foregroundStyle(Theme.muted)
+                Text(open == 1 ? "1 item this trip" : "\(open) items this trip").textRole(.caption).foregroundStyle(ThemeColor.dim)
                 status
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 10)
+        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
     }
 
     /// One group's rows on a rounded card, with hairlines between rows.
     private func card(_ items: [Item], inPlace: Bool = false) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { Divider().overlay(Theme.line).padding(.leading, 44) }
-                row(item, inPlace: inPlace).padding(.horizontal, 12)
+                if index > 0 { Divider().overlay(ThemeColor.line).padding(.leading, Space.m + checkSize + Space.m) }
+                row(item, inPlace: inPlace).padding(.horizontal, Space.m)
             }
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+        .background(ThemeColor.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
     }
 
     private var doneSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack {
                 Button { withAnimation { showDone.toggle() } } label: {
                     Label("Done (\(doneItems.count))", systemImage: showDone ? "chevron.down" : "chevron.right")
-                        .font(.headline).foregroundStyle(Theme.muted)
+                        .textRole(.headline).foregroundStyle(ThemeColor.dim)
                 }
                 .buttonStyle(.plain)
                 Spacer()
-                if showDone { Button("Clear done", role: .destructive) { store.clearDone() }.foregroundStyle(Theme.bad) }
+                if showDone { Button("Clear done", role: .destructive) { store.clearDone() }.foregroundStyle(ThemeColor.danger) }
             }
-            .padding(.top, 18).padding(.horizontal, 4)
+            .padding(.top, Space.l).padding(.horizontal, Space.xs)
             if showDone { card(doneItems) }
         }
     }
@@ -124,47 +127,48 @@ struct MacShoppingView: View {
     /// `inPlace`: the row is in its aisle, even if it's been checked off (it keeps its tag button, so nothing shifts).
     private func row(_ stored: Item, inPlace: Bool = false) -> some View {
         let item = grace.shown(stored)
-        return HStack(spacing: 12) {
-            Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckMark(done: item.done, size: 20) }
+        return HStack(spacing: Space.m) {
+            Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckMark(done: item.done, size: checkSize) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
             // One click opens what the item is for. It stays (dimmed) while a check-off waits, so the row doesn't shift.
             if !stored.done || inPlace {
                 Button { reasonsFor = stored } label: {
                     Image(systemName: item.reasons.isEmpty ? "tag" : "tag.fill")
-                        .foregroundStyle(item.reasons.isEmpty ? Theme.muted : Theme.sun)
+                        .foregroundStyle(item.reasons.isEmpty ? ThemeColor.dim : ThemeColor.accent)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(item.done)
                 .opacity(item.done ? 0.35 : 1)
-                .padding(.horizontal, -6)
+                .padding(.horizontal, -Space.xs)
                 .help("What it's for: click to change")
                 .accessibilityLabel("What \(item.name) is for")
                 .popover(isPresented: Binding(get: { reasonsFor?.id == stored.id }, set: { if !$0 { reasonsFor = nil } }), arrowEdge: .trailing) {
                     ReasonPicker(title: "\(stored.name) is for", known: store.list.knownReasons, picked: stored.reasons) { store.setReasons(stored.id, $0) }
                         .frame(width: 300, height: 380)
+                        .sharedTheme(.cauldron)
                 }
             }
             // One line across the row: name, amount and note, then (on the right) lookup, meal tag and photo.
             Text(item.name)
-                .foregroundStyle(item.done ? Theme.muted : Theme.fg)
+                .foregroundStyle(item.done ? ThemeColor.dim : ThemeColor.text)
                 .strikethrough(item.done, color: Theme.muted)
                 .lineLimit(1)
                 .layoutPriority(2)
             let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
             if !detail.isEmpty {
-                Text(detail).font(.callout).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(detail).font(.callout).foregroundStyle(ThemeColor.dim).lineLimit(1).truncationMode(.tail).layoutPriority(1)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: Space.m)
             if item.isLooking { LookingNote() }
             if let meals = item.meals, !meals.isEmpty {
                 Button { reasonsFor = stored } label: { MealTag(meals: meals) }.buttonStyle(.plain).disabled(stored.done)
             }
             if let url = store.photoURL(item) {
                 Button { viewing = item } label: {
-                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Theme.raised }
+                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { ThemeColor.raised.view }
                         .frame(width: 26, height: 26)
                         .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 }
@@ -173,15 +177,15 @@ struct MacShoppingView: View {
             }
             // Shows only under the pointer; it keeps its place when hidden, so the row doesn't shift.
             Button { ShoppingUndo.delete(stored, store: store, undo: undoManager) } label: {
-                Image(systemName: "trash").foregroundStyle(Theme.muted).frame(width: 28, height: 28).contentShape(Rectangle())
+                Image(systemName: "trash").foregroundStyle(ThemeColor.dim).frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .opacity(hoveredID == stored.id ? 1 : 0)
-            .padding(.horizontal, -6)
+            .padding(.horizontal, -Space.xs)
             .help("Delete (⌘Z puts it back)")
             .accessibilityLabel("Delete \(item.name)")
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, Space.xs)
         .onHover { inside in
             if inside { hoveredID = stored.id } else if hoveredID == stored.id { hoveredID = nil }
         }
@@ -201,11 +205,11 @@ struct MacShoppingView: View {
 
     @ViewBuilder private var status: some View {
         if let error = store.error {
-            Text(error).font(.caption).foregroundStyle(Theme.bad)
+            Text(error).textRole(.caption).foregroundStyle(ThemeColor.danger)
         }
         if !store.pending.isEmpty {
             Text(store.pending.count == 1 ? "1 change waiting" : "\(store.pending.count) changes waiting")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .textRole(.caption).foregroundStyle(ThemeColor.dim)
         }
     }
 
@@ -247,7 +251,7 @@ private struct MacAddBar: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.s) {
             TextField("Add item", text: $name).focused($nameFocused).onSubmit(submit)
             TextField("Aisle", text: $aisle).frame(width: 90).onSubmit(submit)
             Button { picking = true } label: {
@@ -256,7 +260,7 @@ private struct MacAddBar: View {
             .frame(maxWidth: 200)
             .help("What it's for: meals, an occasion, any reason")
             .popover(isPresented: $picking, arrowEdge: .bottom) {
-                ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }.frame(width: 300, height: 380)
+                ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }.frame(width: 300, height: 380).sharedTheme(.cauldron)
             }
             Button("Add", action: submit).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
         }
