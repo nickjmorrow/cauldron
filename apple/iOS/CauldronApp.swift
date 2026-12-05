@@ -9,6 +9,8 @@ struct CauldronApp: App {
     private let watch: PhoneSession
 
     init() {
+        // Drawn wherever no .sharedTheme reaches.
+        SharedTheme.appDefault = .cauldron
         let store = Store()
         _store = State(initialValue: store)
         _planner = State(initialValue: Planner { store.serverURL })

@@ -5,6 +5,11 @@ import SwiftUI
 struct CauldronWatchApp: App {
     @State private var store = WatchStore()
 
+    init() {
+        // Drawn wherever no .themeOnly reaches.
+        SharedTheme.appDefault = .cauldron
+    }
+
     var body: some Scene {
         WindowGroup {
             WatchList(store: store).themeOnly(.cauldron)

@@ -7,6 +7,8 @@ struct CauldronMacApp: App {
     @State private var planner: Planner
 
     init() {
+        // Drawn wherever no .sharedTheme reaches (a new window, the Settings window's popovers).
+        SharedTheme.appDefault = .cauldron
         let store = Store()
         _store = State(initialValue: store)
         _planner = State(initialValue: Planner { store.serverURL })
