@@ -39,9 +39,10 @@ function Rows({ list, byTime }: { list: Supplement[]; byTime: boolean }) {
             ...list
               .filter((s) => !time || s.time === time.value)
               .map((s) => (
-                <tr key={s.id}>
+                <tr key={s.id} className={s.status === "suggested" ? "proposed" : undefined}>
                   <td>
                     {s.name}
+                    {s.status === "suggested" && <span className="badge proposed">suggested</span>}
                     {s.product && <div className="used-in">{s.product}</div>}
                   </td>
                   <td>{s.amount || <span className="muted">–</span>}</td>
@@ -138,6 +139,7 @@ export default async function Supplements({ searchParams }: { searchParams: Prom
               <h2>
                 {status.label} ({list.length})
               </h2>
+              {status.value === "suggested" && <p className="lede">Ideas to consider, not things you take: the note says why. Nothing here counts toward the day.</p>}
               <Rows list={list} byTime={false} />
             </section>
           )

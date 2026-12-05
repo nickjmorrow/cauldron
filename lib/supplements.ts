@@ -16,6 +16,8 @@ export const STATUSES = [
   { value: "taking", label: "Taking" },
   { value: "sometimes", label: "Sometimes" },
   { value: "stopped", label: "Stopped" },
+  // Not taken: an idea to consider, with the reason in its note.
+  { value: "suggested", label: "Suggested" },
 ] as const;
 export type Time = (typeof TIMES)[number]["value"];
 export type SupplementStatus = (typeof STATUSES)[number]["value"];

@@ -198,7 +198,7 @@ CREATE TABLE IF NOT EXISTS supplements (
   amount TEXT NOT NULL DEFAULT '',
   time TEXT NOT NULL DEFAULT 'morning' CHECK (time IN ('morning','afternoon','evening','bedtime')),
   note TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'taking' CHECK (status IN ('taking','sometimes','stopped')),
+  status TEXT NOT NULL DEFAULT 'taking' CHECK (status IN ('taking','sometimes','stopped','suggested')),
   nutrients TEXT NOT NULL DEFAULT '{}'
 );
 -- What's made ahead for a meal and how often (lib/prep.ts). makes is servings in a batch, keeps_days how long a
@@ -337,12 +337,30 @@ function migrate(db: DatabaseSync) {
     db.exec(`UPDATE shopping_items SET aisle_from = 'guess' WHERE aisle IN (${sections})`);
   }
   migrateLater(db);
+  migrateSuggested(db);
   // Made-up areas ("Pantry", "Household"...) aren't places in the store: those items have no aisle until one is known.
   const retired = RETIRED_SECTIONS.map((s) => `'${s.replace(/'/g, "''")}'`).join(", ");
   db.exec(`UPDATE shopping_items SET aisle = '', aisle_from = 'guess' WHERE aisle IN (${retired}) AND aisle_from != 'you'`);
   const placements = db.prepare("PRAGMA table_info(ingredient_locations)").all() as { name: string }[];
   if (!placements.some((c) => c.name === "status")) {
     db.exec("ALTER TABLE ingredient_locations ADD COLUMN status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('proposed','approved'));");
+  }
+}
+
+// 'suggested' joined the supplement statuses after the table existed, and SQLite can't change a CHECK in place.
+export function migrateSuggested(db: DatabaseSync): void {
+  const supplements = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'supplements'").get() as { sql: string };
+  if (supplements.sql.includes("'suggested'")) return;
+  db.exec("BEGIN");
+  try {
+    db.exec("ALTER TABLE supplements RENAME TO supplements_old");
+    db.exec(SCHEMA); // recreates supplements with the new CHECK; every other table already exists
+    db.exec("INSERT INTO supplements SELECT * FROM supplements_old");
+    db.exec("DROP TABLE supplements_old");
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
   }
 }
 

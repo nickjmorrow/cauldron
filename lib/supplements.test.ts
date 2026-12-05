@@ -63,6 +63,7 @@ test("only supplements being taken count toward the day", () => {
     { id: 2, ...parsed({ name: "B", nutrients: { zinc: 10 } }) },
     { id: 3, ...parsed({ name: "C", status: "sometimes", nutrients: { zinc: 50 } }) },
     { id: 4, ...parsed({ name: "D", status: "stopped", nutrients: { iron: 18 } }) },
+    { id: 5, ...parsed({ name: "E", status: "suggested", nutrients: { magnesium: 200 } }) },
   ];
   assert.deepEqual(supplementTotals(list), { zinc: 25, vit_d: 1000 });
 });
@@ -74,4 +75,21 @@ test("a nutrient is over when food and supplements together pass its upper limit
     { key: "vit_d", food: 500, supplements: 1000, total: 1500, ceiling: 4000, over: false },
     { key: "b12", food: 0, supplements: 500, total: 500, ceiling: undefined, over: false },
   ]);
+});
+
+test("a table made before 'suggested' existed is rebuilt to allow it, keeping its rows", async () => {
+  const { getDb, migrateSuggested } = await import("./db.ts");
+  const db = getDb();
+  const kept = saveSupplement(parsed({ name: "Kept", amount: "1 capsule", nutrients: { zinc: 15 } }));
+  const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'supplements'").get() as { sql: string }).sql;
+  db.exec("DELETE FROM supplements WHERE status = 'suggested'; ALTER TABLE supplements RENAME TO supplements_new");
+  db.exec(sql.replace(",'suggested'", ""));
+  db.exec("INSERT INTO supplements SELECT * FROM supplements_new; DROP TABLE supplements_new");
+  assert.throws(() => saveSupplement(parsed({ name: "Idea", status: "suggested" })), /CHECK/);
+
+  migrateSuggested(db);
+  assert.equal(saveSupplement(parsed({ name: "Idea", status: "suggested" })).status, "suggested");
+  assert.deepEqual(getSupplement(kept.id), kept);
+  migrateSuggested(db); // already allowed: nothing to rebuild
+  assert.deepEqual(getSupplement(kept.id), kept);
 });
