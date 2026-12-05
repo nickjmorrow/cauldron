@@ -1,6 +1,7 @@
 // The week's prep as a checklist: which prep to do on which day, so every typical meal has what it needs, with ticks
 // that start over each week. It's laid out from each meal's prep (lib/prep.ts) on two prep days: Sunday makes what
-// the first half of the week eats, Wednesday what the second half eats.
+// the first half of the week eats, Wednesday what the second half eats. What's shown is the next two prep days from
+// today, which cross into next week from Thursday on.
 // - A batch made more often than weekly, or a weekly one that keeps less than a week, is made on both prep days, about
 //   as much as the half week eats.
 // - A weekly batch that keeps the week is made on Sunday. One frozen in portions (its task says so) that keeps less
@@ -22,7 +23,9 @@ const FREEZES = /freez/i;
 
 // make: cook or put together a batch. thaw: move portions from the freezer to the fridge.
 export type PrepTask = { key: string; mealId: number; name: string; kind: "make" | "thaw"; text: string; note: string; done: boolean };
-export type PrepDay = { date: string; label: string; covers: string; tasks: PrepTask[] };
+// week: the Sunday of the week the day belongs to, which a tick is saved under. when: "Today", "Tomorrow" or "".
+export type PrepDay = { week: string; date: string; label: string; when: string; covers: string; tasks: PrepTask[] };
+// The next two prep days, today's included. week is the first one's.
 export type PrepWeek = { week: string; today: string; days: PrepDay[] };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -41,8 +44,10 @@ const span = (from: number, days: number) => `${DAY_NAMES[from].slice(0, 3)}–$
 // The tasks of the week starting on this Sunday, before any are ticked. Prep for meals not in the day is left out.
 export function planWeek(preps: Prep[], sunday: Date): PrepDay[] {
   const days = PREP_DAYS.map(({ offset, covers }) => ({
+    week: dayString(sunday),
     date: dayString(addDays(sunday, offset)),
     label: DAY_NAMES[offset],
+    when: "",
     covers: span(offset, covers),
     tasks: [] as PrepTask[],
   }));
@@ -65,8 +70,8 @@ export function planWeek(preps: Prep[], sunday: Date): PrepDay[] {
       mealId: p.mealId,
       name: p.name,
       kind: "thaw",
-      text: `Move ${servings((p.perWeek * covers) / WEEK)} from the freezer to the fridge`,
-      note: "",
+      text: "Move from the freezer to the fridge",
+      note: servings((p.perWeek * covers) / WEEK),
       done: false,
     });
 
@@ -74,7 +79,7 @@ export function planWeek(preps: Prep[], sunday: Date): PrepDay[] {
     const frozen = FREEZES.test(p.task);
     const short = p.keepsDays > 0 && p.keepsDays < WEEK;
     if (p.everyDays < WEEK || (p.everyDays === WEEK && short && !frozen)) {
-      for (const [i, day] of days.entries()) make(day, p, `for ${day.covers}, about ${servings((p.perWeek * PREP_DAYS[i].covers) / WEEK)}`);
+      for (const [i, day] of days.entries()) make(day, p, `about ${servings((p.perWeek * PREP_DAYS[i].covers) / WEEK)}`);
     } else if (p.everyDays === WEEK) {
       make(first, p, short ? `keeps ${p.keepsDays} days: freeze what's for ${second.covers}` : "for the week");
       if (short) thaw(second, p, PREP_DAYS[1].covers);
@@ -92,14 +97,20 @@ export function planWeek(preps: Prep[], sunday: Date): PrepDay[] {
   return days;
 }
 
-// This week's prep, with what's been ticked.
+// The next two prep days from today (today's included), with what's been ticked.
 export function prepWeek(now = new Date()): PrepWeek {
+  const today = dayString(now);
+  const tomorrow = dayString(addDays(now, 1));
   const sunday = sundayOf(now);
-  const week = dayString(sunday);
-  const done = new Set((getDb().prepare("SELECT key FROM prep_done WHERE week = ?").all(week) as { key: string }[]).map((r) => r.key));
-  const days = planWeek(listPrep(), sunday);
-  for (const day of days) for (const task of day.tasks) task.done = done.has(task.key);
-  return { week, today: dayString(now), days };
+  const preps = listPrep();
+  const days = [...planWeek(preps, sunday), ...planWeek(preps, addDays(sunday, WEEK))].filter((d) => d.date >= today).slice(0, PREP_DAYS.length);
+  const ticked = getDb().prepare("SELECT key FROM prep_done WHERE week = ?");
+  for (const day of days) {
+    const done = new Set((ticked.all(day.week) as { key: string }[]).map((r) => r.key));
+    for (const task of day.tasks) task.done = done.has(task.key);
+    day.when = day.date === today ? "Today" : day.date === tomorrow ? "Tomorrow" : "";
+  }
+  return { week: days[0].week, today, days };
 }
 
 // Ticks a task of the week starting on this Sunday, or takes the tick back. Older weeks' ticks are dropped.

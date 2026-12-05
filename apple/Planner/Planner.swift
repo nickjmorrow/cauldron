@@ -14,17 +14,22 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var isThaw: Bool { kind == "thaw" }
 }
 
-/// A prep day: Sunday covers Sunday to Tuesday, Wednesday the rest of the week.
+/// A prep day: Sunday covers Sunday to Tuesday, Wednesday the rest of the week. `week` is the Sunday its ticks are
+/// saved under; `when` is "Today", "Tomorrow" or empty.
 struct PrepDay: Codable, Identifiable, Hashable {
+    var week: String
     var date: String
     var label: String
+    var when: String
     var covers: String
     var tasks: [PrepTask]
     var id: String { date }
     var left: Int { tasks.filter { !$0.done }.count }
+    var thaw: [PrepTask] { tasks.filter(\.isThaw) }
+    var make: [PrepTask] { tasks.filter { !$0.isThaw } }
 }
 
-/// This week's prep. `week` is the week's Sunday; ticks start over when it changes.
+/// The next two prep days from today. `week` is the first one's Sunday.
 struct PrepWeek: Codable, Hashable {
     var week: String
     var today: String
@@ -90,22 +95,22 @@ final class Planner {
         }
     }
 
-    func tick(_ task: PrepTask, _ done: Bool) async {
-        guard let api, let current = week else { return }
-        setDone(task.key, done)
-        let body = try? JSONSerialization.data(withJSONObject: ["week": current.week, "key": task.key, "done": done])
+    func tick(_ task: PrepTask, on day: PrepDay, _ done: Bool) async {
+        guard let api else { return }
+        setDone(task.key, on: day.date, done)
+        let body = try? JSONSerialization.data(withJSONObject: ["week": day.week, "key": task.key, "done": done])
         do {
             week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(Write(method: "PUT", path: "/api/prep/week", body: body)))
             error = nil
         } catch {
-            setDone(task.key, !done)
+            setDone(task.key, on: day.date, !done)
             self.error = "Can't reach the server, so that tick wasn't saved."
         }
     }
 
-    private func setDone(_ key: String, _ done: Bool) {
+    private func setDone(_ key: String, on date: String, _ done: Bool) {
         guard var current = week else { return }
-        for d in current.days.indices {
+        for d in current.days.indices where current.days[d].date == date {
             for t in current.days[d].tasks.indices where current.days[d].tasks[t].key == key { current.days[d].tasks[t].done = done }
         }
         week = current

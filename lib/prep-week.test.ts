@@ -59,8 +59,8 @@ test("prep lands on Sunday and Wednesday so every meal has what it needs", () =>
   assert.ok(!both.some((t) => t.includes("Cake")));
   // So is a weekly batch that keeps 4 days, about as much as each half week eats.
   assert.equal(both.filter((t) => t === "make Rice").length, 2);
-  assert.equal(days[0].tasks.find((t) => t.name === "Rice")!.note, "for Sun–Tue, about 1 serving");
-  assert.equal(days[1].tasks.find((t) => t.name === "Rice")!.note, "for Wed–Sat, about 2 servings");
+  assert.equal(days[0].tasks.find((t) => t.name === "Rice")!.note, "about 1 serving");
+  assert.equal(days[1].tasks.find((t) => t.name === "Rice")!.note, "about 2 servings");
   // A weekly batch frozen in portions: made Sunday, out of the freezer on Wednesday.
   assert.ok(tasks(days, "Sunday").includes("make Stew"));
   assert.ok(tasks(days, "Wednesday").includes("thaw Stew"));
@@ -85,7 +85,8 @@ test("a batch made every 2 weeks lands on alternate Sundays; frozen portions com
     assert.ok(!tasks(days, "Wednesday").includes("thaw Bread"));
   }
   const thaw = planWeek(all, sunday)[1].tasks.find((t) => t.name === "Sauce")!;
-  assert.equal(thaw.text, "Move 1 serving from the freezer to the fridge");
+  assert.equal(thaw.text, "Move from the freezer to the fridge");
+  assert.equal(thaw.note, "1 serving");
 });
 
 test("ticks are kept per week, so a new week starts with nothing ticked", () => {
@@ -98,7 +99,7 @@ test("ticks are kept per week, so a new week starts with nothing ticked", () => 
 
   const now = new Date();
   const week = prepWeek(now);
-  assert.equal(week.week, dayString(sundayOf(now)));
+  assert.equal(week.week, week.days[0].week);
   const key = week.days[0].tasks[0].key;
   setPrepDone(week.week, key, true);
   assert.equal(prepWeek(now).days[0].tasks[0].done, true);
@@ -106,6 +107,35 @@ test("ticks are kept per week, so a new week starts with nothing ticked", () => 
   assert.equal(prepWeek(later).days[0].tasks[0].done, false);
   setPrepDone(week.week, key, false);
   assert.equal(prepWeek(now).days[0].tasks[0].done, false);
+});
+
+test("the next two prep days are shown, crossing into next week after Wednesday", () => {
+  const show = (d: Date) => prepWeek(d).days.map((x) => [x.label, x.date, x.week, x.when]);
+  // Sunday itself: today's prep, then Wednesday.
+  assert.deepEqual(show(new Date(2026, 10, 29, 9)), [
+    ["Sunday", "2026-11-29", "2026-11-29", "Today"],
+    ["Wednesday", "2026-12-02", "2026-11-29", ""],
+  ]);
+  // Tuesday: Wednesday is tomorrow; next is the coming Sunday, saved under its own week.
+  assert.deepEqual(show(new Date(2026, 11, 1, 20)), [
+    ["Wednesday", "2026-12-02", "2026-11-29", "Tomorrow"],
+    ["Sunday", "2026-12-06", "2026-12-06", ""],
+  ]);
+  // Saturday: both prep days are in the week ahead.
+  assert.deepEqual(show(new Date(2026, 11, 5, 12)), [
+    ["Sunday", "2026-12-06", "2026-12-06", "Tomorrow"],
+    ["Wednesday", "2026-12-09", "2026-12-06", ""],
+  ]);
+  // A tick on next week's Sunday, made this Saturday, is kept under that week. (Dates near today, because a tick
+  // clears out weeks before last week.)
+  const sunday = sundayOf(new Date());
+  const sat = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + 6, 12);
+  const nextSunday = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + 7, 8);
+  const ahead = prepWeek(sat);
+  assert.equal(ahead.days[0].week, dayString(nextSunday));
+  setPrepDone(ahead.days[0].week, ahead.days[0].tasks[0].key, true);
+  assert.equal(prepWeek(sat).days[0].tasks[0].done, true);
+  assert.equal(prepWeek(nextSunday).days[0].tasks[0].done, true);
 });
 
 test("a tick from outside is checked", () => {

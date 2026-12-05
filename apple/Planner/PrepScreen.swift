@@ -1,26 +1,34 @@
 import SharedUI
 import SwiftUI
 
-/// This week's prep as a checklist: what to make or take out of the freezer on each prep day, so every typical meal
-/// has what it needs. Ticks are shared with the web page and start over each Sunday.
+/// The next prep day as a checklist: what comes out of the freezer, then what to make, so every typical meal has
+/// what it needs. The prep day after it waits, folded, underneath. Ticks are shared with the web page and start over
+/// each week.
 struct PrepScreen: View {
     var planner: Planner
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showAfter = false
 
     var body: some View {
         List {
-            if let week = planner.week {
+            if let week = planner.week, let next = week.days.first {
                 Section {
-                    Text("Sunday covers Sunday to Tuesday, Wednesday the rest of the week. The list starts fresh each Sunday.")
-                        .textRole(.footnote).foregroundStyle(ThemeColor.dim)
+                    title(next)
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.xs))
                 }
-                ForEach(week.days) { day in
+                groups(next)
+                if week.days.count > 1 {
+                    let after = week.days[1]
                     Section {
-                        ForEach(day.tasks) { task in row(task) }
-                    } header: {
-                        header(day, today: day.date == week.today)
+                        DisclosureGroup(isExpanded: $showAfter) {
+                            ForEach(after.tasks) { task in row(task, on: after) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
+                                Text("Then \(after.label)").textRole(.headline).foregroundStyle(ThemeColor.text)
+                                Text("For \(after.covers) · \(status(after))").textRole(.caption).foregroundStyle(ThemeColor.dim)
+                            }
+                            .frame(minHeight: Target.minimum, alignment: .leading)
+                        }
                     }
                     .listRowBackground(ThemeColor.card.view)
                 }
@@ -35,7 +43,7 @@ struct PrepScreen: View {
         .listSurface()
         .overlay {
             if let week = planner.week, week.days.allSatisfy(\.tasks.isEmpty) {
-                EmptyState("No prep this week", systemImage: "frying.pan", message: "None of the meals with prep are in the base day.")
+                EmptyState("No prep coming up", systemImage: "frying.pan", message: "None of the meals with prep are in the base day.")
             } else if planner.week == nil, planner.loading {
                 ProgressView()
             }
@@ -45,33 +53,59 @@ struct PrepScreen: View {
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await planner.loadWeek() } } }
     }
 
-    private func header(_ day: PrepDay, today: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            SectionLabel("\(day.label) · for \(day.covers)")
-            if today { Chip("Today", tone: .accent) }
-            Spacer()
-            Text(day.left == 0 ? "All done" : "\(day.left) to do").textRole(.caption).foregroundStyle(ThemeColor.dim).textCase(nil)
+    private func status(_ day: PrepDay) -> String {
+        day.left == 0 ? "all done" : "\(day.left) to do"
+    }
+
+    /// The next prep day's name, when it is, and how much is left.
+    private func title(_ day: PrepDay) -> some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                Text(day.label).textRole(.title).foregroundStyle(ThemeColor.text)
+                if !day.when.isEmpty { Chip(day.when, tone: .accent) }
+            }
+            Text("For \(day.covers) · \(status(day))").textRole(.secondary).foregroundStyle(ThemeColor.dim)
+        }
+        .padding(.top, Space.s)
+    }
+
+    /// Out of the freezer first (quick), then what to make.
+    @ViewBuilder
+    private func groups(_ day: PrepDay) -> some View {
+        if !day.thaw.isEmpty {
+            Section {
+                ForEach(day.thaw) { task in row(task, on: day) }
+            } header: {
+                SectionLabel("Out of the freezer")
+            }
+            .listRowBackground(ThemeColor.card.view)
+        }
+        if !day.make.isEmpty {
+            Section {
+                ForEach(day.make) { task in row(task, on: day) }
+            } header: {
+                SectionLabel("Make")
+            }
+            .listRowBackground(ThemeColor.card.view)
         }
     }
 
-    private func row(_ task: PrepTask) -> some View {
+    private func row(_ task: PrepTask, on day: PrepDay) -> some View {
         Button {
-            Task { await planner.tick(task, !task.done) }
+            Task { await planner.tick(task, on: day, !task.done) }
         } label: {
             HStack(alignment: .top, spacing: Space.m) {
                 CheckMark(done: task.done)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    HStack(spacing: Space.xs) {
-                        if task.isThaw {
-                            Image(systemName: "snowflake").foregroundStyle(ThemeColor.info).accessibilityHidden(true)
-                            Text("Thaw").foregroundStyle(ThemeColor.dim)
+                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                        Text(task.name).textRole(.headline).foregroundStyle(ThemeColor.text)
+                        if task.isThaw, !task.note.isEmpty {
+                            Text(task.note).textRole(.caption).foregroundStyle(ThemeColor.dim)
                         }
-                        Text(task.name).foregroundStyle(ThemeColor.text)
                     }
-                    .textRole(.body, weight: .semibold)
-                    Text(task.text).textRole(.callout).foregroundStyle(ThemeColor.text)
-                    if !task.note.isEmpty {
-                        Text(task.note).textRole(.footnote).foregroundStyle(ThemeColor.dim)
+                    if !task.isThaw {
+                        Text(task.note.isEmpty ? task.text : "\(task.text) · \(task.note)")
+                            .textRole(.secondary).foregroundStyle(ThemeColor.dim)
                     }
                 }
                 .strikethrough(task.done, color: Theme.muted)
@@ -83,6 +117,7 @@ struct PrepScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(task.isThaw ? "Take \(task.name) out of the freezer, \(task.note)" : "\(task.name): \(task.text), \(task.note)")
         .accessibilityAddTraits(task.done ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(task.done ? "Takes the tick back" : "Ticks it off")
     }

@@ -167,7 +167,7 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
         </section>
       )}
 
-      <details className="shop-map">
+      <details className="more">
         <summary>
           Store map <span className="muted">({storeMap.length} aisles known)</span>
         </summary>

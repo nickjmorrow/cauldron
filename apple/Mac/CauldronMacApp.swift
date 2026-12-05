@@ -46,7 +46,7 @@ enum Place: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .shopping: "Shopping"
-        case .prep: "Prep this week"
+        case .prep: "Prep"
         case .day: "Day"
         case .meals: "Meals"
         case .ingredients: "Ingredients"

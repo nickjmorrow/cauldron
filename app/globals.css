@@ -83,6 +83,15 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: 
 .lede { color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
 .muted { color: var(--muted); font-size: 13px; }
 
+/* A quiet fold for what's needed now and then: a line with what's inside, opened with a tap. */
+.more { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 6px; }
+.more > summary { cursor: pointer; font-weight: 500; min-height: 44px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.more > summary { list-style: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::before { content: "›"; color: var(--muted); width: 1ch; transition: transform 120ms; }
+.more[open] > summary::before { transform: rotate(90deg); }
+.more[open] > summary { margin-bottom: 8px; }
+
 /* Controls */
 button, select, input { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; min-height: 34px; }
 select { height: calc(1.5em + 14px); } /* line-height is ignored on selects; this matches inputs and buttons (line + padding + border) */
@@ -515,8 +524,6 @@ button.shop-meals:hover { border-color: var(--sun); }
   margin: 0 -24px 8px; padding: 12px 24px; background: color-mix(in oklch, var(--bg) 94%, transparent);
   backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
 .shop-bar .shop-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1 1 520px; }
-.shop-map { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 14px; }
-.shop-map summary { cursor: pointer; font-weight: 500; }
 .shop-map-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0; font-size: 14px; }
 .shop-map-list div { display: contents; }
 .shop-map-list dt { font-weight: 500; }
@@ -617,8 +624,11 @@ a.button { display: inline-flex; align-items: center; min-height: 34px; padding:
 a.button:hover { background: var(--raised); border-color: var(--muted); }
 p.error { color: var(--bad); }
 
-/* Prep: this week's checklist, a list per prep day. */
-.prep-week { display: grid; gap: 18px; margin-bottom: 28px; }
+/* Prep: the next prep day's checklist, the one after it folded below. */
+.prep-week { margin-bottom: 28px; }
+.prep-week > .prep-day > h3 { font: 400 28px/1.2 var(--font-display); align-items: center; gap: 4px 10px; margin-bottom: 4px; }
+.prep-week > .prep-day > h3 .badge { margin-left: 0; }
+.prep-group { margin: 14px 0 6px; }
 .prep-day h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .prep-day h3 .muted { font-weight: 400; font-size: 14px; }
 .prep-left { margin-left: auto; }

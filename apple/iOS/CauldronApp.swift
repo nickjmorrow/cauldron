@@ -24,7 +24,7 @@ struct CauldronApp: App {
                 Tab("Prep", systemImage: "frying.pan") {
                     NavigationStack {
                         PrepScreen(planner: planner)
-                            .navigationTitle("Prep this week")
+                            .navigationTitle("Prep")
                             .toolbarBackground(Theme.bg, for: .navigationBar)
                     }
                 }
