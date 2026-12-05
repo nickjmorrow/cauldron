@@ -616,3 +616,17 @@ button.shop-meals:hover { border-color: var(--sun); }
 a.button { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); text-decoration: none; }
 a.button:hover { background: var(--raised); border-color: var(--muted); }
 p.error { color: var(--bad); }
+
+/* Prep: this week's checklist, a list per prep day. */
+.prep-week { display: grid; gap: 18px; margin-bottom: 28px; }
+.prep-day h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.prep-day h3 .muted { font-weight: 400; font-size: 14px; }
+.prep-left { margin-left: auto; }
+.prep-tasks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.prep-tasks li + li { border-top: 1px solid var(--line); }
+.prep-tasks label { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; cursor: pointer; min-height: 44px; }
+.prep-tasks input[type="checkbox"] { margin-top: 3px; flex: none; border-radius: 0; }
+.prep-what { display: flex; flex-direction: column; min-width: 0; }
+.prep-name { font-weight: 500; }
+.prep-text { font-size: 14px; }
+.prep-tasks li.done .prep-what { opacity: 0.55; text-decoration: line-through; text-decoration-color: var(--muted); }

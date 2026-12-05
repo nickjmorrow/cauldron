@@ -22,7 +22,7 @@ targets:
   Cauldron:
     type: application
     platform: iOS
-    sources: [iOS, Shared]
+    sources: [iOS, Shared, Planner]
     dependencies:
       # The Watch app ships inside the iPhone app and installs on the paired Watch with it.
       - target: CauldronWatch
@@ -48,8 +48,8 @@ targets:
   CauldronMac:
     type: application
     platform: macOS
-    # The shopping list's store and API are shared with the iPhone app; the rest is Mac-only.
-    sources: [Mac, Shared, iOS/Store.swift, iOS/API.swift, iOS/ShoppingUndo.swift]
+    # The shopping list's store and API and the planner's native screens are shared with the iPhone app; the rest is Mac-only.
+    sources: [Mac, Shared, Planner, iOS/Store.swift, iOS/API.swift, iOS/ShoppingUndo.swift]
     dependencies:
       - package: SharedUI
     info:

@@ -18,6 +18,7 @@ import { addAndLookUp } from "../lib/aisles.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { eatenPerWeek, parsePrep, removePrep, savePrep, suggestEvery } from "../lib/prep.ts";
+import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
 
 const TABLES = { ingredient: "ingredients", meal: "meals", version: "day_versions" } as const;
@@ -505,6 +506,12 @@ export async function deleteSupplement(id: number) {
   removeSupplement(id);
   refresh();
   redirect("/supplements");
+}
+
+// Ticks a task of the week's prep, or takes the tick back.
+export async function tickPrep(week: string, key: string, done: boolean) {
+  setPrepDone(week, key, done);
+  refresh();
 }
 
 // The Prep page form. A cadence left empty takes what the numbers give, which needs the meal to be in the day.

@@ -214,6 +214,13 @@ CREATE TABLE IF NOT EXISTS meal_prep (
   keeps_days INTEGER NOT NULL DEFAULT 0,
   every_days INTEGER NOT NULL
 );
+-- The week's prep tasks ticked off (lib/prep-week.ts): week is the date of that week's Sunday, so a new week starts
+-- with nothing ticked. key names the task within the week.
+CREATE TABLE IF NOT EXISTS prep_done (
+  week TEXT NOT NULL,
+  key TEXT NOT NULL,
+  PRIMARY KEY (week, key)
+);
 CREATE TABLE IF NOT EXISTS usda_cache (
   key TEXT PRIMARY KEY,
   body TEXT NOT NULL

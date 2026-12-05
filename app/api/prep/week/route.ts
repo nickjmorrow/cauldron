@@ -1,0 +1,17 @@
+// The week's prep as a checklist, for other clients (the phone and Mac apps, an assistant). No authentication: see
+// the README on running behind a VPN. GET returns this week's prep days and their tasks with what's ticked; PUT ticks
+// one ({"week": "YYYY-MM-DD", "key": "...", "done": true}) and returns the week again.
+import { parsePrepDone, prepWeek, setPrepDone } from "../../../../lib/prep-week.ts";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  return Response.json(prepWeek());
+}
+
+export async function PUT(request: Request) {
+  const tick = parsePrepDone(await request.json().catch(() => null));
+  if ("error" in tick) return Response.json(tick, { status: 400 });
+  setPrepDone(tick.week, tick.key, tick.done);
+  return Response.json(prepWeek());
+}

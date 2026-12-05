@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { getDb } from "../../lib/db.ts";
 import { cadenceLabel, listPrep, type Prep } from "../../lib/prep.ts";
-import { removePrepAction, savePrepForm } from "../actions.ts";
+import { prepWeek } from "../../lib/prep-week.ts";
+import { removePrepAction, savePrepForm, tickPrep } from "../actions.ts";
 import { Select } from "../select.tsx";
+import { PrepWeekList } from "./week.tsx";
 
 const round = (v: number) => (Math.round(v * 10) / 10).toLocaleString();
 const days = (n: number) => `${round(n)} ${n === 1 ? "day" : "days"}`;
@@ -26,6 +28,7 @@ function Check({ prep }: { prep: Prep }) {
 export default async function PrepPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string }> }) {
   const { edit, error } = await searchParams;
   const all = listPrep();
+  const week = prepWeek();
   const editing = all.find((p) => p.mealId === Number(edit));
   const cadences = [...new Set(all.map((p) => p.everyDays))];
   const withPrep = new Set(all.map((p) => p.mealId));
@@ -34,6 +37,15 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1>Prep</h1>
+      <section aria-label="This week">
+        <h2>This week</h2>
+        <p className="lede">
+          What to make ahead and on which day, so every typical meal has what it needs. Sunday covers Sunday to Tuesday, Wednesday the rest of the week. Tick things off as you go;
+          the list starts fresh each Sunday.
+        </p>
+        <PrepWeekList week={week.week} today={week.today} days={week.days} action={tickPrep} />
+      </section>
+      <h2>Batches</h2>
       <p className="lede">
         What you make ahead to keep the typical day going, by how often. How much gets eaten is read from the base day, counting every swap of a slot as eaten equally often, plus
         what other meals take from a batch (a sandwich made from the roast). A cadence is yours to set; the last column says when a batch would run out first, or outlast how long

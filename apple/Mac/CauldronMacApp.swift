@@ -3,11 +3,18 @@ import SwiftUI
 
 @main
 struct CauldronMacApp: App {
-    @State private var store = Store()
+    @State private var store: Store
+    @State private var planner: Planner
+
+    init() {
+        let store = Store()
+        _store = State(initialValue: store)
+        _planner = State(initialValue: Planner { store.serverURL })
+    }
 
     var body: some Scene {
         WindowGroup {
-            MainView(store: store)
+            MainView(store: store, planner: planner)
                 .sharedTheme(.cauldron)
                 .frame(minWidth: 760, minHeight: 520)
         }
@@ -28,14 +35,16 @@ extension Notification.Name {
     static let reload = Notification.Name("CauldronReload")
 }
 
-/// The sidebar's places: the native shopping list, and the planner pages, which are the server's web pages until they get native screens.
+/// The sidebar's places: the native shopping list and prep checklist, and the planner pages, which are the server's web
+/// pages until they get native screens.
 enum Place: String, CaseIterable, Identifiable {
-    case shopping, day, meals, ingredients, supplements, kitchen, targets, review
+    case shopping, prep, day, meals, ingredients, supplements, kitchen, targets, review
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .shopping: "Shopping"
+        case .prep: "Prep this week"
         case .day: "Day"
         case .meals: "Meals"
         case .ingredients: "Ingredients"
@@ -49,6 +58,7 @@ enum Place: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .shopping: "cart"
+        case .prep: "frying.pan"
         case .day: "sun.max"
         case .meals: "fork.knife"
         case .ingredients: "carrot"
@@ -62,7 +72,7 @@ enum Place: String, CaseIterable, Identifiable {
     /// The web page shown for a planner place; nil for native screens.
     var webPath: String? {
         switch self {
-        case .shopping: nil
+        case .shopping, .prep: nil
         case .day: "/days"
         default: "/\(rawValue)"
         }
@@ -71,13 +81,14 @@ enum Place: String, CaseIterable, Identifiable {
 
 struct MainView: View {
     var store: Store
+    var planner: Planner
     @SceneStorage("place") private var place: Place = .shopping
 
     var body: some View {
         NavigationSplitView {
             List(selection: Binding(get: { place }, set: { if let p = $0 { place = p } })) {
-                Section("Lists") { row(.shopping) }
-                Section("Planner") { ForEach(Place.allCases.filter { $0 != .shopping }) { row($0) } }
+                Section("Lists") { row(.shopping); row(.prep) }
+                Section("Planner") { ForEach(Place.allCases.filter { $0 != .shopping && $0 != .prep }) { row($0) } }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
@@ -88,6 +99,8 @@ struct MainView: View {
                     } else {
                         Text("Set the server address in Settings (⌘,).").foregroundStyle(ThemeColor.dim)
                     }
+                } else if place == .prep {
+                    PrepScreen(planner: planner)
                 } else {
                     MacShoppingView(store: store)
                 }

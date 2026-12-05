@@ -4,19 +4,37 @@ import SwiftUI
 @main
 struct CauldronApp: App {
     @State private var store: Store
+    @State private var planner: Planner
     /// Kept alive for the life of the app so check-offs from the Watch arrive even when no screen is showing.
     private let watch: PhoneSession
 
     init() {
         let store = Store()
         _store = State(initialValue: store)
+        _planner = State(initialValue: Planner { store.serverURL })
         watch = PhoneSession(store: store)
     }
 
     var body: some Scene {
         WindowGroup {
-            ListScreen(store: store)
-                .sharedTheme(.cauldron)
+            TabView {
+                Tab("Shopping", systemImage: "cart") { ListScreen(store: store) }
+                Tab("Prep", systemImage: "frying.pan") {
+                    NavigationStack {
+                        PrepScreen(planner: planner)
+                            .navigationTitle("Prep this week")
+                            .toolbarBackground(Theme.bg, for: .navigationBar)
+                    }
+                }
+                Tab("Supplements", systemImage: "pills") {
+                    NavigationStack {
+                        SupplementsScreen(planner: planner)
+                            .navigationTitle("Supplements")
+                            .toolbarBackground(Theme.bg, for: .navigationBar)
+                    }
+                }
+            }
+            .sharedTheme(.cauldron)
         }
     }
 }
