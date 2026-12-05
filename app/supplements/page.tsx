@@ -3,7 +3,8 @@ import { averageTotals, getOnlyDay, getProfile } from "../../lib/queries.ts";
 import { healthCeilings } from "../../lib/guardrails.ts";
 import { NUTRIENTS, NUTRIENT_GROUPS, type Nutrients } from "../../lib/nutrients.ts";
 import { contributions, listSupplements, STATUSES, supplementTotals, TIMES, type Supplement } from "../../lib/supplements.ts";
-import { deleteSupplement, saveSupplementForm } from "../actions.ts";
+import { changeSupplementInPlace, deleteSupplement, saveSupplementForm } from "../actions.ts";
+import { SupplementRow } from "./row.tsx";
 
 const fmt = (v: number) => (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100).toLocaleString();
 const unitOf = Object.fromEntries(NUTRIENTS.map((n) => [n.key, n])) as Record<string, (typeof NUTRIENTS)[number]>;
@@ -14,49 +15,13 @@ const adds = (nutrients: Nutrients) =>
 // A supplement adds vitamins, minerals and fats; nobody takes a pill for calories.
 const ADDABLE = NUTRIENT_GROUPS.filter((g) => g.name !== "Energy and macros");
 
-function Rows({ list, byTime }: { list: Supplement[]; byTime: boolean }) {
+function List({ list }: { list: Supplement[] }) {
   return (
-    <div className="table-wrap">
-      <table className="aligned">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Amount</th>
-            <th>{byTime ? "Note" : "When"}</th>
-            <th>Adds to the day</th>
-            <th>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {(byTime ? TIMES.filter((t) => list.some((s) => s.time === t.value)) : [null]).map((time) => [
-            time && (
-              <tr key={time.value} className="group">
-                <th colSpan={5}>{time.label}</th>
-              </tr>
-            ),
-            ...list
-              .filter((s) => !time || s.time === time.value)
-              .map((s) => (
-                <tr key={s.id} className={s.status === "suggested" ? "proposed" : undefined}>
-                  <td>
-                    {s.name}
-                    {s.status === "suggested" && <span className="badge proposed">suggested</span>}
-                    {s.product && <div className="used-in">{s.product}</div>}
-                  </td>
-                  <td>{s.amount || <span className="muted">–</span>}</td>
-                  <td className="muted">{[byTime ? "" : TIMES.find((t) => t.value === s.time)!.label, s.note].filter(Boolean).join(" · ")}</td>
-                  <td className="muted">{adds(s.nutrients) || "nothing counted"}</td>
-                  <td className="num">
-                    <Link href={`/supplements?edit=${s.id}#edit`}>edit</Link>
-                  </td>
-                </tr>
-              )),
-          ])}
-        </tbody>
-      </table>
-    </div>
+    <ul className="supps">
+      {list.map((s) => (
+        <SupplementRow key={s.id} supplement={s} adds={adds(s.nutrients)} times={[...TIMES]} statuses={[...STATUSES]} action={changeSupplementInPlace} />
+      ))}
+    </ul>
   );
 }
 
@@ -72,8 +37,8 @@ export default async function Supplements({ searchParams }: { searchParams: Prom
     <>
       <h1>Supplements</h1>
       <p className="lede">
-        What you take on a schedule rather than eat in a meal: how much, and when. The ones you're taking add their nutrients to every day, so the Day page, the upper limits and
-        suggested fixes all count them.
+        What you take on a schedule rather than eat in a meal: how much each time, how many times a day, and when. Change anything right in the list and it saves. The ones you're
+        taking add their nutrients to every day, so the Day page, the upper limits and suggested fixes all count them.
       </p>
       {error && (
         <p className="notice-line error" role="alert">
@@ -85,7 +50,19 @@ export default async function Supplements({ searchParams }: { searchParams: Prom
       {taking.length > 0 && (
         <section aria-label="Taking">
           <h2>Taking ({taking.length})</h2>
-          <Rows list={taking} byTime />
+          {TIMES.map((time) => {
+            const list = taking.filter((s) => s.time === time.value);
+            return (
+              list.length > 0 && (
+                <div key={time.value} className="supp-time">
+                  <h3>
+                    {time.label} <span className="muted">({list.length})</span>
+                  </h3>
+                  <List list={list} />
+                </div>
+              )
+            );
+          })}
         </section>
       )}
 
@@ -140,7 +117,7 @@ export default async function Supplements({ searchParams }: { searchParams: Prom
                 {status.label} ({list.length})
               </h2>
               {status.value === "suggested" && <p className="lede">Ideas to consider, not things you take: the note says why. Nothing here counts toward the day.</p>}
-              <Rows list={list} byTime={false} />
+              <List list={list} />
             </section>
           )
         );
@@ -160,11 +137,15 @@ export default async function Supplements({ searchParams }: { searchParams: Prom
           </label>
           <label>
             Amount
-            <input name="amount" maxLength={300} defaultValue={editing?.amount} placeholder="1 softgel" />
+            <input name="amount" maxLength={300} defaultValue={editing?.amount} placeholder="1 softgel each time" />
+          </label>
+          <label>
+            Times a day
+            <input name="perDay" type="number" min="1" max="12" step="1" required defaultValue={editing?.perDay ?? 1} />
           </label>
           <label>
             When
-            <select name="time" defaultValue={editing?.time ?? "morning"}>
+            <select name="time" defaultValue={editing?.time ?? "breakfast"}>
               {TIMES.map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
@@ -172,9 +153,12 @@ export default async function Supplements({ searchParams }: { searchParams: Prom
               ))}
             </select>
           </label>
+          <label className="check">
+            <input name="withFood" type="checkbox" defaultChecked={editing?.withFood} /> Take with food
+          </label>
           <label>
             Note
-            <input name="note" maxLength={300} defaultValue={editing?.note} placeholder="with breakfast" />
+            <input name="note" maxLength={300} defaultValue={editing?.note} placeholder="full glass of water" />
           </label>
           <label>
             Status
@@ -186,8 +170,12 @@ export default async function Supplements({ searchParams }: { searchParams: Prom
               ))}
             </select>
           </label>
+          <label>
+            Why you stopped
+            <input name="reason" maxLength={300} defaultValue={editing?.reason} placeholder="only if you stopped it" />
+          </label>
           <details className="supp-nutrients" open={!!editing && Object.keys(editing.nutrients).length > 0}>
-            <summary>What the amount adds to a day</summary>
+            <summary>What a whole day of it adds</summary>
             {ADDABLE.map((g) => (
               <fieldset key={g.name}>
                 <legend>{g.name}</legend>

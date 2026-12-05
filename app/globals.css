@@ -283,6 +283,29 @@ ul.plain-chips .chip { padding-right: 10px; }
 .profile-form .row:last-child { grid-column: 1 / -1; }
 
 /* Supplements form: the nutrients a dose adds, folded away until wanted */
+/* Supplements: a list where each line is its own small form. */
+.supp-time { margin-bottom: 18px; }
+.supp-time h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 500; }
+.supps { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.supp { display: grid; grid-template-columns: minmax(180px, 1fr) auto; gap: 8px 18px; align-items: center; padding: 10px 12px; }
+.supp + .supp { border-top: 1px solid var(--line); }
+.supp.proposed { background: var(--proposed); }
+.supp[aria-busy="true"] { opacity: 0.7; }
+.supp-what { display: flex; flex-direction: column; min-width: 0; }
+.supp-name { font-weight: 500; }
+.supp-how { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; justify-content: flex-end; }
+.supp-how select, .supp-how input.supp-amount { min-height: 32px; height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 14px; }
+.supp-how input.supp-amount { width: 150px; }
+.supp-often { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.supp-often button.step { min-height: 28px; width: 28px; padding: 0; line-height: 1; }
+.supp-food, .profile-form label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--fg); white-space: nowrap; }
+.supp-reason { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.supp-reason input { flex: 1; min-width: 0; min-height: 32px; height: 32px; padding-top: 2px; padding-bottom: 2px; font-size: 14px; color: var(--fg); }
+.supp .field-error { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .supp { grid-template-columns: minmax(0, 1fr); }
+  .supp-how { justify-content: flex-start; }
+}
 .supp-nutrients { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
 .supp-nutrients > summary { cursor: pointer; }
 .supp-nutrients fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; border: 0; padding: 0; margin: 12px 0 0; }

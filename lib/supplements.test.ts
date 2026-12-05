@@ -5,7 +5,9 @@ import { rmSync } from "node:fs";
 // Own database file, so the real one is never touched.
 const FILE = "data/test-supplements.db";
 process.env.CAULDRON_DB = FILE;
-const { contributions, getSupplement, listSupplements, parseSupplement, removeSupplement, saveSupplement, supplementTotals } = await import("./supplements.ts");
+const { changeSupplement, contributions, dose, getSupplement, listSupplements, parseSupplement, removeSupplement, saveSupplement, supplementTotals } = await import(
+  "./supplements.ts"
+);
 
 test.after(() => {
   for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
@@ -18,14 +20,29 @@ const parsed = (input: object) => {
 };
 
 test("a supplement needs only a name; the rest has defaults", () => {
-  assert.deepEqual(parsed({ name: "  Fish oil " }), { name: "Fish oil", product: "", amount: "", time: "morning", note: "", status: "taking", nutrients: {} });
+  assert.deepEqual(parsed({ name: "  Fish oil " }), {
+    name: "Fish oil",
+    product: "",
+    amount: "",
+    perDay: 1,
+    time: "breakfast",
+    withFood: false,
+    note: "",
+    status: "taking",
+    reason: "",
+    nutrients: {},
+  });
 });
 
 test("what is wrong with a supplement is said plainly", () => {
   const error = (input: unknown) => (parseSupplement(input) as { error: string }).error;
   assert.match(error([]), /JSON object/);
   assert.match(error({ name: " " }), /needs a name/);
-  assert.match(error({ name: "Zinc", time: "noon" }), /time must be one of morning/);
+  assert.match(error({ name: "Zinc", time: "noon" }), /time must be one of breakfast, dinner, bedtime/);
+  assert.match(error({ name: "Zinc", perDay: 0 }), /perDay must be a whole number from 1 to 12/);
+  assert.match(error({ name: "Zinc", perDay: 1.5 }), /perDay must be a whole number/);
+  assert.match(error({ name: "Zinc", withFood: "yes" }), /withFood must be true or false/);
+  assert.match(error({ name: "Zinc", reason: 3 }), /reason must be text/);
   assert.match(error({ name: "Zinc", status: "paused" }), /status must be one of taking/);
   assert.match(error({ name: "Zinc", amount: 2 }), /amount must be text/);
   assert.match(error({ name: "Zinc", nutrients: { zink: 30 } }), /zink isn't a nutrient/);
@@ -77,19 +94,61 @@ test("a nutrient is over when food and supplements together pass its upper limit
   ]);
 });
 
-test("a table made before 'suggested' existed is rebuilt to allow it, keeping its rows", async () => {
-  const { getDb, migrateSuggested } = await import("./db.ts");
-  const db = getDb();
-  const kept = saveSupplement(parsed({ name: "Kept", amount: "1 capsule", nutrients: { zinc: 15 } }));
-  const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'supplements'").get() as { sql: string }).sql;
-  db.exec("DELETE FROM supplements WHERE status = 'suggested'; ALTER TABLE supplements RENAME TO supplements_new");
-  db.exec(sql.replace(",'suggested'", ""));
-  db.exec("INSERT INTO supplements SELECT * FROM supplements_new; DROP TABLE supplements_new");
-  assert.throws(() => saveSupplement(parsed({ name: "Idea", status: "suggested" })), /CHECK/);
+test("the clock names the times used to have are still accepted", () => {
+  assert.equal(parsed({ name: "A", time: "morning" }).time, "breakfast");
+  assert.equal(parsed({ name: "A", time: "afternoon" }).time, "dinner");
+  assert.equal(parsed({ name: "A", time: "evening" }).time, "dinner");
+  assert.equal(parsed({ name: "A", time: "bedtime" }).time, "bedtime");
+});
 
-  migrateSuggested(db);
+test("one field can be changed and the rest stay", () => {
+  const saved = saveSupplement(parsed({ name: "Iron", amount: "1 tablet", perDay: 2, withFood: true, nutrients: { iron: 18 } }));
+  const stopped = changeSupplement(saved.id, { status: "stopped", reason: "upset stomach" });
+  assert.deepEqual(stopped, { ...saved, status: "stopped", reason: "upset stomach" });
+  assert.deepEqual(getSupplement(saved.id), stopped);
+
+  assert.deepEqual(changeSupplement(saved.id, { perDay: 0 }), { error: "perDay must be a whole number from 1 to 12." });
+  assert.equal(getSupplement(saved.id)!.perDay, 2);
+  assert.deepEqual(changeSupplement(saved.id, { name: "Fish oil" }), { error: 'There is already a supplement called "Fish oil".' });
+  assert.deepEqual(changeSupplement(9999, { status: "taking" }), { error: "No supplement with that id." });
+});
+
+test("a dose reads as how much and how often", () => {
+  assert.equal(dose({ amount: "1 capsule", perDay: 1 }), "1 capsule, once a day");
+  assert.equal(dose({ amount: "2 softgels", perDay: 2 }), "2 softgels, twice a day");
+  assert.equal(dose({ amount: "", perDay: 3 }), "3 times a day");
+});
+
+test("a table in its first shape is rebuilt, keeping its rows and renaming its clock times", async () => {
+  const { getDb, migrateSupplements } = await import("./db.ts");
+  const db = getDb();
+  db.exec(`DROP TABLE supplements;
+    CREATE TABLE supplements (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      product TEXT NOT NULL DEFAULT '',
+      amount TEXT NOT NULL DEFAULT '',
+      time TEXT NOT NULL DEFAULT 'morning' CHECK (time IN ('morning','afternoon','evening','bedtime')),
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'taking' CHECK (status IN ('taking','sometimes','stopped')),
+      nutrients TEXT NOT NULL DEFAULT '{}'
+    );
+    INSERT INTO supplements (id, name, amount, time, status, nutrients) VALUES
+      (1, 'A', '1 capsule', 'morning', 'taking', '{"zinc":15}'), (2, 'B', '', 'afternoon', 'stopped', '{}'),
+      (3, 'C', '', 'evening', 'sometimes', '{}'), (4, 'D', '', 'bedtime', 'taking', '{}');`);
+
+  migrateSupplements(db);
+  assert.deepEqual(
+    listSupplements().map((s) => [s.id, s.name, s.time, s.status, s.perDay, s.withFood, s.reason]),
+    [
+      [1, "A", "breakfast", "taking", 1, false, ""],
+      [2, "B", "dinner", "stopped", 1, false, ""],
+      [3, "C", "dinner", "sometimes", 1, false, ""],
+      [4, "D", "bedtime", "taking", 1, false, ""],
+    ],
+  );
+  assert.deepEqual(getSupplement(1)!.nutrients, { zinc: 15 });
   assert.equal(saveSupplement(parsed({ name: "Idea", status: "suggested" })).status, "suggested");
-  assert.deepEqual(getSupplement(kept.id), kept);
-  migrateSuggested(db); // already allowed: nothing to rebuild
-  assert.deepEqual(getSupplement(kept.id), kept);
+  migrateSupplements(db); // already in the new shape: nothing to rebuild
+  assert.equal(listSupplements().length, 5);
 });

@@ -189,16 +189,20 @@ CREATE TABLE IF NOT EXISTS aisle_contents (
   aisle TEXT PRIMARY KEY,
   holds TEXT NOT NULL
 );
--- Pills and powders taken on a schedule rather than eaten in a meal (lib/supplements.ts). amount is the dose as taken
--- ("2 softgels"), nutrients what that adds to a day (JSON, the same keys as an ingredient's). Only 'taking' counts.
+-- Pills and powders taken on a schedule rather than eaten in a meal (lib/supplements.ts). amount is how much each time
+-- ("2 softgels"), per_day how many times a day, nutrients what a whole day adds (JSON, the same keys as an
+-- ingredient's), reason why it was stopped. Only 'taking' counts.
 CREATE TABLE IF NOT EXISTS supplements (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE COLLATE NOCASE,
   product TEXT NOT NULL DEFAULT '',
   amount TEXT NOT NULL DEFAULT '',
-  time TEXT NOT NULL DEFAULT 'morning' CHECK (time IN ('morning','afternoon','evening','bedtime')),
+  per_day INTEGER NOT NULL DEFAULT 1,
+  time TEXT NOT NULL DEFAULT 'breakfast' CHECK (time IN ('breakfast','dinner','bedtime')),
+  with_food INTEGER NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'taking' CHECK (status IN ('taking','sometimes','stopped','suggested')),
+  reason TEXT NOT NULL DEFAULT '',
   nutrients TEXT NOT NULL DEFAULT '{}'
 );
 -- What's made ahead for a meal and how often (lib/prep.ts). makes is servings in a batch, keeps_days how long a
@@ -337,7 +341,7 @@ function migrate(db: DatabaseSync) {
     db.exec(`UPDATE shopping_items SET aisle_from = 'guess' WHERE aisle IN (${sections})`);
   }
   migrateLater(db);
-  migrateSuggested(db);
+  migrateSupplements(db);
   // Made-up areas ("Pantry", "Household"...) aren't places in the store: those items have no aisle until one is known.
   const retired = RETIRED_SECTIONS.map((s) => `'${s.replace(/'/g, "''")}'`).join(", ");
   db.exec(`UPDATE shopping_items SET aisle = '', aisle_from = 'guess' WHERE aisle IN (${retired}) AND aisle_from != 'you'`);
@@ -347,15 +351,18 @@ function migrate(db: DatabaseSync) {
   }
 }
 
-// 'suggested' joined the supplement statuses after the table existed, and SQLite can't change a CHECK in place.
-export function migrateSuggested(db: DatabaseSync): void {
+// The supplements table has been reshaped twice (a 'suggested' status; then meal-named times, times a day, with food
+// and a reason), and SQLite can't change a CHECK in place: an older table is rebuilt, its clock times renamed.
+export function migrateSupplements(db: DatabaseSync): void {
   const supplements = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'supplements'").get() as { sql: string };
-  if (supplements.sql.includes("'suggested'")) return;
+  if (supplements.sql.includes("'breakfast'")) return;
   db.exec("BEGIN");
   try {
     db.exec("ALTER TABLE supplements RENAME TO supplements_old");
-    db.exec(SCHEMA); // recreates supplements with the new CHECK; every other table already exists
-    db.exec("INSERT INTO supplements SELECT * FROM supplements_old");
+    db.exec(SCHEMA); // recreates supplements in its new shape; every other table already exists
+    db.exec(`INSERT INTO supplements (id, name, product, amount, time, note, status, nutrients)
+      SELECT id, name, product, amount, CASE time WHEN 'morning' THEN 'breakfast' WHEN 'bedtime' THEN 'bedtime' ELSE 'dinner' END, note, status, nutrients
+      FROM supplements_old`);
     db.exec("DROP TABLE supplements_old");
     db.exec("COMMIT");
   } catch (e) {

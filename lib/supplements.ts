@@ -1,17 +1,19 @@
 // Supplements: pills and powders taken on a schedule rather than eaten in a meal. Each says what it is, how much is
-// taken and when. The ones being taken add their nutrients to every day, whatever the version, so the day's totals,
+// taken each time, how many times a day, and when. The ones being taken add their nutrients to every day, whatever the version, so the day's totals,
 // the upper limits and suggested fixes all see them.
 import { getDb } from "./db.ts";
 import { sum } from "./compute.ts";
 import { NUTRIENTS, type NutrientKey, type Nutrients } from "./nutrients.ts";
 import type { Ceilings } from "./guardrails.ts";
 
+// Named by what you're doing, not by the clock. A supplement taken more than once a day sits under its first time.
 export const TIMES = [
-  { value: "morning", label: "Morning" },
-  { value: "afternoon", label: "Afternoon" },
-  { value: "evening", label: "Evening" },
+  { value: "breakfast", label: "Breakfast" },
+  { value: "dinner", label: "Dinner" },
   { value: "bedtime", label: "Bedtime" },
 ] as const;
+// The clock names the times had before; still accepted from callers that send them.
+const OLD_TIMES: Record<string, Time> = { morning: "breakfast", afternoon: "dinner", evening: "dinner" };
 export const STATUSES = [
   { value: "taking", label: "Taking" },
   { value: "sometimes", label: "Sometimes" },
@@ -22,14 +24,27 @@ export const STATUSES = [
 export type Time = (typeof TIMES)[number]["value"];
 export type SupplementStatus = (typeof STATUSES)[number]["value"];
 
-// product: the brand and strength ("Acme, 600 mg capsule"). amount: the dose as taken ("1 capsule").
-// note: anything about when or how ("with breakfast"). nutrients: what the dose adds to a day.
-export type SupplementInput = { name: string; product: string; amount: string; time: Time; note: string; status: SupplementStatus; nutrients: Nutrients };
+// product: the brand and strength ("Acme, 600 mg capsule"). amount: how much each time ("1 capsule"). perDay: how many
+// times a day. withFood: it needs a meal. note: anything else about when or how. reason: why it was stopped.
+// nutrients: what a whole day of it adds.
+export type SupplementInput = {
+  name: string;
+  product: string;
+  amount: string;
+  perDay: number;
+  time: Time;
+  withFood: boolean;
+  note: string;
+  status: SupplementStatus;
+  reason: string;
+  nutrients: Nutrients;
+};
 export type Supplement = SupplementInput & { id: number };
 
 const MAX_NAME = 120;
 const MAX_TEXT = 300;
-const TEXT_FIELDS = ["product", "amount", "note"] as const;
+const MAX_PER_DAY = 12;
+const TEXT_FIELDS = ["product", "amount", "note", "reason"] as const;
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 // Checks a supplement that came from outside (a form or the API). Returns it cleaned, or what was wrong.
@@ -38,15 +53,26 @@ export function parseSupplement(input: unknown): SupplementInput | { error: stri
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!name) return { error: "A supplement needs a name." };
   if (name.length > MAX_NAME) return { error: `name is longer than ${MAX_NAME} characters.` };
-  const out: SupplementInput = { name, product: "", amount: "", time: "morning", note: "", status: "taking", nutrients: {} };
+  const out: SupplementInput = { name, product: "", amount: "", perDay: 1, time: "breakfast", withFood: false, note: "", status: "taking", reason: "", nutrients: {} };
   for (const field of TEXT_FIELDS) {
     if (input[field] === undefined) continue;
     if (typeof input[field] !== "string") return { error: `${field} must be text.` };
     if (input[field].trim().length > MAX_TEXT) return { error: `${field} is longer than ${MAX_TEXT} characters.` };
     out[field] = input[field].trim();
   }
+  if (input.perDay !== undefined) {
+    if (typeof input.perDay !== "number" || !Number.isInteger(input.perDay) || input.perDay < 1 || input.perDay > MAX_PER_DAY) {
+      return { error: `perDay must be a whole number from 1 to ${MAX_PER_DAY}.` };
+    }
+    out.perDay = input.perDay;
+  }
+  if (input.withFood !== undefined) {
+    if (typeof input.withFood !== "boolean") return { error: "withFood must be true or false." };
+    out.withFood = input.withFood;
+  }
   if (input.time !== undefined) {
-    const time = TIMES.find((t) => t.value === input.time);
+    const value = typeof input.time === "string" ? (OLD_TIMES[input.time] ?? input.time) : input.time;
+    const time = TIMES.find((t) => t.value === value);
     if (!time) return { error: `time must be one of ${TIMES.map((t) => t.value).join(", ")}.` };
     out.time = time.value;
   }
@@ -67,8 +93,20 @@ export function parseSupplement(input: unknown): SupplementInput | { error: stri
   return out;
 }
 
-type Row = Omit<Supplement, "nutrients"> & { nutrients: string };
-const fromRow = (row: Row): Supplement => ({ ...row, nutrients: JSON.parse(row.nutrients) as Nutrients });
+type Row = Omit<Supplement, "nutrients" | "perDay" | "withFood"> & { nutrients: string; per_day: number; with_food: number };
+const fromRow = ({ per_day, with_food, nutrients, ...row }: Row): Supplement => ({
+  id: row.id,
+  name: row.name,
+  product: row.product,
+  amount: row.amount,
+  perDay: per_day,
+  time: row.time,
+  withFood: with_food === 1,
+  note: row.note,
+  status: row.status,
+  reason: row.reason,
+  nutrients: JSON.parse(nutrients) as Nutrients,
+});
 
 // In the order of the day, then by name.
 export function listSupplements(): Supplement[] {
@@ -86,13 +124,46 @@ export function saveSupplement(input: SupplementInput, id?: number): Supplement 
   const db = getDb();
   const taken = db.prepare("SELECT id FROM supplements WHERE name = ?").get(input.name) as { id: number } | undefined;
   if (taken && taken.id !== id) throw new Error(`There is already a supplement called "${input.name}".`);
-  const values = [input.name, input.product, input.amount, input.time, input.note, input.status, JSON.stringify(input.nutrients)];
+  const columns = ["name", "product", "amount", "per_day", "time", "with_food", "note", "status", "reason", "nutrients"];
+  const values = [
+    input.name,
+    input.product,
+    input.amount,
+    input.perDay,
+    input.time,
+    input.withFood ? 1 : 0,
+    input.note,
+    input.status,
+    input.reason,
+    JSON.stringify(input.nutrients),
+  ];
   if (id === undefined) {
-    id = Number(db.prepare("INSERT INTO supplements (name, product, amount, time, note, status, nutrients) VALUES (?, ?, ?, ?, ?, ?, ?)").run(...values).lastInsertRowid);
+    id = Number(db.prepare(`INSERT INTO supplements (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...values).lastInsertRowid);
   } else {
-    db.prepare("UPDATE supplements SET name = ?, product = ?, amount = ?, time = ?, note = ?, status = ?, nutrients = ? WHERE id = ?").run(...values, id);
+    db.prepare(`UPDATE supplements SET ${columns.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).run(...values, id);
   }
   return getSupplement(id)!;
+}
+
+// Changes some fields of one supplement and leaves the rest; the change is checked like any outside input.
+// Returns the supplement, or what was wrong.
+export function changeSupplement(id: number, change: Record<string, unknown>): Supplement | { error: string } {
+  const current = getSupplement(id);
+  if (!current) return { error: "No supplement with that id." };
+  const { id: _, ...fields } = current;
+  const next = parseSupplement({ ...fields, ...change });
+  if ("error" in next) return next;
+  try {
+    return saveSupplement(next, id);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+// How much and how often, in words: "1 capsule, twice a day".
+export function dose(s: Pick<Supplement, "amount" | "perDay">): string {
+  const often = s.perDay === 1 ? "once a day" : s.perDay === 2 ? "twice a day" : `${s.perDay} times a day`;
+  return s.amount ? `${s.amount}, ${often}` : often;
 }
 
 export function removeSupplement(id: number): void {

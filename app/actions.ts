@@ -16,7 +16,7 @@ import { approveLike, likeFood, rejectLike, renameLikedSlot, unlikeFood } from "
 import { cleanAisle, clearDone, getHidden, parseChange, removeItem, setHidden, updateItem, type ItemChange } from "../lib/shopping.ts";
 import { addAndLookUp } from "../lib/aisles.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
-import { parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
+import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { eatenPerWeek, parsePrep, removePrep, savePrep, suggestEvery } from "../lib/prep.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
 
@@ -473,9 +473,12 @@ export async function saveSupplementForm(id: number | null, f: FormData) {
     name: str(f, "name"),
     product: str(f, "product"),
     amount: str(f, "amount"),
+    perDay: Number(f.get("perDay") ?? 1),
     time: str(f, "time"),
+    withFood: f.get("withFood") === "on",
     note: str(f, "note"),
     status: str(f, "status"),
+    reason: str(f, "reason"),
     nutrients,
   });
   let error = "error" in supplement ? supplement.error : null;
@@ -489,6 +492,13 @@ export async function saveSupplementForm(id: number | null, f: FormData) {
   refresh();
   const back = new URLSearchParams({ ...(error && id !== null ? { edit: String(id) } : {}), ...(error ? { error } : {}) });
   redirect(`/supplements${back.size ? `?${back}` : ""}`);
+}
+
+// A change made in the list itself. Returns what was wrong, if anything.
+export async function changeSupplementInPlace(id: number, change: Record<string, unknown>): Promise<string | void> {
+  const result = changeSupplement(id, change);
+  if ("error" in result) return result.error;
+  refresh();
 }
 
 export async function deleteSupplement(id: number) {
