@@ -73,7 +73,7 @@ extension ShoppingList {
 }
 
 #if !os(watchOS)
-/// The chips in a row that scrolls sideways. Tinted brass = shown this trip; plain and struck through = hidden.
+/// The chips in a row that scrolls sideways. Brass = shown this trip; outlined and struck through = hidden.
 /// One chip can be focused (shift+click on the Mac, a long press on the phone): it turns solid brass, the rest dim,
 /// and only its items show until the focus ends. The focus is this view's own and is never saved.
 struct ReasonChips: View {
@@ -86,27 +86,11 @@ struct ReasonChips: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Space.s) {
                 ForEach(chips) { chip in
+                    drawn(chip)
+                        .accessibilityLabel("\(chip.title), \(chip.count) items")
+                        .accessibilityValue(value(chip))
                     #if os(macOS)
-                    drawn(chip) { tap(chip) }
                         .help(focus == nil ? "Click to show or hide these items. Shift-click to show only these." : "Click to show everything again")
-                        .accessibilityLabel("\(chip.title), \(chip.count) items")
-                        .accessibilityValue(value(chip))
-                    #else
-                    // The chip is drawn by SharedUI but the tap and the long press are taken here: a button would
-                    // also fire its tap when a long press ends.
-                    drawn(chip) {}
-                        .overlay {
-                            Color.clear.contentShape(Rectangle())
-                                .onTapGesture { tap(chip) }
-                                .onLongPressGesture { setFocus(focus == chip.reason ? nil : chip.reason) }
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(chip.title), \(chip.count) items")
-                        .accessibilityValue(value(chip))
-                        .accessibilityAddTraits(isLit(chip) ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityAction(named: focus == chip.reason ? "Show all" : "Show only these") {
-                            setFocus(focus == chip.reason ? nil : chip.reason)
-                        }
                     #endif
                 }
                 if focus != nil { showAll }
@@ -125,12 +109,13 @@ struct ReasonChips: View {
         #endif
     }
 
-    /// One chip: solid when it's the focus, tinted when its items show, plain (struck through) when they're hidden.
-    /// While another chip is the focus it dims.
-    private func drawn(_ chip: ReasonChip, action: @escaping @MainActor () -> Void) -> some View {
+    /// One chip: solid when it's the focus, tinted and outlined when its items show, a quiet outline (struck through)
+    /// when they're hidden. While another chip is the focus it dims.
+    private func drawn(_ chip: ReasonChip) -> some View {
         let focused = focus == chip.reason
-        return FilterChip(chip.title, detail: "\(chip.count)", isOn: isLit(chip),
-                          look: focused ? .solid : .soft, strikesWhenOff: focus == nil, action: action)
+        return FilterChip(chip.title, detail: "\(chip.count)", isOn: isLit(chip), look: focused ? .solid : .outlined,
+                          strikesWhenOff: focus == nil) { tap(chip) }
+            .onLongPress(focused ? "Show all" : "Show only these") { setFocus(focused ? nil : chip.reason) }
             .opacity(focus != nil && !focused ? 0.5 : 1)
     }
 
