@@ -8,6 +8,8 @@ struct SupplementsScreen: View {
     var planner: Planner
     @State private var editing: Supplement?
     @State private var showOthers = false
+    @State private var stopping: Supplement?     // asked why it was stopped
+    @State private var stopReason = ""
     @Environment(\.scenePhase) private var scenePhase
 
     private var taking: [Supplement] { planner.supplements.filter { $0.status == "taking" } }
@@ -59,6 +61,14 @@ struct SupplementsScreen: View {
         .refreshable { await planner.loadSupplements() }
         .task { await planner.loadSupplements() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await planner.loadSupplements() } } }
+        .alert("Why did you stop \(stopping?.name ?? "it")?", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })) {
+            TextField("Reason (optional)", text: $stopReason)
+            Button("Stop") {
+                if let s = stopping { setStatus(s, "stopped", reason: stopReason.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                stopping = nil
+            }
+            Button("Cancel", role: .cancel) { stopping = nil }
+        }
         .sheet(item: $editing) { s in
             SupplementSheet(planner: planner, id: s.id)
                 .sharedTheme(.cauldron)
@@ -91,7 +101,49 @@ struct SupplementsScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens it to change")
+        .accessibilityHint("Opens it to change. Swipe or touch and hold to change its status")
+        // One step to change the status: swipe, or touch and hold for every status.
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if s.status != "stopped" {
+                Button { ask(s) } label: { Label("Stop", systemImage: "stop.circle") }
+                    .tint(SharedTheme.cauldron.color(.danger))
+            }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if s.status != "taking" {
+                Button { setStatus(s, "taking") } label: { Label("Taking", systemImage: "checkmark.circle") }
+                    .tint(SharedTheme.cauldron.color(.done))
+            } else {
+                Button { setStatus(s, "sometimes") } label: { Label("Sometimes", systemImage: "circle.lefthalf.filled") }
+                    .tint(SharedTheme.cauldron.color(.info))
+            }
+        }
+        .contextMenu {
+            ForEach(SupplementChoices.statuses, id: \.0) { status, label in
+                Button {
+                    if status == "stopped" { ask(s) } else { setStatus(s, status) }
+                } label: {
+                    if s.status == status { Label(label, systemImage: "checkmark") } else { Text(label) }
+                }
+                .disabled(s.status == status)
+            }
+        }
+    }
+
+    private func ask(_ s: Supplement) {
+        stopReason = s.reason
+        stopping = s
+    }
+
+    private func setStatus(_ s: Supplement, _ status: String, reason: String? = nil) {
+        var fields: [String: Any] = ["status": status]
+        if let reason { fields["reason"] = reason }
+        Task {
+            await planner.change(s.id, fields) {
+                $0.status = status
+                if let reason { $0.reason = reason }
+            }
+        }
     }
 }
 
