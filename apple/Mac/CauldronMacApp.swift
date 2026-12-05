@@ -1,3 +1,4 @@
+import SharedUI
 import SwiftUI
 
 @main
@@ -7,8 +8,7 @@ struct CauldronMacApp: App {
     var body: some Scene {
         WindowGroup {
             MainView(store: store)
-                .preferredColorScheme(.dark)
-                .tint(Theme.sun)
+                .sharedTheme(.cauldron)
                 .frame(minWidth: 760, minHeight: 520)
         }
         .commands {
@@ -19,7 +19,7 @@ struct CauldronMacApp: App {
         }
         Settings {
             MacSettings(store: store)
-                .preferredColorScheme(.dark)
+                .sharedTheme(.cauldron)
         }
     }
 }

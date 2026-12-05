@@ -1,3 +1,4 @@
+import SharedUI
 import SwiftUI
 
 @main
@@ -15,8 +16,7 @@ struct CauldronApp: App {
     var body: some Scene {
         WindowGroup {
             ListScreen(store: store)
-                .preferredColorScheme(.dark)
-                .tint(Theme.sun)
+                .sharedTheme(.cauldron)
         }
     }
 }

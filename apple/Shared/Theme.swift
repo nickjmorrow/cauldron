@@ -1,18 +1,22 @@
 import SwiftUI
+#if !os(watchOS)
+import SharedUI
 
-/// Cauldron's palette from the web app (app/globals.css, dark values), taken from the app icon's fire plate:
-/// an oxblood ground, cream text, brass as the one accent (named `sun` from the first palette).
+/// Cauldron's palette as plain colours, for the views the Watch shares (below) and for places outside a view's
+/// environment (a bar's background). The values are SharedUI's `.cauldron` theme; screens use `ThemeColor` roles.
+/// The Watch can't link SharedUI, so it has its own copy in Watch/WatchTheme.swift.
 enum Theme {
-    static let bg = Color(red: 0.097, green: 0.036, blue: 0.036)
-    static let surface = Color(red: 0.142, green: 0.066, blue: 0.065)
-    static let raised = Color(red: 0.195, green: 0.102, blue: 0.098)
-    static let line = Color(red: 0.273, green: 0.175, blue: 0.161)
-    static let fg = Color(red: 0.938, green: 0.899, blue: 0.822)
-    static let muted = Color(red: 0.74, green: 0.669, blue: 0.59)
-    static let sun = Color(red: 0.851, green: 0.694, blue: 0.398)
-    static let sunInk = Color(red: 0.147, green: 0.054, blue: 0.056)
-    static let bad = Color(red: 0.964, green: 0.514, blue: 0.557)
+    static let bg = SharedTheme.cauldron.color(.background)
+    static let surface = SharedTheme.cauldron.color(.card)
+    static let raised = SharedTheme.cauldron.color(.raised)
+    static let line = SharedTheme.cauldron.color(.line)
+    static let fg = SharedTheme.cauldron.color(.text)
+    static let muted = SharedTheme.cauldron.color(.dim)
+    static let sun = SharedTheme.cauldron.color(.accent)
+    static let sunInk = SharedTheme.cauldron.color(.onAccent)
+    static let bad = SharedTheme.cauldron.color(.danger)
 }
+#endif
 
 /// The checkbox at the start of a row: a filled brass box with a tick when done, a quiet outlined box when not.
 struct CheckMark: View {

@@ -15,6 +15,9 @@ settings:
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: YES
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+packages:
+  # Colours, type, spacing and components shared by his apps (see its AGENTS.md). iPhone and Mac only: it has no watchOS build.
+  SharedUI: { url: https://github.com/nickjmorrow/shared-ui, from: 0.4.0 }
 targets:
   Cauldron:
     type: application
@@ -23,6 +26,7 @@ targets:
     dependencies:
       # The Watch app ships inside the iPhone app and installs on the paired Watch with it.
       - target: CauldronWatch
+      - package: SharedUI
     info:
       path: iOS/Info.plist
       properties:
@@ -46,6 +50,8 @@ targets:
     platform: macOS
     # The shopping list's store and API are shared with the iPhone app; the rest is Mac-only.
     sources: [Mac, Shared, iOS/Store.swift, iOS/API.swift, iOS/ShoppingUndo.swift]
+    dependencies:
+      - package: SharedUI
     info:
       path: Mac/Info.plist
       properties:
