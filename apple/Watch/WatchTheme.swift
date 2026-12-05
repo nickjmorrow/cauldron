@@ -11,6 +11,9 @@ enum Theme {
     static let muted = Color(red: 0.74, green: 0.669, blue: 0.59)
     static let sun = Color(red: 0.851, green: 0.694, blue: 0.398)
     static let sunInk = Color(red: 0.147, green: 0.054, blue: 0.056)
+
+    /// The corner of a list row on the Watch.
+    static let rowRadius: CGFloat = 14
 }
 
 // swiftlint:enable shared_ui_color_literal

@@ -1,7 +1,9 @@
 # Lint for mistakes, not style: SwiftFormat owns layout. Short names (db, op, w) and long lines are this codebase's style.
 included: [apple]
-excluded: [apple/Cauldron.xcodeproj, "apple/build*.noindex"]
+excluded: [apple/Cauldron.xcodeproj, "apple/build*.noindex", lint/shared-ui]
 disabled_rules:
+  # A disable can name a SharedUI rule that only lint/shared-ui knows; lint/suppressions.allow is what polices disables.
+  - superfluous_disable_command
   - identifier_name
   - line_length
   - trailing_comma

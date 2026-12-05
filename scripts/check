@@ -1,8 +1,9 @@
 #!/bin/sh
-# Everything a change must pass before it's done: Biome lint and format, Swift format, SwiftLint, types, tests, then the
-# Apple app builds. CI runs this same script, then `next build` (left out here: it rewrites the tracked next-env.d.ts).
+# Everything a change must pass before it's done: Biome lint and format, Swift format, SwiftLint, the SharedUI rules,
+# types, tests, then the Apple app builds. CI runs this same script, then `next build` (left out here: it rewrites the
+# tracked next-env.d.ts).
 # Usage: scripts/check          (about a minute from cold)
-#        scripts/check --fast   (format, lint and types only)
+#        scripts/check --fast   (format, lint, the SharedUI rules and types only)
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -16,6 +17,9 @@ swiftformat --lint --quiet .
 
 step "Swift lint (SwiftLint)"
 swiftlint lint --quiet
+
+step "SharedUI rules (colours, type, radii and suppressions; see lint/shared-ui)"
+lint/shared-ui/shared-ui-lint apple
 
 step "Types"
 npx tsc --noEmit

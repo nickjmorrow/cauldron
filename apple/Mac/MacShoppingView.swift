@@ -1,4 +1,5 @@
 import AppKit
+import SharedUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -100,8 +101,8 @@ struct MacShoppingView: View {
                 row(item, inPlace: inPlace).padding(.horizontal, 12)
             }
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
     }
 
     private var doneSection: some View {
@@ -165,7 +166,7 @@ struct MacShoppingView: View {
                 Button { viewing = item } label: {
                     AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Theme.raised }
                         .frame(width: 26, height: 26)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Photo of \(item.name)")

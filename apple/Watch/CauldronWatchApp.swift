@@ -22,7 +22,7 @@ struct WatchList: View {
                     Section {
                         ForEach(group.items) { item in
                             Button { store.tap(item) } label: { row(item) }
-                                .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
+                                .listRowBackground(RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous).fill(Theme.raised))
                         }
                     } header: {
                         VStack(alignment: .leading, spacing: 0) {

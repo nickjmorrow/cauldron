@@ -30,7 +30,9 @@ struct CheckMark: View {
             box.strokeBorder(done ? Theme.sun : Theme.muted.opacity(0.7), lineWidth: 1.5)
             if done {
                 box.fill(Theme.sun)
-                Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(Theme.sunInk)
+                // Sized to the box, not to a text style: the tick is half the box at every text size.
+                Image(systemName: "checkmark").resizable().scaledToFit().fontWeight(.bold)
+                    .frame(width: size * 0.5, height: size * 0.5).foregroundStyle(Theme.sunInk)
             }
         }
         .frame(width: size, height: size)

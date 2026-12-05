@@ -1,3 +1,6 @@
+#if !os(watchOS)
+import SharedUI
+#endif
 import SwiftUI
 
 /// Stands for items with no reason, in the list of hidden reasons.
@@ -180,8 +183,8 @@ struct ReasonPicker: View {
                 TextField("New reason", text: $new).onSubmit(addNew).textFieldStyle(.plain)
                     .foregroundStyle(Theme.fg)
                     .padding(.horizontal, 10).frame(height: 36)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
                 Button("Add", action: addNew).disabled(trimmed.isEmpty)
             }
             ScrollView {

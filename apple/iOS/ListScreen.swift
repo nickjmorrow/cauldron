@@ -1,4 +1,5 @@
 import PhotosUI
+import SharedUI
 import SwiftUI
 
 struct ListScreen: View {
@@ -237,7 +238,7 @@ private struct Thumbnail: View {
             Theme.raised
         }
         .frame(width: 48, height: 48)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
 }
 
@@ -317,19 +318,19 @@ private struct AddBar: View {
                 .submitLabel(.done)
                 .onSubmit(submit)
                 .padding(.horizontal, 12).frame(height: 44)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             TextField("Aisle", text: $aisle)
                 .multilineTextAlignment(.center)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit(submit)
                 .frame(width: 60, height: 44)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             Button { picking = true } label: {
                 Image(systemName: reasons.isEmpty ? "tag" : "tag.fill")
                     .frame(width: 44, height: 44)
                     .foregroundStyle(reasons.isEmpty ? Theme.muted : Theme.sunInk)
-                    .background(reasons.isEmpty ? Theme.surface : Theme.sun, in: RoundedRectangle(cornerRadius: 12))
+                    .background(reasons.isEmpty ? Theme.surface : Theme.sun, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
             .accessibilityLabel("What it's for")
             .accessibilityValue(reasons.joined(separator: ", "))
@@ -341,7 +342,7 @@ private struct AddBar: View {
                 Image(systemName: "plus").font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
                     .foregroundStyle(Theme.sunInk)
-                    .background(Theme.sun, in: RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.sun, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
             .accessibilityLabel("Add")
             .disabled(trimmed.isEmpty)
