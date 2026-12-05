@@ -104,7 +104,7 @@ struct MacShoppingView: View {
                 row(item, inPlace: inPlace).padding(.horizontal, Space.m)
             }
         }
-        .background(ThemeColor.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .cardSurface(.rows)
         .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
     }
 

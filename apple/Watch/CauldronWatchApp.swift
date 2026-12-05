@@ -1,3 +1,4 @@
+import SharedUI
 import SwiftUI
 
 @main
@@ -6,7 +7,7 @@ struct CauldronWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WatchList(store: store).tint(Theme.sun)
+            WatchList(store: store).themeOnly(.cauldron)
         }
     }
 }
@@ -14,6 +15,8 @@ struct CauldronWatchApp: App {
 struct WatchList: View {
     var store: WatchStore
     @Environment(\.scenePhase) private var scenePhase
+    /// The corner of a list row on the Watch: rounder than a card, to sit with the screen's own corners.
+    private let rowRadius: CGFloat = 14
 
     var body: some View {
         NavigationStack {
@@ -22,19 +25,19 @@ struct WatchList: View {
                     Section {
                         ForEach(group.items) { item in
                             Button { store.tap(item) } label: { row(item) }
-                                .listRowBackground(RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous).fill(Theme.raised))
+                                .listRowBackground(RoundedRectangle(cornerRadius: rowRadius, style: .continuous).fill(ThemeColor.raised))
                         }
                     } header: {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(group.title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.sun)
+                            Text(group.title).font(.footnote.weight(.semibold)).foregroundStyle(ThemeColor.accent)
                             if let holds = group.aisleHolds {
-                                Text(holds).font(.caption2).foregroundStyle(Theme.muted).textCase(nil).lineLimit(2)
+                                Text(holds).font(.caption2).foregroundStyle(ThemeColor.dim).textCase(nil).lineLimit(2)
                             }
                         }
                     }
                 }
                 Section {} footer: {
-                    Text(footer).font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+                    Text(footer).font(.footnote).foregroundStyle(ThemeColor.dim).frame(maxWidth: .infinity)
                 }
             }
             .navigationTitle("Shopping")
@@ -46,20 +49,20 @@ struct WatchList: View {
     }
 
     private func row(_ item: Item) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.m) {
             let crossed = store.kept.contains(item.id)
             CheckMark(done: crossed || store.ticked.contains(item.id), size: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(.title3.weight(.medium)).foregroundStyle(crossed ? Theme.muted : Theme.fg)
+                Text(item.name).font(.title3.weight(.medium)).foregroundStyle(crossed ? ThemeColor.dim : ThemeColor.text)
                     .strikethrough(crossed, color: Theme.muted)
                 let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !detail.isEmpty {
-                    Text(detail).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(detail).font(.footnote).foregroundStyle(ThemeColor.dim)
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: Target.minimum, alignment: .leading)
+        .padding(.vertical, Space.xs)
     }
 
     private var footer: String {

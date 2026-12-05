@@ -1,6 +1,4 @@
-#if !os(watchOS)
 import SharedUI
-#endif
 import SwiftUI
 
 /// Stands for items with no reason, in the list of hidden reasons.
@@ -75,7 +73,7 @@ extension ShoppingList {
 }
 
 #if !os(watchOS)
-/// The chips in a row that scrolls sideways. Brass = shown this trip; outlined and struck through = hidden.
+/// The chips in a row that scrolls sideways. Tinted brass = shown this trip; plain and struck through = hidden.
 /// One chip can be focused (shift+click on the Mac, a long press on the phone): it turns solid brass, the rest dim,
 /// and only its items show until the focus ends. The focus is this view's own and is never saved.
 struct ReasonChips: View {
@@ -89,16 +87,19 @@ struct ReasonChips: View {
             HStack(spacing: Space.s) {
                 ForEach(chips) { chip in
                     #if os(macOS)
-                    Button { tap(chip) } label: { label(chip) }
-                        .buttonStyle(.pressable)
+                    drawn(chip) { tap(chip) }
                         .help(focus == nil ? "Click to show or hide these items. Shift-click to show only these." : "Click to show everything again")
+                        .accessibilityLabel("\(chip.title), \(chip.count) items")
                         .accessibilityValue(value(chip))
                     #else
-                    label(chip)
-                        .frame(minHeight: Target.minimum)
-                        .contentShape(Rectangle())
-                        .onTapGesture { tap(chip) }
-                        .onLongPressGesture { setFocus(focus == chip.reason ? nil : chip.reason) }
+                    // The chip is drawn by SharedUI but the tap and the long press are taken here: a button would
+                    // also fire its tap when a long press ends.
+                    drawn(chip) {}
+                        .overlay {
+                            Color.clear.contentShape(Rectangle())
+                                .onTapGesture { tap(chip) }
+                                .onLongPressGesture { setFocus(focus == chip.reason ? nil : chip.reason) }
+                        }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(chip.title), \(chip.count) items")
                         .accessibilityValue(value(chip))
@@ -118,35 +119,19 @@ struct ReasonChips: View {
 
     /// Ends the focus; there even when the focused reason's chip has left the row (its last item was checked off).
     private var showAll: some View {
-        Button { setFocus(nil) } label: {
-            Label("Show all", systemImage: "xmark")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(ThemeColor.text)
-                .padding(.horizontal, Space.m).padding(.vertical, Space.s)
-                .overlay(Capsule().strokeBorder(ThemeColor.dim, lineWidth: 1))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.pressable)
+        FilterChip("Show all", systemImage: "xmark", isOn: false) { setFocus(nil) }
         #if os(macOS)
-        .keyboardShortcut(.cancelAction)
+            .keyboardShortcut(.cancelAction)
         #endif
     }
 
-    private func label(_ chip: ReasonChip) -> some View {
+    /// One chip: solid when it's the focus, tinted when its items show, plain (struck through) when they're hidden.
+    /// While another chip is the focus it dims.
+    private func drawn(_ chip: ReasonChip, action: @escaping @MainActor () -> Void) -> some View {
         let focused = focus == chip.reason
-        let lit = focus == nil ? chip.shown : focused
-        return HStack(spacing: Space.xs) {
-            Text(chip.title).strikethrough(focus == nil && !chip.shown)
-            Text("\(chip.count)").textRole(.figureSmall).opacity(0.75)
-        }
-        .font(.subheadline.weight(focused ? .semibold : .medium))
-        .foregroundStyle(focused ? Theme.sunInk : lit ? Theme.sun : Theme.muted)
-        .padding(.horizontal, Space.m).padding(.vertical, Space.s)
-        .background(focused ? Theme.sun : lit ? Theme.sun.opacity(0.12) : .clear, in: Capsule())
-        .overlay(Capsule().strokeBorder(focused ? Theme.sun : lit ? Theme.sun.opacity(0.35) : Theme.line, lineWidth: 1))
-        .opacity(focus != nil && !focused ? 0.5 : 1)
-        .contentShape(Capsule())
-        .accessibilityLabel("\(chip.title), \(chip.count) items")
+        return FilterChip(chip.title, detail: "\(chip.count)", isOn: focus == nil ? chip.shown : focused,
+                          look: focused ? .solid : .soft, strikesWhenOff: focus == nil, action: action)
+            .opacity(focus != nil && !focused ? 0.5 : 1)
     }
 
     private func value(_ chip: ReasonChip) -> String {

@@ -1,10 +1,8 @@
-import SwiftUI
-#if !os(watchOS)
 import SharedUI
+import SwiftUI
 
-/// Cauldron's palette as plain colours, for the views the Watch shares (below) and for places outside a view's
-/// environment (a bar's background). The values are SharedUI's `.cauldron` theme; screens use `ThemeColor` roles.
-/// The Watch can't link SharedUI, so it has its own copy in Watch/WatchTheme.swift.
+/// Cauldron's palette as plain colours, for the calls that need a `Color` (a bar's background, a strikethrough).
+/// The values are SharedUI's `.cauldron` theme; views use `ThemeColor` roles.
 enum Theme {
     static let bg = SharedTheme.cauldron.color(.background)
     static let raised = SharedTheme.cauldron.color(.raised)
@@ -13,7 +11,6 @@ enum Theme {
     static let sun = SharedTheme.cauldron.color(.accent)
     static let sunInk = SharedTheme.cauldron.color(.onAccent)
 }
-#endif
 
 /// The checkbox at the start of a row: a filled brass box with a tick when done, a quiet outlined box when not.
 struct CheckMark: View {
