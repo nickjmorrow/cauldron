@@ -103,7 +103,7 @@ struct ReasonChips: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(chip.title), \(chip.count) items")
                         .accessibilityValue(value(chip))
-                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAddTraits(isLit(chip) ? [.isButton, .isSelected] : .isButton)
                         .accessibilityAction(named: focus == chip.reason ? "Show all" : "Show only these") {
                             setFocus(focus == chip.reason ? nil : chip.reason)
                         }
@@ -129,10 +129,13 @@ struct ReasonChips: View {
     /// While another chip is the focus it dims.
     private func drawn(_ chip: ReasonChip, action: @escaping @MainActor () -> Void) -> some View {
         let focused = focus == chip.reason
-        return FilterChip(chip.title, detail: "\(chip.count)", isOn: focus == nil ? chip.shown : focused,
+        return FilterChip(chip.title, detail: "\(chip.count)", isOn: isLit(chip),
                           look: focused ? .solid : .soft, strikesWhenOff: focus == nil, action: action)
             .opacity(focus != nil && !focused ? 0.5 : 1)
     }
+
+    /// Its items are showing: switched on, or the focus.
+    private func isLit(_ chip: ReasonChip) -> Bool { focus == nil ? chip.shown : focus == chip.reason }
 
     private func value(_ chip: ReasonChip) -> String {
         if focus == chip.reason { return "only these showing" }

@@ -344,7 +344,6 @@ private struct AddBar: View {
                 .buttonStyle(.primary(compact: true))
             .accessibilityLabel("Add")
             .disabled(trimmed.isEmpty)
-            .opacity(trimmed.isEmpty ? 0.4 : 1)
         }
         .foregroundStyle(ThemeColor.text)
         // A bar of four controls has no room to wrap: past this size its text would be cut off and the tag would
