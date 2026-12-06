@@ -8,8 +8,8 @@ process.env.CAULDRON_DB = FILE;
 const { getDb, migrateShoppingMealIds } = await import("./db.ts");
 const { parseComponent, saveComponent } = await import("./components.ts");
 const { getOnlyDay } = await import("./queries.ts");
-const { addItem, getItem, updateItem } = await import("./shopping.ts");
-const { parseHave, parseShopping, setHave, setShopping, usualWeek, weeklyIngredients } = await import("./usual-week.ts");
+const { addItem, getItem, removeItem, updateItem } = await import("./shopping.ts");
+const { addAllUnticked, parseHave, parseShopping, setCheckEvery, setHave, setShopping, undoAdded, usualWeek, weeklyIngredients } = await import("./usual-week.ts");
 const { timesByMeal } = await import("./week.ts");
 
 test.after(() => {
@@ -140,4 +140,67 @@ test("an ingredient marked as not bought (water) stays off the usual week, and t
   assert.ok("error" in parseShopping({ bought: "yes" }));
   assert.deepEqual(parseShopping({ shopName: " Rice ", rawPerCooked: "0.4" }), { shopName: "Rice", rawPerCooked: 0.4, bought: true });
   assert.throws(() => setShopping(99999, { shopName: "", rawPerCooked: null, bought: true }), /No ingredient/);
+});
+
+test("what rarely runs out is left out until it's due again, counting from when it was last checked", () => {
+  const items = (d: Date) => usualWeek(d).groups.flatMap((g) => g.items);
+  const rarely = (d: Date) => usualWeek(d).rarely!.map((i) => i.name);
+  setCheckEvery(oil, 4);
+  assert.equal(find("Olive oil").checkEvery, 4);
+  assert.ok(find("Olive oil"), "never checked: due");
+  setHave("2026-11-29", oil, true);
+  assert.ok(find("Olive oil"), "checked this week: stays in the week");
+  const next = new Date(2026, 11, 8);
+  assert.equal(
+    items(next).find((i) => i.name === "Olive oil"),
+    undefined,
+  );
+  assert.deepEqual(rarely(next), ["Olive oil"]);
+  assert.equal(usualWeek(next).rarely![0].nextCheck, "2026-12-27");
+  assert.ok(
+    items(new Date(2026, 11, 28)).find((i) => i.name === "Olive oil"),
+    "four weeks on: due again",
+  );
+  // Ticking it in a week it isn't due brings it forward; taking the tick back sends it back.
+  setHave("2026-12-06", oil, true);
+  assert.ok(items(next).find((i) => i.name === "Olive oil"));
+  setHave("2026-12-06", oil, false);
+  assert.deepEqual(rarely(next), ["Olive oil"]);
+  // Putting it on the list from the usual week counts as checking it; removing the item takes that back.
+  const added = addItem({ name: "Olive oil", qty: "1", ingredientId: oil }, { now: new Date(2026, 11, 28) });
+  assert.equal(rarely(new Date(2027, 0, 4)).length, 0, "still on the list: shown");
+  updateItem(added.id, { done: true });
+  assert.equal(rarely(new Date(2027, 0, 4)).length, 1, "bought on Dec 28: not due the week after");
+  removeItem(added.id);
+  assert.equal(rarely(new Date(2027, 0, 4)).length, 0);
+  setCheckEvery(oil, 1);
+  assert.equal(usualWeek(next).rarely!.length, 0);
+  assert.ok("error" in parseHave({ ingredientId: oil, checkEvery: 0 }));
+  assert.ok("error" in parseHave({ ingredientId: oil, checkEvery: 53 }));
+  assert.deepEqual(parseHave({ ingredientId: oil, checkEvery: 4 }), { ingredientId: oil, checkEvery: 4 });
+  assert.throws(() => setCheckEvery(99999, 4), /No ingredient/);
+  assert.throws(() => db.prepare("UPDATE ingredients SET check_every_weeks = 0 WHERE id = ?").run(oil), /CHECK/);
+});
+
+test("add all puts every unticked item on the list once, in one go, and can be taken back", () => {
+  const later = new Date(2027, 1, 10);
+  const before = usualWeek(later);
+  const unticked = before.groups.flatMap((g) => g.items).filter((i) => !i.have && !i.onList);
+  assert.ok(unticked.length >= 2);
+  assert.equal(before.toAdd, unticked.length);
+  setHave(before.week, unticked.find((i) => i.name !== "Rice")!.ingredientId, true);
+  const added = addAllUnticked(before.week, { now: later });
+  assert.equal(added.length, unticked.length - 1, "the ticked one stays off");
+  const rice = added.find((i) => i.name === "Rice")!;
+  assert.equal(rice.qty, "240 g uncooked");
+  assert.deepEqual(rice.mealIds, [bowl]);
+  assert.equal(usualWeek(later).toAdd, 0);
+  assert.deepEqual(addAllUnticked(before.week, { now: later }), [], "a second press adds nothing");
+  assert.throws(() => addAllUnticked("2027-01-03", { now: later }), /week has changed/);
+  assert.equal(undoAdded(added.map((i) => i.id)), added.length);
+  assert.equal(usualWeek(later).toAdd, unticked.length - 1);
+  // Undo leaves alone what was checked off meanwhile.
+  const again = addAllUnticked(before.week, { now: later });
+  updateItem(again[0].id, { done: true });
+  assert.equal(undoAdded(again.map((i) => i.id)), again.length - 1);
 });

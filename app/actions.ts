@@ -14,11 +14,11 @@ import { setTolerance } from "../lib/tolerances.ts";
 import { proposeIngredients, proposeLikes, proposeMeal, proposePlacements } from "../lib/ai.ts";
 import { approveLike, likeFood, rejectLike, renameLikedSlot, unlikeFood } from "../lib/likes.ts";
 import { cleanAisle, clearDone, getHidden, parseChange, removeItem, setHidden, updateItem, type ItemChange } from "../lib/shopping.ts";
-import { addAndLookUp } from "../lib/aisles.ts";
+import { addAllAndLookUp, addAndLookUp } from "../lib/aisles.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
-import { parseShopping, setHave, setShopping } from "../lib/usual-week.ts";
+import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setShopping, undoAdded } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
@@ -588,6 +588,32 @@ export async function setTimesAction(optionId: number, f: FormData) {
 export async function setHaveAction(week: string, ingredientId: number, have: boolean) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
   setHave(week, ingredientId, have);
+  refresh();
+}
+
+// "Add all unticked": every unticked item due this week, in one go. Returns the new items' ids for Undo, or what went wrong.
+export async function addAllUsualAction(week: string): Promise<{ ids: number[] } | { error: string }> {
+  try {
+    const ids = addAllAndLookUp(week).map((i) => i.id);
+    refresh();
+    return { ids };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function undoAddAllAction(ids: number[]) {
+  undoAdded(ids.filter((id) => Number.isInteger(id) && id > 0));
+  refresh();
+}
+
+// "Rarely runs out": checked every RARELY_WEEKS weeks instead of every week, or back to every week.
+export async function setRarelyAction(ingredientId: number, rarely: boolean) {
+  try {
+    setCheckEvery(ingredientId, rarely ? RARELY_WEEKS : 1);
+  } catch {
+    return;
+  }
   refresh();
 }
 

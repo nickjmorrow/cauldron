@@ -52,7 +52,9 @@ struct PrepDay: Codable, Identifiable, Hashable {
 }
 
 /// One ingredient of the usual week (GET /api/shopping/usual): how much the typical meals use a week, which meals,
-/// whether it's ticked as at home this week and whether it's already on the list.
+/// whether it's ticked as at home this week and whether it's already on the list. `checkEvery`: weeks between checks
+/// (more than 1: it rarely runs out); `nextCheck`: for one not due this week, the Sunday it's due again. Both are
+/// optional, as an older server sends neither.
 struct UsualItem: Codable, Identifiable, Hashable {
     struct MealRef: Codable, Hashable { var id: Int; var name: String }
     var ingredientId: Int
@@ -61,8 +63,23 @@ struct UsualItem: Codable, Identifiable, Hashable {
     var meals: [MealRef]
     var have: Bool
     var onList: Bool
+    var checkEvery: Int?
+    var nextCheck: String?
     var id: Int { ingredientId }
     var forMeals: String { meals.map(\.name).joined(separator: ", ") }
+    var rarelyRunsOut: Bool { (checkEvery ?? 1) > 1 }
+    /// "Dec 27", from `nextCheck`.
+    var nextCheckText: String? {
+        guard let nextCheck, let date = UsualItem.sunday.date(from: nextCheck) else { return nil }
+        return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    private static let sunday: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
 }
 
 struct UsualGroup: Codable, Identifiable, Hashable {
@@ -72,12 +89,15 @@ struct UsualGroup: Codable, Identifiable, Hashable {
     var id: String { title }
 }
 
-/// The usual week: `week` is the Sunday the at-home ticks are saved under.
+/// The usual week: `week` is the Sunday the at-home ticks are saved under. `rarely`: what rarely runs out and isn't
+/// due this week (ticking or adding one brings it back); nil from an older server.
 struct UsualWeek: Codable, Hashable {
     var week: String
     var groups: [UsualGroup]
+    var rarely: [UsualItem]?
     var items: [UsualItem] { groups.flatMap(\.items) }
     var left: Int { items.filter { !$0.have && !$0.onList }.count }
+    var notDue: [UsualItem] { rarely ?? [] }
 }
 
 /// The next two prep days from today. `week` is the first one's Sunday.
@@ -138,6 +158,8 @@ final class Planner {
     private(set) var week: PrepWeek?
     private(set) var supplements: [Supplement] = []
     private(set) var usual: UsualWeek?
+    /// The items the last "Add all unticked" put on the list, while it can still be taken back.
+    private(set) var lastAdded: [Int]?
     private(set) var error: String?
     private(set) var loading = false
     @ObservationIgnored private let server: () -> URL?
@@ -217,10 +239,56 @@ final class Planner {
         }
     }
 
+    /// Puts every unticked item due this week on the list in one go (one server call, all or none). Its ids are kept
+    /// in `lastAdded` so it can be taken back.
+    func addAllUnticked() async {
+        guard let api, let week = usual?.week else { return }
+        struct Answer: Decodable { var added: [Int]; var usual: UsualWeek }
+        let body = try? JSONSerialization.data(withJSONObject: ["action": "addAll", "week": week])
+        do {
+            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: body)))
+            usual = answer.usual
+            lastAdded = answer.added
+        } catch {
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was added.")
+        }
+    }
+
+    /// Takes back the last "Add all unticked" (items already checked off stay).
+    func undoAddAll() async {
+        guard let api, let ids = lastAdded else { return }
+        lastAdded = nil
+        struct Answer: Decodable { var usual: UsualWeek }
+        let body = try? JSONSerialization.data(withJSONObject: ["action": "undoAdd", "ids": ids] as [String: Any])
+        do {
+            usual = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: body))).usual
+        } catch {
+            lastAdded = ids
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so the items are still on the list.")
+        }
+    }
+
+    func dismissAdded() { lastAdded = nil }
+
+    /// Marks an ingredient as rarely running out (checked every 4 weeks) or back to every week.
+    func setRarely(_ item: UsualItem, _ rarely: Bool) async {
+        guard let api else { return }
+        let body = try? JSONSerialization.data(withJSONObject: ["ingredientId": item.ingredientId, "checkEvery": rarely ? 4 : 1])
+        do {
+            usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
+        } catch {
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so that wasn't saved.")
+        }
+    }
+
     private func setUsual(_ id: Int, _ change: (inout UsualItem) -> Void) {
         guard var current = usual else { return }
         for g in current.groups.indices {
             for i in current.groups[g].items.indices where current.groups[g].items[i].id == id { change(&current.groups[g].items[i]) }
+        }
+        if var rarely = current.rarely {
+            for i in rarely.indices where rarely[i].id == id { change(&rarely[i]) }
+            current.rarely = rarely
         }
         usual = current
     }

@@ -9,6 +9,7 @@ struct ListScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showDone = false
     @State private var pane = ShoppingPane.list
+    @State private var showRarely = false
     @State private var reasonsFor: Item?        // the item whose reasons are being picked
     @State private var grace = Grace()
     @State private var layout: Layout?          // where items sat when the list last settled: check-offs stay put till then
@@ -39,6 +40,16 @@ struct ListScreen: View {
                     EmptyList(list: store.list, focus: focus, hint: "Add an item below.")
                 }
             }
+            .overlay(alignment: .bottom) {
+                if pane == .usual, let added = planner.lastAdded, !added.isEmpty {
+                    UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
+                        Task { await planner.undoAddAll(); await store.sync() }
+                    } onDismiss: { planner.dismissAdded() }
+                    .padding(.bottom, Space.s)
+                    .enters(from: .bottom)
+                }
+            }
+            .animate(Motion.standard, value: planner.lastAdded)
             .refreshable { await store.sync(); settle(); await planner.loadUsual() }
             .navigationTitle("Shopping")
             .toolbarBackground(Theme.bg, for: .navigationBar)
@@ -205,7 +216,7 @@ struct ListScreen: View {
     /// what's at home; Add puts the rest on the list for its meals.
     @ViewBuilder private var usualSections: some View {
         if let usual = planner.usual, !usual.items.isEmpty {
-            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list.")
+            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list. Touch and hold an item that rarely runs out to check it only every 4 weeks.")
                 .textRole(.footnote).foregroundStyle(ThemeColor.dim)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.xs))
@@ -213,11 +224,7 @@ struct ListScreen: View {
             ForEach(usual.groups) { group in
                 Section {
                     ForEach(group.items) { item in
-                        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
-                            Task { await planner.addToList(item); await store.sync() }
-                        }
-                        .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.m))
-                        .listRowBackground(ThemeColor.card.view)
+                        usualRow(item)
                     }
                 } header: {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
@@ -228,10 +235,31 @@ struct ListScreen: View {
                     }
                 }
             }
+            if usual.left > 0 {
+                AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            if !usual.notDue.isEmpty {
+                DisclosureSection("Rarely runs out", count: usual.notDue.count, isExpanded: $showRarely) {
+                    ForEach(usual.notDue) { item in usualRow(item) }
+                }
+            }
         } else {
             EmptyState("No usual week yet", systemImage: "cart", message: planner.error ?? "It fills in from the meals of your usual day.")
                 .listRowBackground(Color.clear)
         }
+    }
+
+    private func usualRow(_ item: UsualItem) -> some View {
+        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+            Task { await planner.addToList(item); await store.sync() }
+        } onRarely: { rarely in
+            Task { await planner.setRarely(item, rarely) }
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.m))
+        .listRowBackground(ThemeColor.card.view)
     }
 
     private var doneSection: some View {

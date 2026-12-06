@@ -4,6 +4,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getDb, PHOTOS_DIR } from "./db.ts";
+import { dayString, sundayOf } from "./prep-week.ts";
 import { recipesUsing } from "./recipes.ts";
 import { compareAisles, guessSection } from "./sections.ts";
 import { getAisleContents } from "./store-map.ts";
@@ -263,7 +264,7 @@ const photoPath = (id: number) => join(PHOTOS_DIR, String(id));
 // The aisle comes from what was typed, else the last time this item was on the list, else a guess from its name.
 // With lookUp, a guessed item is marked as being looked up; the caller starts the lookup (lib/aisles.ts).
 // Added with no reason, it's for the typical meals whose recipe uses it, when there are any (lib/recipes.ts).
-export function addItem(change: ItemChange & { name: string }, { lookUp = false } = {}): ShoppingItem {
+export function addItem(change: ItemChange & { name: string }, { lookUp = false, now = new Date() } = {}): ShoppingItem {
   const remembered = change.aisle ? "" : rememberedAisle(change.name);
   const [aisle, from] = change.aisle ? [change.aisle, "you"] : remembered ? [remembered, "remembered"] : [guessSection(change.name), "guess"];
   const photo = rememberedPhoto(change.name);
@@ -284,6 +285,12 @@ export function addItem(change: ItemChange & { name: string }, { lookUp = false 
     );
   const id = Number(result.lastInsertRowid);
   setMealLinks(id, mealIds);
+  // Added for a known ingredient: that counts as confirming it this week (lib/usual-week.ts, usual_added).
+  const ingredientId = knownIngredient(change.ingredientId);
+  if (ingredientId !== null)
+    getDb()
+      .prepare("INSERT INTO usual_added (item_id, ingredient_id, week) VALUES (?, ?, ?)")
+      .run(id, ingredientId, dayString(sundayOf(now)));
   if (photo && existsSync(photoPath(photo.id))) {
     copyFileSync(photoPath(photo.id), photoPath(id));
     getDb().prepare("UPDATE shopping_items SET photo_type = ?, photo_at = ? WHERE id = ?").run(photo.photo_type, new Date().toISOString(), id);

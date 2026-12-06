@@ -9,6 +9,7 @@ struct MacShoppingView: View {
     var planner: Planner
     @State private var showDone = false
     @State private var pane = ShoppingPane.list
+    @State private var showRarely = false
     @State private var reasonsFor: Item?
     @State private var viewing: Item?
     @State private var grace = Grace()
@@ -117,7 +118,7 @@ struct MacShoppingView: View {
     /// what's at home; Add puts the rest on the list for its meals.
     @ViewBuilder private var usualSections: some View {
         if let usual = planner.usual, !usual.items.isEmpty {
-            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list.")
+            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list. Right-click an item that rarely runs out to check it only every 4 weeks.")
                 .textRole(.footnote).foregroundStyle(ThemeColor.dim)
                 .padding(.top, Space.m).padding(.horizontal, Space.xs)
             ForEach(usual.groups) { group in
@@ -129,16 +130,40 @@ struct MacShoppingView: View {
                 }
                 .padding(.top, Space.l).padding(.bottom, Space.s).padding(.horizontal, Space.xs)
                 RowGroup {
-                    ForEach(group.items) { item in
-                        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
-                            Task { await planner.addToList(item); await store.sync() }
-                        }
+                    ForEach(group.items) { item in usualRow(item) }
+                }
+            }
+            if usual.left > 0 {
+                AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
+                    .padding(.top, Space.l).padding(.horizontal, Space.xs)
+            }
+            if let added = planner.lastAdded, !added.isEmpty {
+                UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
+                    Task { await planner.undoAddAll(); await store.sync() }
+                } onDismiss: { planner.dismissAdded() }
+                .padding(.top, Space.m)
+                .enters(from: .bottom)
+            }
+            if !usual.notDue.isEmpty {
+                CollapsibleSectionLabel("Rarely runs out", count: usual.notDue.count, isExpanded: $showRarely)
+                    .padding(.top, Space.l).padding(.horizontal, Space.xs)
+                if showRarely {
+                    RowGroup {
+                        ForEach(usual.notDue) { item in usualRow(item) }
                     }
                 }
             }
         } else {
             EmptyState("No usual week yet", systemImage: "cart", message: planner.error ?? "It fills in from the meals of your usual day.")
                 .padding(.top, Space.xl)
+        }
+    }
+
+    private func usualRow(_ item: UsualItem) -> some View {
+        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+            Task { await planner.addToList(item); await store.sync() }
+        } onRarely: { rarely in
+            Task { await planner.setRarely(item, rarely) }
         }
     }
 

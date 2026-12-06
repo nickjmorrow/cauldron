@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { productPhotosEnabled, queueProductPhoto } from "./product-photos.ts";
 import { SECTIONS } from "./sections.ts";
 import { storeMapText } from "./store-map.ts";
+import { addAllUnticked } from "./usual-week.ts";
 import { addItem, cleanAisle, finishLookup, guessedItems, markLookingUp, type ItemChange, type ShoppingItem } from "./shopping.ts";
 
 const run = promisify(execFile);
@@ -114,7 +115,15 @@ export function lookUpGuessed(ask: AskAisle = askClaude): number {
 // Adds an item and, when its aisle is only a guess, starts looking up the store's aisle in the background.
 // An item with no photo also gets the picture of the product it names, found on the web (lib/product-photos.ts).
 export function addAndLookUp(change: ItemChange & { name: string }): ShoppingItem {
-  const item = addItem(change, { lookUp: lookupsEnabled() });
+  return followUp(addItem(change, { lookUp: lookupsEnabled() }));
+}
+
+// The usual week's "Add all unticked" (lib/usual-week.ts), with the same lookups and photos as one Add.
+export function addAllAndLookUp(week: string): ShoppingItem[] {
+  return addAllUnticked(week, { lookUp: lookupsEnabled() }).map(followUp);
+}
+
+function followUp(item: ShoppingItem): ShoppingItem {
   if (item.looking) void lookUp(item.id, item.name);
   if (!item.photo && productPhotosEnabled()) void queueProductPhoto(item.id, item.name);
   return item;

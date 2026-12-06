@@ -671,6 +671,9 @@ p.error { color: var(--bad); }
 .usual-week .shop-list li.usual-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-height: 52px; }
 .usual-week .shop-list li.usual-row + li { border-top: 1px solid var(--line); }
 .usual-week li.usual-row.done .shop-name { color: var(--faint); text-decoration: line-through; }
+.usual-week button.usual-rarely { font-size: 13px; padding: 2px 0; align-self: flex-start; }
+.usual-week button.usual-rarely[aria-pressed="true"] { color: var(--fg); text-decoration: none; }
+.usual-added { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; }
 .part-times { font-size: 13px; margin: 2px 0 4px; }
 .times-form input { width: 5em; }
 

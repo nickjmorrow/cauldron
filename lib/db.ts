@@ -286,6 +286,15 @@ CREATE TABLE IF NOT EXISTS usual_have (
   ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
   PRIMARY KEY (week, ingredient_id)
 );
+-- A usual-week ingredient put on the shopping list (from the usual week, or any add that names the ingredient), by the
+-- week it was added. Together with usual_have it says when each ingredient was last confirmed (at home, or bought), so
+-- one checked only every few weeks (ingredients.check_every_weeks) knows when it's due again. Deleting the shopping
+-- item takes its row with it, so undoing an add undoes the confirmation.
+CREATE TABLE IF NOT EXISTS usual_added (
+  item_id INTEGER PRIMARY KEY REFERENCES shopping_items(id) ON DELETE CASCADE,
+  ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
+  week TEXT NOT NULL CHECK (week GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+);
 -- The meals a shopping item is bought for, by id; any other reason ("Later", "a party") is in shopping_items.reasons.
 CREATE TABLE IF NOT EXISTS shopping_item_meals (
   item_id INTEGER NOT NULL REFERENCES shopping_items(id) ON DELETE CASCADE,
@@ -447,6 +456,11 @@ function migrate(db: DatabaseSync) {
   // bought: 0 for what comes from the tap rather than a shop (water), so the usual week leaves it off.
   if (!(db.prepare("PRAGMA table_info(ingredients)").all() as { name: string }[]).some((c) => c.name === "bought")) {
     db.exec("ALTER TABLE ingredients ADD COLUMN bought INTEGER NOT NULL DEFAULT 1 CHECK (bought IN (0, 1));");
+  }
+  // check_every_weeks: how often the usual week asks about an ingredient. 1 = every week; more for what rarely runs
+  // out (oil, salt, spices), which then shows only once that many weeks have passed since it was last confirmed.
+  if (!(db.prepare("PRAGMA table_info(ingredients)").all() as { name: string }[]).some((c) => c.name === "check_every_weeks")) {
+    db.exec("ALTER TABLE ingredients ADD COLUMN check_every_weeks INTEGER NOT NULL DEFAULT 1 CHECK (check_every_weeks BETWEEN 1 AND 52);");
   }
   // reasons: what an item is for besides meals (JSON list of words). ingredient_id: the ingredient it was added for
   // from the usual week, so the usual week can tell it's on the list.
