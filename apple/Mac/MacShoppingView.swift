@@ -8,7 +8,7 @@ struct MacShoppingView: View {
     var store: Store
     var planner: Planner
     @State private var showDone = false
-    @State private var showUsual = false
+    @State private var pane = ShoppingPane.list
     @State private var reasonsFor: Item?
     @State private var viewing: Item?
     @State private var grace = Grace()
@@ -36,23 +36,12 @@ struct MacShoppingView: View {
             ScrollView {
                 // Plain headings that scroll with the list (a List pins them under the title bar).
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(groups) { group in
-                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                            SectionLabel(group.title)
-                            if let holds = group.aisleHolds {
-                                Text(holds).textRole(.fine).foregroundStyle(ThemeColor.faint).lineLimit(1)
-                            }
-                        }
-                            .padding(.top, Space.l).padding(.bottom, Space.s).padding(.horizontal, Space.xs)
-                        card(group.items, inPlace: true)
-                    }
-                    if let usual = planner.usual, !usual.items.isEmpty { usualSection(usual) }
-                    if !doneItems.isEmpty { doneSection }
+                    if pane == .usual { usualSections } else { listSections }
                 }
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
             .overlay {
-                if groups.isEmpty && doneItems.isEmpty {
+                if pane == .list && groups.isEmpty && doneItems.isEmpty {
                     EmptyList(list: store.list, focus: focus, hint: "Add an item above.")
                 }
             }
@@ -87,8 +76,9 @@ struct MacShoppingView: View {
     private var topBar: some View {
         let open = groups.reduce(0) { $0 + $1.items.filter { !$0.done }.count }
         return VStack(alignment: .leading, spacing: Space.s) {
+            SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
             MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
-            if !store.list.chips.isEmpty || focus != nil {
+            if pane == .list && (!store.list.chips.isEmpty || focus != nil) {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
                     // This pane already pads its content, so the bar adds no gutter of its own.
                     .filterBarGutter(0)
@@ -101,6 +91,21 @@ struct MacShoppingView: View {
         .padding(.horizontal, Space.l).padding(.vertical, Space.m)
     }
 
+    /// The list to buy: the aisles, then Done.
+    @ViewBuilder private var listSections: some View {
+        ForEach(groups) { group in
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                SectionLabel(group.title)
+                if let holds = group.aisleHolds {
+                    Text(holds).textRole(.fine).foregroundStyle(ThemeColor.faint).lineLimit(1)
+                }
+            }
+            .padding(.top, Space.l).padding(.bottom, Space.s).padding(.horizontal, Space.xs)
+            card(group.items, inPlace: true)
+        }
+        if !doneItems.isEmpty { doneSection }
+    }
+
     /// One group's rows on a rounded card, with hairlines between rows.
     private func card(_ items: [Item], inPlace: Bool = false) -> some View {
         RowGroup {
@@ -108,24 +113,32 @@ struct MacShoppingView: View {
         }
     }
 
-    /// "Usual week", folded under the list: what the usual meals use in a week, by aisle, to check the fridge
-    /// against before a trip. Tick what's at home; Add puts the rest on the list for its meals.
-    private func usualSection(_ usual: UsualWeek) -> some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            CollapsibleSectionLabel("Usual week", count: usual.left, isExpanded: $showUsual)
-                .padding(.top, Space.l).padding(.horizontal, Space.xs)
-            if showUsual {
-                ForEach(usual.groups) { group in
-                    SectionLabel(group.title).padding(.top, Space.s).padding(.horizontal, Space.xs)
-                    RowGroup {
-                        ForEach(group.items) { item in
-                            UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
-                                Task { await planner.addToList(item); await store.sync() }
-                            }
+    /// The usual week: what the usual meals use in a week, by aisle, to check the fridge against before a trip. Tick
+    /// what's at home; Add puts the rest on the list for its meals.
+    @ViewBuilder private var usualSections: some View {
+        if let usual = planner.usual, !usual.items.isEmpty {
+            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list.")
+                .textRole(.footnote).foregroundStyle(ThemeColor.dim)
+                .padding(.top, Space.m).padding(.horizontal, Space.xs)
+            ForEach(usual.groups) { group in
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    SectionLabel(group.title)
+                    if !group.holds.isEmpty {
+                        Text(group.holds).textRole(.fine).foregroundStyle(ThemeColor.faint).lineLimit(1)
+                    }
+                }
+                .padding(.top, Space.l).padding(.bottom, Space.s).padding(.horizontal, Space.xs)
+                RowGroup {
+                    ForEach(group.items) { item in
+                        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+                            Task { await planner.addToList(item); await store.sync() }
                         }
                     }
                 }
             }
+        } else {
+            EmptyState("No usual week yet", systemImage: "cart", message: planner.error ?? "It fills in from the meals of your usual day.")
+                .padding(.top, Space.xl)
         }
     }
 

@@ -81,6 +81,19 @@ struct UsualWeek: Codable, Hashable {
 }
 
 /// The next two prep days from today. `week` is the first one's Sunday.
+/// What the Shopping screen shows: the list to buy, or the usual week (what the usual meals use in a week, to check
+/// the fridge against). A switch at the top of Shopping on iPhone and Mac.
+enum ShoppingPane: Hashable, CaseIterable {
+    case list, usual
+
+    var label: String {
+        switch self {
+        case .list: "To buy"
+        case .usual: "Usual week"
+        }
+    }
+}
+
 struct PrepWeek: Codable, Hashable {
     var week: String
     var today: String
@@ -143,7 +156,7 @@ final class Planner {
             week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(Write(method: "GET", path: "/api/prep/week")))
             error = nil
         } catch {
-            self.error = "Can't reach the server, so this may be out of date."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so this may be out of date.")
         }
     }
 
@@ -154,13 +167,9 @@ final class Planner {
         do {
             week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(Write(method: "PUT", path: "/api/prep/week", body: body)))
             error = nil
-        } catch let refused as Refused {
-            // The server said no (a frozen batch already partly thawed can't be unmade): show its reason.
-            setDone(task.key, on: day.date, !done)
-            self.error = refused.message
         } catch {
             setDone(task.key, on: day.date, !done)
-            self.error = "Can't reach the server, so that tick wasn't saved."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so that tick wasn't saved.")
         }
     }
 
@@ -177,7 +186,7 @@ final class Planner {
         do {
             usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "GET", path: "/api/shopping/usual")))
         } catch {
-            self.error = "Can't reach the server, so the usual week may be out of date."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so the usual week may be out of date.")
         }
     }
 
@@ -190,7 +199,7 @@ final class Planner {
             usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
         } catch {
             setUsual(item.id) { $0.have = !have }
-            self.error = "Can't reach the server, so that tick wasn't saved."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so that tick wasn't saved.")
         }
     }
 
@@ -204,7 +213,7 @@ final class Planner {
             await loadUsual()
         } catch {
             setUsual(item.id) { $0.onList = false }
-            self.error = "Can't reach the server, so \(item.name) wasn't added."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so \(item.name) wasn't added.")
         }
     }
 
@@ -225,7 +234,7 @@ final class Planner {
             supplements = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "GET", path: "/api/supplements"))).supplements
             error = nil
         } catch {
-            self.error = "Can't reach the server, so this may be out of date."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so this may be out of date.")
         }
     }
 
@@ -241,7 +250,7 @@ final class Planner {
             error = nil
         } catch {
             if let j = supplements.firstIndex(where: { $0.id == id }) { supplements[j] = before }
-            self.error = (error as? Refused)?.message ?? "Can't reach the server, so that change wasn't saved."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so that change wasn't saved.")
         }
     }
 }

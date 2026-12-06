@@ -33,6 +33,19 @@ struct Refused: Error {
     var message: String
 }
 
+/// What to tell him when a call fails. The server's own refusal says why; an answer this app can't read means the app
+/// is older than the server (a field it needs was renamed or removed), which no retry fixes, so it says to update the
+/// app; only a real network failure is "can't reach the server".
+enum Failure {
+    static let outdated = "This copy of Cauldron is older than the server and can't read its answer: install the latest build."
+
+    static func message(_ error: Error, unreachable: String) -> String {
+        if let refused = error as? Refused { return refused.message }
+        if error is DecodingError { return outdated }
+        return unreachable
+    }
+}
+
 struct API {
     var base: URL
 

@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, rmSync } from "node:fs";
+
+// The iPhone, Watch and Mac apps decode the API's JSON into Swift structs, and a struct's non-optional field must be in
+// every answer or the whole decode fails (the app then can't show the screen at all). This reads those fields from
+// the Swift source and checks each API answer the apps read still has them, so renaming or removing one fails here
+// before an older installed app breaks. Adding fields is always safe. Own database, made-up data only.
+const FILE = "data/test-native-contract.db";
+process.env.CAULDRON_DB = FILE;
+const { getDb } = await import("./db.ts");
+const { parseComponent, saveComponent } = await import("./components.ts");
+const { getOnlyDay } = await import("./queries.ts");
+const { addItem } = await import("./shopping.ts");
+const { parseSupplement, saveSupplement } = await import("./supplements.ts");
+const prepRoute = await import("../app/api/prep/week/route.ts");
+const usualRoute = await import("../app/api/shopping/usual/route.ts");
+const supplementsRoute = await import("../app/api/supplements/route.ts");
+const shoppingRoute = await import("../app/api/shopping/route.ts");
+
+test.after(() => {
+  for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
+});
+
+// Every `struct Name: …Codable…` (or Decodable) in these files, with the names of its stored non-optional fields.
+function requiredFields(...files: string[]): Map<string, string[]> {
+  const structs = new Map<string, string[]>();
+  for (const file of files) {
+    let current: string | null = null;
+    let depth = 0;
+    for (const line of readFileSync(new URL(`../apple/${file}`, import.meta.url), "utf8").split("\n")) {
+      const header = line.match(/^\s*struct (\w+): [^{]*\b(Codable|Decodable)\b[^{]*\{(.*)$/);
+      // One-line structs, nested or not: `struct MealRef: Codable, Hashable { var id: Int; var name: String }`.
+      if (header?.[3].includes("}")) {
+        structs.set(
+          header[1],
+          [...header[3].matchAll(/var (\w+): ([^;}=]+)/g)].filter((m) => !m[2].trim().endsWith("?")).map((m) => m[1]),
+        );
+        continue;
+      }
+      if (header && current === null) {
+        current = header[1];
+        depth = 1;
+        structs.set(current, []);
+        continue;
+      }
+      if (current === null) continue;
+      const stored = depth === 1 && line.match(/^\s*var (\w+): ([^={]+?)(\s*=.*)?$/);
+      if (stored && !stored[2].trim().endsWith("?")) structs.get(current)!.push(stored[1]);
+      depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
+      if (depth <= 0) current = null;
+    }
+  }
+  return structs;
+}
+
+const fields = requiredFields("Planner/Planner.swift", "Shared/Models.swift");
+const has = (struct: string, objects: unknown[]) => {
+  const needed = fields.get(struct);
+  assert.ok(needed && needed.length > 0, `found ${struct}'s fields in the Swift source`);
+  assert.ok(objects.length > 0, `the answer has at least one ${struct} to check`);
+  for (const o of objects) for (const f of needed) assert.ok(f in (o as object), `${struct}.${f} is in the API's answer (the apps can't decode it without)`);
+};
+const json = async (r: Response) => (await r.json()) as Record<string, any>;
+
+// Made-up data: one meal eaten every day, made ahead as a component, one supplement, one shopping item.
+const db = getDb();
+const id = (sql: string, ...args: (string | number)[]) => Number(db.prepare(sql).run(...args).lastInsertRowid);
+const oats = id("INSERT INTO ingredients (name, serving, status, aisle) VALUES ('Rolled oats', '100 g', 'approved', '7')");
+const porridge = id("INSERT INTO meals (name, status) VALUES ('Porridge', 'approved')");
+db.prepare("INSERT INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, 0.6)").run(porridge, oats);
+const breakfast = id("INSERT INTO day_slots (day_id, name, position) VALUES (?, 'Breakfast', 0)", getOnlyDay().id);
+db.prepare("INSERT INTO slot_options (slot_id, meal_id, part) VALUES (?, ?, 0)").run(breakfast, porridge);
+const component = parseComponent({
+  name: "Porridge jars",
+  kind: "other",
+  method: "fill_jars",
+  perContainer: 1,
+  container: "jar",
+  keepsDays: 4,
+  ingredients: [{ ingredientId: oats, qty: 0.6 }],
+  meals: [{ mealId: porridge, servings: 1 }],
+});
+if ("error" in component) throw new Error(component.error);
+saveComponent(component);
+const supplement = parseSupplement({ name: "Vitamin C", amount: "500 mg", status: "taking" });
+if ("error" in supplement) throw new Error(supplement.error);
+saveSupplement(supplement);
+addItem({ name: "Lemons", qty: "2" });
+
+test("prep (GET /api/prep/week) has every field the apps need", async () => {
+  const week = await json(await prepRoute.GET());
+  has("PrepWeek", [week]);
+  has("PrepDay", week.days);
+  has(
+    "PrepTask",
+    week.days.flatMap((d: any) => d.tasks),
+  );
+  has(
+    "PrepGroup",
+    week.days.flatMap((d: any) => d.groups),
+  );
+});
+
+test("the usual week (GET /api/shopping/usual) has every field the apps need", async () => {
+  const usual = await json(await usualRoute.GET());
+  has("UsualWeek", [usual]);
+  has("UsualGroup", usual.groups);
+  has(
+    "UsualItem",
+    usual.groups.flatMap((g: any) => g.items),
+  );
+  has(
+    "MealRef",
+    usual.groups.flatMap((g: any) => g.items.flatMap((i: any) => i.meals)),
+  );
+});
+
+test("supplements (GET /api/supplements) have every field the apps need", async () => {
+  has("Supplement", (await json(await supplementsRoute.GET())).supplements);
+});
+
+test("the shopping list (GET /api/shopping) has every field the apps need", async () => {
+  const list = await json(await shoppingRoute.GET());
+  has("ShoppingList", [list]);
+  has("ItemGroup", list.groups);
+  has(
+    "Item",
+    list.groups.flatMap((g: any) => g.items),
+  );
+});
+
+test("the field reader finds what it should", () => {
+  assert.deepEqual(fields.get("MealRef"), ["id", "name"]);
+  assert.ok(fields.get("PrepTask")!.includes("key") && !fields.get("PrepTask")!.includes("group"), "optional fields aren't required");
+  assert.ok(fields.get("Item")!.includes("qty"), "a field with a default value is still required by a synthesized decoder");
+});

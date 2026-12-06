@@ -79,7 +79,7 @@ final class Store {
             try await api.deletePhoto(id)
             await sync()
         } catch {
-            self.error = "Can't reach the server, so the photo wasn't removed."
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so the photo wasn't removed.")
         }
     }
 
@@ -171,7 +171,7 @@ final class Store {
         } catch is Refused {
             error = "The server answered with an error."
         } catch is DecodingError {
-            error = "The server sent something unexpected."
+            error = Failure.outdated
         } catch {
             self.error = "Can't reach the server."
         }

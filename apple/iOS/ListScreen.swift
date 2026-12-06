@@ -8,7 +8,7 @@ struct ListScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showDone = false
-    @State private var showUsual = false
+    @State private var pane = ShoppingPane.list
     @State private var reasonsFor: Item?        // the item whose reasons are being picked
     @State private var grace = Grace()
     @State private var layout: Layout?          // where items sat when the list last settled: check-offs stay put till then
@@ -24,32 +24,18 @@ struct ListScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                if !store.list.chips.isEmpty || focus != nil {
-                    ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-                ForEach(store.list.visibleGroups(focus: focus, keeping: layout)) { group in
-                    Section {
-                        ForEach(group.items) { item in row(item, inPlace: true) }
-                    } header: {
-                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                            SectionLabel(group.title)
-                            if let holds = group.aisleHolds {
-                                Text(holds).textRole(.fine).foregroundStyle(ThemeColor.faint).textCase(nil).lineLimit(1)
-                            }
-                        }
-                    }
-                }
-                if let usual = planner.usual, !usual.items.isEmpty { usualSection(usual) }
-                if !doneItems.isEmpty { doneSection }
+                SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: Space.s, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                if pane == .usual { usualSections } else { listSections }
             }
             .listStyle(.insetGrouped)
             .listSurface()
             .rowsInList()
             .scrollDismissesKeyboard(.interactively)
             .overlay {
-                if store.list.visibleGroups(focus: focus, keeping: layout).isEmpty && doneItems.isEmpty {
+                if pane == .list && store.list.visibleGroups(focus: focus, keeping: layout).isEmpty && doneItems.isEmpty {
                     EmptyList(list: store.list, focus: focus, hint: "Add an item below.")
                 }
             }
@@ -106,6 +92,28 @@ struct ListScreen: View {
     }
 
     private var doneItems: [Item] { store.list.doneSection(keeping: layout) }
+
+    /// The list to buy: reason chips, the aisles, then Done.
+    @ViewBuilder private var listSections: some View {
+        if !store.list.chips.isEmpty || focus != nil {
+            ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+        ForEach(store.list.visibleGroups(focus: focus, keeping: layout)) { group in
+            Section {
+                ForEach(group.items) { item in row(item, inPlace: true) }
+            } header: {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    SectionLabel(group.title)
+                    if let holds = group.aisleHolds {
+                        Text(holds).textRole(.fine).foregroundStyle(ThemeColor.faint).textCase(nil).lineLimit(1)
+                    }
+                }
+            }
+        }
+        if !doneItems.isEmpty { doneSection }
+    }
 
     /// Moves the crossed-out items to Done: the list takes its sorted shape again.
     private func settle() {
@@ -193,13 +201,17 @@ struct ListScreen: View {
         .layoutPriority(1)
     }
 
-    /// "Usual week", folded under the list: what the usual meals use in a week, by aisle, to check the fridge
-    /// against before a trip. Tick what's at home; Add puts the rest on the list for its meals.
-    private func usualSection(_ usual: UsualWeek) -> some View {
-        Section {
-            if showUsual {
-                ForEach(usual.groups) { group in
-                    Text(group.title).textRole(.caption, weight: .semibold).foregroundStyle(ThemeColor.dim).listRowBackground(ThemeColor.card.view)
+    /// The usual week: what the usual meals use in a week, by aisle, to check the fridge against before a trip. Tick
+    /// what's at home; Add puts the rest on the list for its meals.
+    @ViewBuilder private var usualSections: some View {
+        if let usual = planner.usual, !usual.items.isEmpty {
+            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list.")
+                .textRole(.footnote).foregroundStyle(ThemeColor.dim)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.xs))
+                .listRowSeparator(.hidden)
+            ForEach(usual.groups) { group in
+                Section {
                     ForEach(group.items) { item in
                         UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
                             Task { await planner.addToList(item); await store.sync() }
@@ -207,14 +219,21 @@ struct ListScreen: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.m))
                         .listRowBackground(ThemeColor.card.view)
                     }
+                } header: {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        SectionLabel(group.title)
+                        if !group.holds.isEmpty {
+                            Text(group.holds).textRole(.fine).foregroundStyle(ThemeColor.faint).textCase(nil).lineLimit(1)
+                        }
+                    }
                 }
             }
-        } header: {
-            CollapsibleSectionLabel("Usual week", count: usual.left, isExpanded: $showUsual).textCase(nil)
+        } else {
+            EmptyState("No usual week yet", systemImage: "cart", message: planner.error ?? "It fills in from the meals of your usual day.")
+                .listRowBackground(Color.clear)
         }
     }
 
-    /// "Done 12", folded; open, the checked-off items and a way to clear them.
     private var doneSection: some View {
         Section {
             if showDone {
