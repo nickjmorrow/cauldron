@@ -12,7 +12,7 @@ struct CauldronWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WatchList(store: store).themeOnly(.cauldron).checkBoxStyle(.done)
+            WatchList(store: store).themeOnly(.cauldron).checkBoxStyle(.cauldronTick())
         }
     }
 }

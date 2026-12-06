@@ -19,7 +19,7 @@ struct CauldronMacApp: App {
             MainView(store: store, planner: planner)
                 .sharedTheme(.cauldron)
                 // Every tick is a to-do's square tick (Cauldron's check boxes are square).
-                .checkBoxStyle(.done)
+                .checkBoxStyle(.cauldronTick())
                 .frame(minWidth: 760, minHeight: 520)
         }
         .commands {

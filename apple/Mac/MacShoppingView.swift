@@ -122,7 +122,7 @@ struct MacShoppingView: View {
     private func row(_ stored: Item, inPlace: Bool = false) -> some View {
         let item = grace.shown(stored)
         return ListRowFrame {
-            Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckBoxMark(isOn: item.done).checkBoxStyle(.done(size: checkSize)) }
+            Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckBoxMark(isOn: item.done).checkBoxStyle(.cauldronTick(size: checkSize)) }
                 .buttonStyle(.pressable)
                 .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
             // One line across the row: the name with what it's for beside it, amount and note, then lookup and photo.
@@ -144,7 +144,7 @@ struct MacShoppingView: View {
                         ReasonPicker(title: "\(stored.name) is for", known: store.list.knownReasons, picked: stored.reasons) { store.setReasons(stored.id, $0) }
                             .frame(width: 300, height: 380)
                             .sharedTheme(.cauldron)
-                            .checkBoxStyle(.done)
+                            .checkBoxStyle(.cauldronTick())
                     }
             }
             let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -246,7 +246,7 @@ private struct MacAddBar: View {
             }
             .help("What it's for: meals, an occasion, any reason")
             .popover(isPresented: $picking, arrowEdge: .bottom) {
-                ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }.frame(width: 300, height: 380).sharedTheme(.cauldron).checkBoxStyle(.done)
+                ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }.frame(width: 300, height: 380).sharedTheme(.cauldron).checkBoxStyle(.cauldronTick())
             }
             Button("Add", action: submit).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
                 .buttonStyle(.primary(compact: true))
