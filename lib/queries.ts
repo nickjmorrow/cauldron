@@ -5,6 +5,7 @@ import { goalTargetRows, type Goal, type Profile } from "./calculators.ts";
 import type { VersionKey } from "./versions.ts";
 import { chosenOptions, partKey } from "./chosen.ts";
 import { resolveVersion, type Adjustment, type OptionAdjust } from "./resolve.ts";
+import { timesByOption } from "./week.ts";
 
 export type Status = "proposed" | "approved";
 export type Ingredient = {
@@ -64,7 +65,8 @@ export function listMeals(): MealWithTotals[] {
   return ids.map((r) => getMeal(r.id)!);
 }
 
-export type SlotOption = { optionId: number; meal: MealWithTotals; isPlanned: boolean; adjust?: OptionAdjust };
+// timesPerWeek: how many times a week it's eaten, as stored (null = an equal share of its part; lib/week.ts).
+export type SlotOption = { optionId: number; meal: MealWithTotals; isPlanned: boolean; timesPerWeek?: number | null; adjust?: OptionAdjust };
 // A part is one thing eaten in the slot; several options in a part are variations of it. name: what the part is
 // called ("Sauce"), when it has been given one.
 export type Part = { part: number; name?: string; options: SlotOption[] };
@@ -82,9 +84,9 @@ function loadSlots(dayId: number): Slot[] {
   const slots = db.prepare("SELECT id, name FROM day_slots WHERE day_id = ? ORDER BY position, id").all(dayId) as { id: number; name: string }[];
   return slots.map((s) => {
     const parts = new Map<number, SlotOption[]>();
-    for (const o of db.prepare("SELECT id, meal_id, is_planned, part FROM slot_options WHERE slot_id = ? ORDER BY part, id").all(s.id) as Row[]) {
+    for (const o of db.prepare("SELECT id, meal_id, is_planned, part, times_per_week FROM slot_options WHERE slot_id = ? ORDER BY part, id").all(s.id) as Row[]) {
       const list = parts.get(o.part as number) ?? [];
-      list.push({ optionId: o.id as number, meal: getMeal(o.meal_id as number)!, isPlanned: !!o.is_planned });
+      list.push({ optionId: o.id as number, meal: getMeal(o.meal_id as number)!, isPlanned: !!o.is_planned, timesPerWeek: o.times_per_week as number | null });
       parts.set(o.part as number, list);
     }
     const names = new Map((db.prepare("SELECT part, name FROM slot_part_names WHERE slot_id = ?").all(s.id) as { part: number; name: string }[]).map((r) => [r.part, r.name]));
@@ -161,15 +163,16 @@ export function describeSlot(slot: Slot): string {
   return slot.parts.map((p) => p.options.map((o) => o.meal.name).join(" / ")).join(" + ");
 }
 
-// Totals for a day given a choice of option per part (keyed by partKey); defaults to the planned one.
-// The typical day: every variation of a meal eaten equally often, so each part counts as the average of its options.
+// The typical day: a seventh of the usual week, each option counted as often as it's eaten (lib/week.ts).
 export function averageTotals(slots: Slot[]): Nutrients {
+  const times = timesByOption(slots);
   const total: Record<string, number> = {};
   for (const slot of slots)
-    for (const part of slot.parts) {
-      if (!part.options.length) continue;
-      for (const option of part.options) for (const [k, v] of Object.entries(option.meal.totals)) total[k] = (total[k] ?? 0) + (v as number) / part.options.length;
-    }
+    for (const part of slot.parts)
+      for (const option of part.options) {
+        const share = (times.get(option.optionId) ?? 0) / 7;
+        for (const [k, v] of Object.entries(option.meal.totals)) total[k] = (total[k] ?? 0) + (v as number) * share;
+      }
   return total as Nutrients;
 }
 

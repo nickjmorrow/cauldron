@@ -9,6 +9,8 @@ import { ReasonChips } from "./reason-chips.tsx";
 import { ReasonEditor } from "./reason-editor.tsx";
 import { ShopRow } from "./shop-row.tsx";
 import { Tidy } from "./kept.tsx";
+import { UsualWeekSection } from "./usual.tsx";
+import { usualWeek } from "../../lib/usual-week.ts";
 import { addShoppingItem, clearShoppingDone, removeShoppingItem, setShoppingAisle } from "../actions.ts";
 
 // What an item is for: the known reasons as checkboxes, and a field for a new one (several, with commas).
@@ -148,6 +150,7 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
           </ul>
         </section>
       ))}
+      <UsualWeekSection usual={usualWeek()} />
       {done.length > 0 && (
         <details className="fold-card shop-done">
           <summary>

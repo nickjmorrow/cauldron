@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS shopping_items (
   photo_at TEXT NOT NULL DEFAULT '',   -- when it was last set, so clients can tell a new photo from a cached one
   aisle_from TEXT NOT NULL DEFAULT '', -- where the aisle came from: 'you', 'remembered', 'store' (looked up), 'guess', or ''
   lookup INTEGER NOT NULL DEFAULT 0,   -- 1 while the store's aisle is being looked up
-  meals TEXT NOT NULL DEFAULT '[]'     -- JSON list of the meals or other reasons it's bought for
+  meals TEXT NOT NULL DEFAULT '[]'     -- no longer used: what it's for is in shopping_item_meals and reasons
 );
 -- What a part of a slot is called ("Sauce"): the parts of a slot are eaten together, the meals in a part are swaps.
 CREATE TABLE IF NOT EXISTS slot_part_names (
@@ -220,6 +220,62 @@ CREATE TABLE IF NOT EXISTS prep_done (
   week TEXT NOT NULL,
   key TEXT NOT NULL,
   PRIMARY KEY (week, key)
+);
+-- Something made ahead and eaten in typical meals (lib/components.ts): a roast, a sauce, a pot of grain. kind is what
+-- it is in a meal, so prep can be grouped by it. method says what's done to make it; the step's words are written
+-- from it and the amounts. scales = 1: made in whatever amount the coming days need; 0: the recipe makes a fixed batch
+-- of batch_servings. per_container: servings in one jar or container (null = not portioned). makes_ingredient_id:
+-- the ingredient this batch is, when meals list it as one ingredient (a sauce): shopping expands it into what it's
+-- made of. keeps_days: days it stays good in the fridge (0 = not known). freezes = 1: it's kept in the freezer in
+-- portions when a batch outlasts keeps_days. oven_f and minutes come from the recipe when it says.
+CREATE TABLE IF NOT EXISTS components (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  kind TEXT NOT NULL CHECK (kind IN ('meat','vegetable','starch','sauce','other')),
+  method TEXT NOT NULL CHECK (method IN ('roast','brown','bake','cook','grain','shake_jar','fill_jars')),
+  scales INTEGER NOT NULL DEFAULT 1 CHECK (scales IN (0, 1)),
+  batch_servings REAL CHECK (batch_servings IS NULL OR batch_servings > 0),
+  per_container REAL CHECK (per_container IS NULL OR per_container > 0),
+  container TEXT NOT NULL DEFAULT 'container' CHECK (container IN ('jar','container','bag')),
+  makes_ingredient_id INTEGER UNIQUE REFERENCES ingredients(id) ON DELETE SET NULL,
+  keeps_days INTEGER NOT NULL DEFAULT 0 CHECK (keeps_days BETWEEN 0 AND 365),
+  freezes INTEGER NOT NULL DEFAULT 0 CHECK (freezes IN (0, 1)),
+  oven_f INTEGER CHECK (oven_f IS NULL OR oven_f BETWEEN 200 AND 550),
+  minutes INTEGER CHECK (minutes IS NULL OR minutes BETWEEN 1 AND 600),
+  CHECK (scales = 1 OR batch_servings IS NOT NULL)
+);
+-- What one serving of a component is made of: qty in the ingredient's own servings (0.8 of "100 g" = 80 g).
+CREATE TABLE IF NOT EXISTS component_ingredients (
+  component_id INTEGER NOT NULL REFERENCES components(id) ON DELETE CASCADE,
+  ingredient_id INTEGER NOT NULL REFERENCES ingredients(id),
+  qty REAL NOT NULL CHECK (qty > 0),
+  position INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (component_id, ingredient_id)
+);
+-- Which meals a component is in, and how many of its servings one serving of the meal takes.
+CREATE TABLE IF NOT EXISTS meal_components (
+  meal_id INTEGER NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+  component_id INTEGER NOT NULL REFERENCES components(id) ON DELETE CASCADE,
+  servings REAL NOT NULL DEFAULT 1 CHECK (servings > 0),
+  PRIMARY KEY (meal_id, component_id)
+);
+-- The usual week's ingredients already at home, ticked while walking the fridge (lib/usual-week.ts). week is the
+-- date of that week's Sunday, so each week starts with nothing ticked.
+CREATE TABLE IF NOT EXISTS usual_have (
+  week TEXT NOT NULL,
+  ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
+  PRIMARY KEY (week, ingredient_id)
+);
+-- The meals a shopping item is bought for, by id; any other reason ("Later", "a party") is in shopping_items.reasons.
+CREATE TABLE IF NOT EXISTS shopping_item_meals (
+  item_id INTEGER NOT NULL REFERENCES shopping_items(id) ON DELETE CASCADE,
+  meal_id INTEGER NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+  PRIMARY KEY (item_id, meal_id)
+);
+-- Data moves that have run, so each runs once however often the server starts.
+CREATE TABLE IF NOT EXISTS migrations (
+  name TEXT PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS usda_cache (
   key TEXT PRIMARY KEY,
@@ -356,6 +412,55 @@ function migrate(db: DatabaseSync) {
   if (!placements.some((c) => c.name === "status")) {
     db.exec("ALTER TABLE ingredient_locations ADD COLUMN status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('proposed','approved'));");
   }
+  // How many times a week an option of the base day is eaten (lib/week.ts). NULL = an equal share of the days the
+  // part's other options leave, which is how every option was counted before this column.
+  if (!(db.prepare("PRAGMA table_info(slot_options)").all() as { name: string }[]).some((c) => c.name === "times_per_week")) {
+    db.exec("ALTER TABLE slot_options ADD COLUMN times_per_week REAL CHECK (times_per_week IS NULL OR (times_per_week >= 0 AND times_per_week <= 21));");
+  }
+  // shop_name: what it's called on a shopping list ("Chicken thighs", not "Chicken Thigh, Meat Only, Cooked").
+  // raw_per_cooked: grams bought and handled raw per gram eaten cooked, for foods counted cooked (1.3 for chicken).
+  const ingredientsNow = db.prepare("PRAGMA table_info(ingredients)").all() as { name: string }[];
+  if (!ingredientsNow.some((c) => c.name === "shop_name")) {
+    db.exec(`ALTER TABLE ingredients ADD COLUMN shop_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE ingredients ADD COLUMN raw_per_cooked REAL CHECK (raw_per_cooked IS NULL OR raw_per_cooked > 0);`);
+  }
+  // reasons: what an item is for besides meals (JSON list of words). ingredient_id: the ingredient it was added for
+  // from the usual week, so the usual week can tell it's on the list.
+  const shoppingLater = db.prepare("PRAGMA table_info(shopping_items)").all() as { name: string }[];
+  if (!shoppingLater.some((c) => c.name === "reasons")) {
+    db.exec(`ALTER TABLE shopping_items ADD COLUMN reasons TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE shopping_items ADD COLUMN ingredient_id INTEGER REFERENCES ingredients(id) ON DELETE SET NULL;`);
+  }
+  migrateShoppingMealIds(db);
+}
+
+// A shopping item's reasons used to be names only (the meals column). A name that is a meal's becomes a link to
+// that meal by id; any other stays a reason in words. Runs once; the old column is left as it was.
+export function migrateShoppingMealIds(db: DatabaseSync): { unmatched: string[] } {
+  if (db.prepare("SELECT 1 FROM migrations WHERE name = 'shopping-meal-ids'").get()) return { unmatched: [] };
+  const meals = new Map((db.prepare("SELECT id, name FROM meals").all() as { id: number; name: string }[]).map((m) => [m.name.toLowerCase(), m.id]));
+  const unmatched = new Set<string>();
+  db.exec("BEGIN");
+  try {
+    for (const item of db.prepare("SELECT id, meals FROM shopping_items").all() as { id: number; meals: string }[]) {
+      const others: string[] = [];
+      for (const name of JSON.parse(item.meals) as string[]) {
+        const meal = meals.get(name.toLowerCase());
+        if (meal) db.prepare("INSERT OR IGNORE INTO shopping_item_meals (item_id, meal_id) VALUES (?, ?)").run(item.id, meal);
+        else {
+          others.push(name);
+          unmatched.add(name);
+        }
+      }
+      db.prepare("UPDATE shopping_items SET reasons = ? WHERE id = ?").run(JSON.stringify(others), item.id);
+    }
+    db.prepare("INSERT INTO migrations (name) VALUES ('shopping-meal-ids')").run();
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+  return { unmatched: [...unmatched].sort() };
 }
 
 // The supplements table has been reshaped twice (a 'suggested' status; then meal-named times, times a day, with food
@@ -381,9 +486,14 @@ export function migrateSupplements(db: DatabaseSync): void {
 // "Later" used to be a switch on the item; it's now a reason like any other, hidden until it's switched on.
 export function migrateLater(db: DatabaseSync): void {
   const later = db.prepare("SELECT id, meals FROM shopping_items WHERE later = 1").all() as { id: number; meals: string }[];
+  const hasReasons = (db.prepare("PRAGMA table_info(shopping_items)").all() as { name: string }[]).some((c) => c.name === "reasons");
   for (const row of later) {
     const meals = [...new Set([...(JSON.parse(row.meals) as string[]), "Later"])];
     db.prepare("UPDATE shopping_items SET meals = ?, later = 0 WHERE id = ?").run(JSON.stringify(meals), row.id);
+    if (hasReasons)
+      db.prepare(
+        "UPDATE shopping_items SET reasons = json_insert(reasons, '$[#]', 'Later') WHERE id = ? AND NOT EXISTS (SELECT 1 FROM json_each(reasons) WHERE value = 'Later')",
+      ).run(row.id);
   }
   if (later.length > 0) db.prepare("INSERT OR IGNORE INTO shopping_hidden (reason) VALUES ('Later')").run();
 }

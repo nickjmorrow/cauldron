@@ -2,145 +2,224 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 
-// Own database file, so the real one is never touched.
+// Own database file, so the real one is never touched. Made-up meals only.
 const FILE = "data/test-prep-week.db";
 process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
+const { listComponents, parseComponent, saveComponent, stepText, checkComponent } = await import("./components.ts");
 const { dayString, parsePrepDone, planWeek, prepWeek, setPrepDone, sundayOf } = await import("./prep-week.ts");
-type Prep = import("./prep.ts").Prep;
+const { getOnlyDay } = await import("./queries.ts");
+const { setTimesPerWeek, timesByMeal } = await import("./week.ts");
 
 test.after(() => {
   for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
 });
 
-const prep = (mealId: number, name: string, task: string, makes: number, keepsDays: number, everyDays: number, perWeek: number): Prep => ({
-  mealId,
-  name,
-  task,
-  makes,
-  keepsDays,
-  everyDays,
-  perWeek,
-  lastsDays: null,
-  suggestedDays: null,
-  runsOut: false,
-  outlastsKeeping: false,
-});
-const chicken = prep(1, "Roast Chicken", "Roast a tray", 3, 4, 4, 4);
-const rice = prep(2, "Rice", "Cook a pot", 3, 4, 7, 3);
-const stew = prep(7, "Stew", "Make a pot and freeze half", 4, 4, 7, 3);
-const dressing = prep(3, "Dressing", "Shake up a jar", 8, 30, 7, 2);
-const sauce = prep(4, "Sauce", "Cook a batch and freeze it in portions", 8, 4, 14, 2);
-const bread = prep(5, "Bread", "Bake a loaf", 8, 14, 14, 3);
-const unused = prep(6, "Cake", "Bake one", 8, 4, 7, 0);
-const all = [chicken, rice, stew, dressing, sauce, bread, unused];
+const db = getDb();
+const id = (sql: string, ...args: (string | number | null)[]) => Number(db.prepare(sql).run(...args).lastInsertRowid);
+const day = getOnlyDay().id;
+const slot = (name: string, position: number) => id("INSERT INTO day_slots (day_id, name, position) VALUES (?, ?, ?)", day, name, position);
+const ingredient = (name: string, serving = "100 g", extra: { shop?: string; rawPerCooked?: number } = {}) =>
+  id("INSERT INTO ingredients (name, serving, status, shop_name, raw_per_cooked) VALUES (?, ?, 'approved', ?, ?)", name, serving, extra.shop ?? "", extra.rawPerCooked ?? null);
+const meal = (name: string, items: [number, number][]) => {
+  const m = id("INSERT INTO meals (name, status) VALUES (?, 'approved')", name);
+  for (const [ing, qty] of items) db.prepare("INSERT INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, ?)").run(m, ing, qty);
+  return m;
+};
+const option = (s: number, m: number, part: number) => id("INSERT INTO slot_options (slot_id, meal_id, part) VALUES (?, ?, ?)", s, m, part);
 
-const tasks = (days: ReturnType<typeof planWeek>, label: string) => days.find((d) => d.label === label)!.tasks.map((t) => `${t.kind} ${t.name}`);
+// Breakfast: porridge jars or toast (one of 2). Dinner: roast fish or stew (one of 2), with herb dressing on top.
+const oats = ingredient("Rolled oats, dry", "100 g", { shop: "Rolled oats" }),
+  milk = ingredient("Oat drink", "1 cup (240 ml)"),
+  bread = ingredient("Bread", "1 slice (30 g)"),
+  fish = ingredient("White fish, cooked", "100 g", { shop: "White fish fillets", rawPerCooked: 1.25 }),
+  beans = ingredient("Beans, canned"),
+  stock = ingredient("Vegetable stock"),
+  dressing = ingredient("Herb dressing", "2 Tbsp"),
+  oil = ingredient("Olive oil"),
+  vinegar = ingredient("Vinegar", "1 tbsp (15 g)");
+const porridge = meal("Porridge Jar", [
+  [oats, 0.6],
+  [milk, 1],
+]);
+const toast = meal("Toast", [[bread, 2]]);
+const roast = meal("Roast Fish", [
+  [fish, 1.5],
+  [oil, 0.02],
+]);
+const stewMeal = meal("Bean Stew", [
+  [beans, 2],
+  [stock, 2.5],
+]);
+const herb = meal("Herb Dressing", [[dressing, 0.5]]);
+const breakfast = slot("Breakfast", 1),
+  dinner = slot("Dinner", 2);
+const porridgeOption = option(breakfast, porridge, 0);
+option(breakfast, toast, 0);
+option(dinner, roast, 0);
+const stewOption = option(dinner, stewMeal, 0);
+option(dinner, herb, 1);
+
+const component = (input: Record<string, unknown>) => {
+  const parsed = parseComponent(input);
+  if ("error" in parsed) throw new Error(parsed.error);
+  return saveComponent(parsed);
+};
+const jars = component({
+  name: "Porridge jars",
+  kind: "starch",
+  method: "fill_jars",
+  perContainer: 1,
+  container: "jar",
+  keepsDays: 4,
+  ingredients: [
+    { ingredientId: oats, qty: 0.6 },
+    { ingredientId: milk, qty: 1 },
+  ],
+  meals: [{ mealId: porridge, servings: 1 }],
+});
+const fishTray = component({
+  name: "Roast fish",
+  kind: "meat",
+  method: "roast",
+  ovenF: 425,
+  minutes: 12,
+  keepsDays: 3,
+  ingredients: [{ ingredientId: fish, qty: 1 }],
+  meals: [{ mealId: roast, servings: 1.5 }],
+});
+const stew = component({
+  name: "Bean stew",
+  kind: "meat",
+  method: "cook",
+  scales: false,
+  batchServings: 6,
+  keepsDays: 4,
+  freezes: true,
+  ingredients: [
+    { ingredientId: beans, qty: 2 },
+    { ingredientId: stock, qty: 2.5 },
+  ],
+  meals: [{ mealId: stewMeal, servings: 1 }],
+});
+const dressingJar = component({
+  name: "Herb dressing",
+  kind: "sauce",
+  method: "shake_jar",
+  scales: false,
+  batchServings: 8,
+  keepsDays: 14,
+  makesIngredientId: dressing,
+  ingredients: [
+    { ingredientId: oil, qty: 0.18 },
+    { ingredientId: vinegar, qty: 1 },
+  ],
+  meals: [{ mealId: herb, servings: 0.5 }],
+});
+
 const sunday = new Date(2026, 10, 29);
-const next = new Date(2026, 11, 6);
+const byId = (cid: number) => listComponents().find((c) => c.id === cid)!;
+const tasksOf = (days: ReturnType<typeof planWeek>, label: string) => days.find((d) => d.label === label)!.tasks;
 
 test("the week's Sunday is found from any day, in local time", () => {
   assert.equal(dayString(sundayOf(new Date(2026, 11, 5, 23, 30))), "2026-11-29");
   assert.equal(dayString(sundayOf(new Date(2026, 11, 6, 0, 5))), "2026-12-06");
 });
 
-test("prep lands on Sunday and Wednesday so every meal has what it needs", () => {
-  const days = planWeek(all, sunday);
-  assert.deepEqual(
-    days.map((d) => [d.label, d.date, d.covers]),
-    [
-      ["Sunday", "2026-11-29", "Sun–Tue"],
-      ["Wednesday", "2026-12-02", "Wed–Sat"],
-    ],
-  );
-  const both = [...tasks(days, "Sunday"), ...tasks(days, "Wednesday")];
-  // A batch that keeps only days is made on both prep days; one not in the day is left out.
-  assert.equal(both.filter((t) => t === "make Roast Chicken").length, 2);
-  assert.ok(!both.some((t) => t.includes("Cake")));
-  // So is a weekly batch that keeps 4 days, about as much as each half week eats.
-  assert.equal(both.filter((t) => t === "make Rice").length, 2);
-  assert.equal(days[0].tasks.find((t) => t.name === "Rice")!.note, "about 1 serving");
-  assert.equal(days[1].tasks.find((t) => t.name === "Rice")!.note, "about 2 servings");
-  // A weekly batch frozen in portions: made Sunday, out of the freezer on Wednesday.
-  assert.ok(tasks(days, "Sunday").includes("make Stew"));
-  assert.ok(tasks(days, "Wednesday").includes("thaw Stew"));
-  // One that keeps the week needs no freezer.
-  assert.ok(!both.includes("thaw Dressing"));
-  // Out of the freezer comes first on a prep day.
-  assert.equal(tasks(days, "Wednesday")[0].startsWith("thaw"), true);
+test("servings a week come from times a week × servings per meal, summed over the meals", () => {
+  // No times set: each of a part's options gets an equal share of 7 days.
+  assert.equal(byId(jars).perWeek, 3.5);
+  assert.equal(byId(fishTray).perWeek, 3.5 * 1.5);
+  assert.equal(byId(dressingJar).perWeek, 7 * 0.5);
+  setTimesPerWeek(porridgeOption, 5);
+  assert.equal(timesByMeal(getOnlyDay().slots).get(toast), 2, "the other option gets what's left");
+  assert.equal(byId(jars).perWeek, 5);
+  setTimesPerWeek(porridgeOption, null);
 });
 
-test("a batch made every 2 weeks lands on alternate Sundays; frozen portions come out in between", () => {
-  const made = (d: Date) => [...tasks(planWeek(all, d), "Sunday")].filter((t) => t.startsWith("make") && (t.includes("Sauce") || t.includes("Bread")));
-  // Spread over the two weeks rather than both in one.
-  assert.equal(made(sunday).length, 1);
-  assert.equal(made(next).length, 1);
-  assert.notDeepEqual(made(sunday), made(next));
-  for (const d of [sunday, next]) {
-    const days = planWeek(all, d);
-    const sauceMade = tasks(days, "Sunday").includes("make Sauce");
-    assert.equal(tasks(days, "Sunday").includes("thaw Sauce"), !sauceMade);
-    assert.ok(tasks(days, "Wednesday").includes("thaw Sauce"));
-    // Bread isn't frozen by its task, so nothing is moved for it.
-    assert.ok(!tasks(days, "Wednesday").includes("thaw Bread"));
+test("a make step says the literal action with amounts, from the method and ingredient rows", () => {
+  const sun = tasksOf(planWeek(listComponents(), sunday), "Sunday");
+  const porridgeTask = sun.find((t) => t.componentId === jars)!;
+  // 3.5 a week × 3 days / 7 = 1.5 → 2 whole servings, one jar each: 2 × 60 g oats, 2 × 240 ml oat drink.
+  assert.equal(porridgeTask.servings, 2);
+  assert.equal(porridgeTask.containers, 2);
+  assert.equal(porridgeTask.text, "Divide 120 g Rolled oats and 480 ml (2 cups) Oat drink between 2 jars (1 serving each), stir each one, close and refrigerate.");
+  assert.deepEqual(porridgeTask.amounts, ["120 g Rolled oats", "480 ml (2 cups) Oat drink"]);
+  // Fish is counted cooked; the step gives the raw weight to buy and handle. 5.25 × 3/7 = 2.25 → 3 servings of 100 g.
+  const fishTask = sun.find((t) => t.componentId === fishTray)!;
+  assert.equal(fishTask.text, "Spread 375 g White fish fillets, uncooked (about 300 g cooked) on a sheet pan and roast at 425°F for about 12 minutes.");
+  const shake = stepText(byId(dressingJar), 8);
+  assert.equal(shake, "Put 145 g Olive oil and 120 g Vinegar in a clean jar, close the lid tightly and shake hard for about 10 seconds, until it looks evenly mixed.");
+});
+
+test("every step traces to the meals that use it, with times a week", () => {
+  const days = planWeek(listComponents(), sunday);
+  for (const task of days.flatMap((d) => d.tasks)) {
+    assert.ok(task.forMeals.length > 0, `${task.name} is for some meal`);
+    for (const m of task.forMeals) {
+      const link = db.prepare("SELECT 1 FROM meal_components WHERE meal_id = ? AND component_id = ?").get(m.mealId, task.componentId);
+      assert.ok(link, `${task.name} → ${m.name} is a stored link`);
+    }
   }
-  const thaw = planWeek(all, sunday)[1].tasks.find((t) => t.name === "Sauce")!;
-  assert.equal(thaw.text, "Move from the freezer to the fridge");
-  assert.equal(thaw.note, "1 serving");
+  const fishTask = tasksOf(days, "Sunday").find((t) => t.componentId === fishTray)!;
+  assert.equal(fishTask.forText, "For Roast Fish (Dinner, 3.5 times a week, 1.5 servings each): 5.3 servings a week.");
 });
 
-test("ticks are kept per week, so a new week starts with nothing ticked", () => {
-  const db = getDb();
-  const m = Number(db.prepare("INSERT INTO meals (name, status) VALUES ('Roast Chicken', 'approved')").run().lastInsertRowid);
-  const day = Number(db.prepare("INSERT INTO days (name, position) VALUES ('Standard day', 1)").run().lastInsertRowid);
-  const slot = Number(db.prepare("INSERT INTO day_slots (day_id, name, position) VALUES (?, 'Dinner', 1)").run(day).lastInsertRowid);
-  db.prepare("INSERT INTO slot_options (slot_id, meal_id, part) VALUES (?, ?, 0)").run(slot, m);
-  db.prepare("INSERT INTO meal_prep (meal_id, task, makes, keeps_days, every_days) VALUES (?, 'Roast a tray', 3, 4, 4)").run(m);
+test("a frozen batch is thawed only while a usual meal eats it", () => {
+  // Stew: 6 servings, eaten 3.5 a week (lasts 12 days, nearest to 2 weeks), keeps 4, freezes. Made on the due
+  // Sunday (fridge 2, freeze 4) and thawed on Wednesday; the other week thawed on both days.
+  const weekA = planWeek(listComponents(), sunday),
+    weekB = planWeek(listComponents(), new Date(2026, 11, 6));
+  const stewTasks = (days: typeof weekA) => days.flatMap((d) => d.tasks.filter((t) => t.componentId === stew).map((t) => `${d.label} ${t.action} ${t.servings}`));
+  const both = [...stewTasks(weekA), ...stewTasks(weekB)].sort();
+  assert.deepEqual(both, ["Sunday make 6", "Sunday thaw 2", "Wednesday thaw 2", "Wednesday thaw 2"]);
+  const made = [...weekA, ...weekB].flatMap((d) => d.tasks).find((t) => t.componentId === stew && t.action === "make")!;
+  assert.equal(made.note, "Keep 2 servings in the fridge and freeze the other 4 in single-serving containers.");
+  // 2 weeks eat 7: the step says the batch is short rather than quietly running out.
+  assert.equal(made.warning, "A batch is 1 serving short of what 2 weeks eat: make a bigger batch, or eat it less often.");
+  // Eaten 0 times a week: no make and no thaw at all.
+  setTimesPerWeek(stewOption, 0);
+  const none = [...planWeek(listComponents(), sunday), ...planWeek(listComponents(), new Date(2026, 11, 6))].flatMap((d) => d.tasks);
+  assert.ok(!none.some((t) => t.componentId === stew));
+  setTimesPerWeek(stewOption, null);
+});
 
-  const now = new Date();
+test("prep is grouped by the kind stored on each component", () => {
+  const sun = planWeek(listComponents(), sunday)[0];
+  assert.deepEqual(
+    sun.groups.map((g) => g.title),
+    ["Meats", "Starches", "Sauces"].filter((t) => sun.tasks.some((task) => ({ Meats: "meat", Starches: "starch", Sauces: "sauce" })[t] === task.group)),
+  );
+  for (const g of sun.groups) for (const t of g.tasks) assert.equal(t.group, g.kind);
+});
+
+test("a component that disagrees with its meal says so", () => {
+  const c = byId(fishTray);
+  assert.deepEqual(c.problems, []);
+  assert.deepEqual(checkComponent({ ...c, meals: [{ ...c.meals[0], servings: 2 }] }), ["Roast Fish lists less White fish, cooked than its 2 servings of Roast fish hold."]);
+  assert.deepEqual(checkComponent({ ...byId(dressingJar), meals: [{ ...byId(dressingJar).meals[0], servings: 1 }] }), [
+    "Herb Dressing lists 0.5 servings of what Herb dressing makes, but is linked to 1.",
+  ]);
+});
+
+test("the store refuses what the model doesn't allow", () => {
+  assert.throws(() => db.prepare("INSERT INTO components (name, kind, method) VALUES ('x', 'dessert', 'roast')").run());
+  assert.throws(() => db.prepare("INSERT INTO components (name, kind, method, scales) VALUES ('y', 'meat', 'roast', 0)").run(), /CHECK/);
+  assert.throws(() => db.prepare("INSERT INTO component_ingredients (component_id, ingredient_id, qty) VALUES (?, ?, 0)").run(jars, bread), /CHECK/);
+  assert.throws(() => db.prepare("UPDATE slot_options SET times_per_week = 30 WHERE id = ?").run(porridgeOption), /CHECK/);
+  assert.match((parseComponent({ name: "z", kind: "meat", method: "roast", scales: false }) as { error: string }).error, /batchServings/);
+});
+
+test("a tick is saved per week and read back", () => {
+  const now = new Date(2026, 10, 30); // a Monday: next prep days are Wednesday, then next Sunday
   const week = prepWeek(now);
-  assert.equal(week.week, week.days[0].week);
-  const key = week.days[0].tasks[0].key;
-  setPrepDone(week.week, key, true);
-  assert.equal(prepWeek(now).days[0].tasks[0].done, true);
-  const later = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
-  assert.equal(prepWeek(later).days[0].tasks[0].done, false);
-  setPrepDone(week.week, key, false);
-  assert.equal(prepWeek(now).days[0].tasks[0].done, false);
-});
-
-test("the next two prep days are shown, crossing into next week after Wednesday", () => {
-  const show = (d: Date) => prepWeek(d).days.map((x) => [x.label, x.date, x.week, x.when]);
-  // Sunday itself: today's prep, then Wednesday.
-  assert.deepEqual(show(new Date(2026, 10, 29, 9)), [
-    ["Sunday", "2026-11-29", "2026-11-29", "Today"],
-    ["Wednesday", "2026-12-02", "2026-11-29", ""],
-  ]);
-  // Tuesday: Wednesday is tomorrow; next is the coming Sunday, saved under its own week.
-  assert.deepEqual(show(new Date(2026, 11, 1, 20)), [
-    ["Wednesday", "2026-12-02", "2026-11-29", "Tomorrow"],
-    ["Sunday", "2026-12-06", "2026-12-06", ""],
-  ]);
-  // Saturday: both prep days are in the week ahead.
-  assert.deepEqual(show(new Date(2026, 11, 5, 12)), [
-    ["Sunday", "2026-12-06", "2026-12-06", "Tomorrow"],
-    ["Wednesday", "2026-12-09", "2026-12-06", ""],
-  ]);
-  // A tick on next week's Sunday, made this Saturday, is kept under that week. (Dates near today, because a tick
-  // clears out weeks before last week.)
-  const sunday = sundayOf(new Date());
-  const sat = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + 6, 12);
-  const nextSunday = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + 7, 8);
-  const ahead = prepWeek(sat);
-  assert.equal(ahead.days[0].week, dayString(nextSunday));
-  setPrepDone(ahead.days[0].week, ahead.days[0].tasks[0].key, true);
-  assert.equal(prepWeek(sat).days[0].tasks[0].done, true);
-  assert.equal(prepWeek(nextSunday).days[0].tasks[0].done, true);
-});
-
-test("a tick from outside is checked", () => {
-  assert.deepEqual(parsePrepDone({ week: "2026-11-29", key: "make:1:Sunday", done: true }), { week: "2026-11-29", key: "make:1:Sunday", done: true });
-  assert.ok("error" in parsePrepDone({ week: "Sunday", key: "x", done: true }));
-  assert.ok("error" in parsePrepDone({ week: "2026-11-29", key: "", done: true }));
-  assert.ok("error" in parsePrepDone({ week: "2026-11-29", key: "x", done: "yes" }));
+  assert.deepEqual(
+    week.days.map((d) => d.label),
+    ["Wednesday", "Sunday"],
+  );
+  const task = week.days[0].tasks[0];
+  setPrepDone(week.days[0].week, task.key, true);
+  assert.equal(prepWeek(now).days[0].tasks.find((t) => t.key === task.key)!.done, true);
+  assert.deepEqual(parsePrepDone({ week: "2026-11-29", key: "make:c1:Sunday", done: true }), { week: "2026-11-29", key: "make:c1:Sunday", done: true });
+  assert.ok("error" in parsePrepDone({ week: "soon", key: "x", done: true }));
 });

@@ -17,7 +17,9 @@ import { cleanAisle, clearDone, getHidden, parseChange, removeItem, setHidden, u
 import { addAndLookUp } from "../lib/aisles.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
-import { eatenPerWeek, parsePrep, removePrep, savePrep, suggestEvery } from "../lib/prep.ts";
+import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
+import { setHave } from "../lib/usual-week.ts";
+import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
 
@@ -72,6 +74,7 @@ export async function generateLikes(_: GenerateState, f: FormData) {
 export async function deleteIngredient(id: number) {
   const db = getDb();
   if (db.prepare("SELECT 1 FROM meal_items WHERE ingredient_id = ?").get(id)) return; // still used by a meal
+  if (db.prepare("SELECT 1 FROM component_ingredients WHERE ingredient_id = ?").get(id)) return; // or by something made ahead
   db.prepare("DELETE FROM ingredients WHERE id = ?").run(id);
   refresh();
 }
@@ -514,30 +517,72 @@ export async function tickPrep(week: string, key: string, done: boolean) {
   refresh();
 }
 
-// The Prep page form. A cadence left empty takes what the numbers give, which needs the meal to be in the day.
-export async function savePrepForm(f: FormData) {
-  const meal = int(f, "meal");
-  const makes = Number(f.get("makes")),
-    keepsDays = str(f, "keepsDays") === "" ? 0 : Number(f.get("keepsDays"));
-  const everyDays = str(f, "everyDays") === "" ? suggestEvery(makes, eatenPerWeek().get(meal) ?? 0) : Number(f.get("everyDays"));
-  const prep =
-    everyDays === null
-      ? { error: "This meal isn't in the day, so there are no numbers to work a cadence from. Say how often you make it." }
-      : parsePrep({ task: str(f, "task"), makes, keepsDays, everyDays });
-  let error = "error" in prep ? prep.error : null;
-  if (!("error" in prep)) {
+// The component form on the Prep page: its fields, then one row per ingredient line and per meal it's in. Rows left
+// empty are dropped. A component without an id is new.
+export async function saveComponentForm(f: FormData) {
+  const optional = (k: string) => (str(f, k) === "" ? null : Number(f.get(k)));
+  const ids = f.getAll("ingredientId").map(String),
+    qtys = f.getAll("ingredientQty").map(String);
+  const meals = f.getAll("mealId").map(String),
+    servings = f.getAll("mealServings").map(String);
+  const input = parseComponent({
+    name: str(f, "name"),
+    kind: str(f, "kind"),
+    method: str(f, "method"),
+    scales: str(f, "scales") !== "0",
+    batchServings: optional("batchServings"),
+    perContainer: optional("perContainer"),
+    container: str(f, "container") || "container",
+    makesIngredientId: optional("makesIngredientId"),
+    keepsDays: optional("keepsDays") ?? 0,
+    freezes: f.get("freezes") === "on",
+    ovenF: optional("ovenF"),
+    minutes: optional("minutes"),
+    ingredients: ids.flatMap((id, i) => (id && qtys[i] ? [{ ingredientId: Number(id), qty: Number(qtys[i]) }] : [])),
+    meals: meals.flatMap((id, i) => (id ? [{ mealId: Number(id), servings: servings[i] ? Number(servings[i]) : 1 }] : [])),
+  });
+  const id = str(f, "id") === "" ? undefined : int(f, "id");
+  let error = "error" in input ? input.error : null;
+  if (!("error" in input)) {
     try {
-      savePrep(meal, prep);
+      saveComponent(input, id);
     } catch (e) {
       error = (e as Error).message;
     }
   }
   refresh();
-  redirect(error ? `/prep?${new URLSearchParams({ error })}` : "/prep");
+  redirect(error ? `/prep?${new URLSearchParams({ error, ...(id ? { edit: String(id) } : {}) })}#edit` : "/prep");
 }
 
-export async function removePrepAction(mealId: number) {
-  removePrep(mealId);
+export async function removeComponentAction(id: number) {
+  removeComponent(id);
   refresh();
   redirect("/prep");
+}
+
+// How many times a week an option of the base day is eaten; empty gives it back an equal share of its part.
+export async function setTimesAction(optionId: number, f: FormData) {
+  const text = str(f, "times");
+  const times = text === "" ? null : Number(text);
+  if (times !== null && !Number.isFinite(times)) return;
+  try {
+    setTimesPerWeek(optionId, times);
+  } catch {
+    return;
+  }
+  refresh();
+}
+
+// The usual week on the shopping page: tick an ingredient as at home, or put it on the list for its meals.
+export async function setHaveAction(week: string, ingredientId: number, have: boolean) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
+  setHave(week, ingredientId, have);
+  refresh();
+}
+
+export async function addUsualToList(ingredientId: number, name: string, qty: string, mealIds: number[]) {
+  const change = parseChange({ name, qty, mealIds, ingredientId }, { needsName: true });
+  if ("error" in change) return;
+  addAndLookUp({ ...change, name: change.name! });
+  refresh();
 }

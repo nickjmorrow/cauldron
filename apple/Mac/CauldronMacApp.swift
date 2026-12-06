@@ -106,7 +106,7 @@ struct MainView: View {
                 } else if place == .prep {
                     PrepScreen(planner: planner)
                 } else {
-                    MacShoppingView(store: store)
+                    MacShoppingView(store: store, planner: planner)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,8 +1,8 @@
 import SharedUI
 import SwiftUI
 
-/// The next prep day as a checklist: what comes out of the freezer, then what to make, so every typical meal has
-/// what it needs. The prep day after it waits, folded, underneath. Ticks are shared with the web page and start over
+/// The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces): each task says what to do
+/// with amounts and which meals it's for, so every usual meal has what it needs. The prep day after it waits, folded, underneath. Ticks are shared with the web page and start over
 /// each week.
 struct PrepScreen: View {
     var planner: Planner
@@ -37,7 +37,7 @@ struct PrepScreen: View {
         .rowsInList()
         .overlay {
             if let week = planner.week, week.days.allSatisfy(\.tasks.isEmpty) {
-                EmptyState("No prep coming up", systemImage: "frying.pan", message: "None of the meals with prep are in the base day.")
+                EmptyState("No prep coming up", systemImage: "frying.pan", message: "Nothing made ahead is in a meal you eat in a usual week.")
             } else if planner.week == nil, planner.loading {
                 ProgressView()
             }
@@ -63,22 +63,13 @@ struct PrepScreen: View {
         .padding(.top, Space.s)
     }
 
-    /// Out of the freezer first (quick), then what to make.
-    @ViewBuilder
+    /// One section per kind; in each, what comes out of the freezer before what's made.
     private func groups(_ day: PrepDay) -> some View {
-        if !day.thaw.isEmpty {
+        ForEach(day.shownGroups) { group in
             Section {
-                ForEach(day.thaw) { task in row(task, on: day) }
+                ForEach(group.tasks) { task in row(task, on: day) }
             } header: {
-                SectionLabel("Out of the freezer")
-            }
-            .listRowBackground(ThemeColor.card.view)
-        }
-        if !day.make.isEmpty {
-            Section {
-                ForEach(day.make) { task in row(task, on: day) }
-            } header: {
-                SectionLabel("Make")
+                SectionLabel(group.title)
             }
             .listRowBackground(ThemeColor.card.view)
         }
@@ -91,23 +82,28 @@ struct PrepScreen: View {
             ListRowFrame {
                 CheckBoxMark(isOn: task.done)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    // A thaw is one line ("Tomato sauce · 1 serving"); a batch to make has what to do under its name.
-                    Text(task.isThaw && !task.note.isEmpty ? "\(task.name) · \(task.note)" : task.name)
-                        .textRole(.callout)
-                        .foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
-                        .strikethrough(task.done, color: Theme.faint)
-                    if !task.isThaw {
-                        Text(task.note.isEmpty ? task.text : "\(task.text) · \(task.note)")
-                            .textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
+                    HStack(spacing: Space.s) {
+                        Text(task.name)
+                            .textRole(.callout)
+                            .foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
+                            .strikethrough(task.done, color: Theme.faint)
+                        if task.isThaw { Chip("From the freezer", tone: .info) }
+                        if let portions = task.portions { Text(portions).textRole(.footnote).monospacedDigit().foregroundStyle(ThemeColor.dim) }
                     }
+                    // What to do, with amounts; then anything to know, what doesn't add up, and which meals it's for.
+                    Text(task.text).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
+                    if !task.note.isEmpty { Text(task.note).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text) }
+                    if let warning = task.warning, !warning.isEmpty { Text(warning).textRole(.footnote).foregroundStyle(ThemeColor.warning) }
+                    if let forText = task.forText { Text(forText).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, Space.s)
                 Spacer(minLength: 0)
             }
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(task.isThaw ? "Take \(task.name) out of the freezer, \(task.note)" : "\(task.name): \(task.text), \(task.note)")
+        .accessibilityLabel([task.name, task.text, task.note, task.forText ?? ""].filter { !$0.isEmpty }.joined(separator: ". "))
         .accessibilityAddTraits(task.done ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(task.done ? "Takes the tick back" : "Ticks it off")
     }

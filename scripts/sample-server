@@ -2,7 +2,8 @@
 # A Cauldron server with made-up data only, for trying the apps (simulators, Debug builds, screenshots) without
 # touching anyone's real list. Serves data/sample.db on http://127.0.0.1:3112, the address Debug and simulator builds
 # of the Apple apps use by default (apple/project.yml). The database is made fresh and seeded with generic items each
-# run; aisle lookups and product photos are off, so nothing leaves the machine.
+# run (made-up meals, a base day and things made ahead from scripts/sample-seed.ts, then shopping items and
+# supplements through the API); aisle lookups and product photos are off, so nothing leaves the machine.
 # Usage: scripts/sample-server          (Ctrl-C stops it)
 # Only one `next dev` can run per checkout: stop `npm run dev` first, or run this from a second worktree.
 set -eu
@@ -15,6 +16,7 @@ URL="http://127.0.0.1:$PORT"
 mkdir -p data
 rm -rf "$DB" "$DB-shm" "$DB-wal" data/sample-photos
 export CAULDRON_DB="$DB" CAULDRON_AISLE_LOOKUP=off CAULDRON_PRODUCT_PHOTOS=off
+node scripts/sample-seed.ts
 
 npx next dev -H 127.0.0.1 -p "$PORT" &
 server=$!

@@ -2,16 +2,37 @@ import Foundation
 import Observation
 
 /// One prep task of the week (GET /api/prep/week): make a batch, or move portions from the freezer to the fridge.
+/// `group` is what it is in a meal (meat, vegetable, starch, sauce, other); `text` says what to do with amounts,
+/// `forText` which meals it's for and how much the week eats, `note` anything else, `warning` what doesn't add up.
+/// The newer fields are optional so a week saved by an older server still loads.
 struct PrepTask: Codable, Identifiable, Hashable {
     var key: String
-    var mealId: Int
     var name: String
     var kind: String
     var text: String
     var note: String
     var done: Bool
+    var group: String?
+    var forText: String?
+    var warning: String?
+    var containers: Int?
+    var container: String?
     var id: String { key }
     var isThaw: Bool { kind == "thaw" }
+    /// "2 jars", or nil when it isn't portioned.
+    var portions: String? {
+        guard let containers, containers > 0, !isThaw else { return nil }
+        let noun = container ?? "container"
+        return "\(containers) \(noun)\(containers == 1 ? "" : "s")"
+    }
+}
+
+/// A kind of thing made ahead on a prep day ("Meats", "Sauces") and its tasks, frozen things first.
+struct PrepGroup: Codable, Identifiable, Hashable {
+    var kind: String
+    var title: String
+    var tasks: [PrepTask]
+    var id: String { kind }
 }
 
 /// A prep day: Sunday covers Sunday to Tuesday, Wednesday the rest of the week. `week` is the Sunday its ticks are
@@ -23,10 +44,40 @@ struct PrepDay: Codable, Identifiable, Hashable {
     var when: String
     var covers: String
     var tasks: [PrepTask]
+    var groups: [PrepGroup]?
     var id: String { date }
     var left: Int { tasks.filter { !$0.done }.count }
-    var thaw: [PrepTask] { tasks.filter(\.isThaw) }
-    var make: [PrepTask] { tasks.filter { !$0.isThaw } }
+    /// The day's tasks by kind, as the server grouped them (one plain group from an older server).
+    var shownGroups: [PrepGroup] { groups ?? [PrepGroup(kind: "all", title: "Prep", tasks: tasks)] }
+}
+
+/// One ingredient of the usual week (GET /api/shopping/usual): how much the typical meals use a week, which meals,
+/// whether it's ticked as at home this week and whether it's already on the list.
+struct UsualItem: Codable, Identifiable, Hashable {
+    struct MealRef: Codable, Hashable { var id: Int; var name: String }
+    var ingredientId: Int
+    var name: String
+    var amount: String
+    var meals: [MealRef]
+    var have: Bool
+    var onList: Bool
+    var id: Int { ingredientId }
+    var forMeals: String { meals.map(\.name).joined(separator: ", ") }
+}
+
+struct UsualGroup: Codable, Identifiable, Hashable {
+    var title: String
+    var holds: String
+    var items: [UsualItem]
+    var id: String { title }
+}
+
+/// The usual week: `week` is the Sunday the at-home ticks are saved under.
+struct UsualWeek: Codable, Hashable {
+    var week: String
+    var groups: [UsualGroup]
+    var items: [UsualItem] { groups.flatMap(\.items) }
+    var left: Int { items.filter { !$0.have && !$0.onList }.count }
 }
 
 /// The next two prep days from today. `week` is the first one's Sunday.
@@ -73,6 +124,7 @@ enum SupplementChoices {
 final class Planner {
     private(set) var week: PrepWeek?
     private(set) var supplements: [Supplement] = []
+    private(set) var usual: UsualWeek?
     private(set) var error: String?
     private(set) var loading = false
     @ObservationIgnored private let server: () -> URL?
@@ -114,6 +166,50 @@ final class Planner {
             for t in current.days[d].tasks.indices where current.days[d].tasks[t].key == key { current.days[d].tasks[t].done = done }
         }
         week = current
+    }
+
+    func loadUsual() async {
+        guard let api else { return }
+        do {
+            usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "GET", path: "/api/shopping/usual")))
+        } catch {
+            self.error = "Can't reach the server, so the usual week may be out of date."
+        }
+    }
+
+    /// Ticks an ingredient as at home this week, or takes the tick back; shown at once, put back if not saved.
+    func setHave(_ item: UsualItem, _ have: Bool) async {
+        guard let api, let week = usual?.week else { return }
+        setUsual(item.id) { $0.have = have }
+        let body = try? JSONSerialization.data(withJSONObject: ["week": week, "ingredientId": item.ingredientId, "have": have])
+        do {
+            usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
+        } catch {
+            setUsual(item.id) { $0.have = !have }
+            self.error = "Can't reach the server, so that tick wasn't saved."
+        }
+    }
+
+    /// Puts an ingredient of the usual week on the shopping list, with a week's amount, for its meals.
+    func addToList(_ item: UsualItem) async {
+        guard let api else { return }
+        setUsual(item.id) { $0.onList = true }
+        let fields: [String: Any] = ["name": item.name, "qty": item.amount, "mealIds": item.meals.map(\.id), "ingredientId": item.ingredientId]
+        do {
+            _ = try await api.call(Write(method: "POST", path: "/api/shopping", body: try? JSONSerialization.data(withJSONObject: fields)))
+            await loadUsual()
+        } catch {
+            setUsual(item.id) { $0.onList = false }
+            self.error = "Can't reach the server, so \(item.name) wasn't added."
+        }
+    }
+
+    private func setUsual(_ id: Int, _ change: (inout UsualItem) -> Void) {
+        guard var current = usual else { return }
+        for g in current.groups.indices {
+            for i in current.groups[g].items.indices where current.groups[g].items[i].id == id { change(&current.groups[g].items[i]) }
+        }
+        usual = current
     }
 
     func loadSupplements() async {

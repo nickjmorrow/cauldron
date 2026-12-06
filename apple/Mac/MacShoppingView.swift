@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 /// The shopping list on the Mac: the same list, queue and sync as the phone (Store), laid out for a window.
 struct MacShoppingView: View {
     var store: Store
+    var planner: Planner
     @State private var showDone = false
+    @State private var showUsual = false
     @State private var reasonsFor: Item?
     @State private var viewing: Item?
     @State private var grace = Grace()
@@ -44,6 +46,7 @@ struct MacShoppingView: View {
                             .padding(.top, Space.l).padding(.bottom, Space.s).padding(.horizontal, Space.xs)
                         card(group.items, inPlace: true)
                     }
+                    if let usual = planner.usual, !usual.items.isEmpty { usualSection(usual) }
                     if !doneItems.isEmpty { doneSection }
                 }
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
@@ -54,19 +57,19 @@ struct MacShoppingView: View {
                 }
             }
         }
-        .task { settle(); await store.sync() }
+        .task { settle(); await store.sync(); await planner.loadUsual() }
         .onChange(of: store.list) { _, list in layout = list.following(layout) }
-        .onReceive(NotificationCenter.default.publisher(for: .reload)) { _ in Task { await store.sync(); settle() } }
+        .onReceive(NotificationCenter.default.publisher(for: .reload)) { _ in Task { await store.sync(); settle(); await planner.loadUsual() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             settle()
-            Task { await store.sync() }
+            Task { await store.sync(); await planner.loadUsual() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in grace.applyAll() }
         .toolbar {
             if !store.list.keptIDs(layout).isEmpty {
                 Button("Tidy up") { settle() }.help("Move the crossed-out items to Done")
             }
-            Button { Task { await store.sync(); settle() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+            Button { Task { await store.sync(); settle(); await planner.loadUsual() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
         }
         .sheet(item: $viewing) { item in
             VStack {
@@ -102,6 +105,27 @@ struct MacShoppingView: View {
     private func card(_ items: [Item], inPlace: Bool = false) -> some View {
         RowGroup {
             ForEach(items) { item in row(item, inPlace: inPlace) }
+        }
+    }
+
+    /// "Usual week", folded under the list: what the usual meals use in a week, by aisle, to check the fridge
+    /// against before a trip. Tick what's at home; Add puts the rest on the list for its meals.
+    private func usualSection(_ usual: UsualWeek) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            CollapsibleSectionLabel("Usual week", count: usual.left, isExpanded: $showUsual)
+                .padding(.top, Space.l).padding(.horizontal, Space.xs)
+            if showUsual {
+                ForEach(usual.groups) { group in
+                    SectionLabel(group.title).padding(.top, Space.s).padding(.horizontal, Space.xs)
+                    RowGroup {
+                        ForEach(group.items) { item in
+                            UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+                                Task { await planner.addToList(item); await store.sync() }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

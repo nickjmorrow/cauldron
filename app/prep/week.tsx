@@ -4,8 +4,9 @@ import type { PrepDay, PrepTask } from "../../lib/prep-week.ts";
 
 type Tick = (week: string, key: string, done: boolean) => Promise<void>;
 
-// The next prep day as a checklist, with what comes out of the freezer first, then what to make. The prep day after
-// it waits, folded, underneath. A tick saves at once; each week starts with none.
+// The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces), each task saying what to
+// do with amounts and which meals it's for. The prep day after it waits, folded, underneath. A tick saves at once;
+// each week starts with none.
 export function PrepWeekList({ days, action }: { days: PrepDay[]; action: Tick }) {
   const [ticked, tick] = useOptimistic(new Set(days.flatMap((d) => d.tasks.filter((t) => t.done).map((t) => `${d.week}/${t.key}`))), (set, [id, done]: [string, boolean]) => {
     const next = new Set(set);
@@ -14,7 +15,7 @@ export function PrepWeekList({ days, action }: { days: PrepDay[]; action: Tick }
     return next;
   });
   const [, start] = useTransition();
-  if (days.every((d) => d.tasks.length === 0)) return <p className="empty">No prep coming up: none of the meals with prep are in the base day.</p>;
+  if (days.every((d) => d.tasks.length === 0)) return <p className="empty">No prep coming up: nothing made ahead is in a meal you eat in a usual week.</p>;
 
   const isDone = (day: PrepDay, t: PrepTask) => ticked.has(`${day.week}/${t.key}`);
   const toggle = (day: PrepDay, t: PrepTask, on: boolean) =>
@@ -53,14 +54,10 @@ export function PrepWeekList({ days, action }: { days: PrepDay[]; action: Tick }
   );
 }
 
-// A prep day's tasks: out of the freezer (quick), then what to make.
+// A prep day's tasks by kind; in each, what comes out of the freezer before what's made.
 function Tasks({ day, isDone, toggle }: { day: PrepDay; isDone: (d: PrepDay, t: PrepTask) => boolean; toggle: (d: PrepDay, t: PrepTask, on: boolean) => void }) {
-  const groups = [
-    { title: "Out of the freezer", tasks: day.tasks.filter((t) => t.kind === "thaw") },
-    { title: "Make", tasks: day.tasks.filter((t) => t.kind === "make") },
-  ].filter((g) => g.tasks.length > 0);
-  return groups.map((g) => (
-    <section key={g.title} aria-label={g.title}>
+  return day.groups.map((g) => (
+    <section key={g.kind} aria-label={g.title}>
       <h2 className="prep-group">{g.title}</h2>
       <ul className="prep-tasks">
         {g.tasks.map((t) => {
@@ -72,14 +69,19 @@ function Tasks({ day, isDone, toggle }: { day: PrepDay; isDone: (d: PrepDay, t: 
                 <span className="prep-what">
                   <span className="prep-name">
                     {t.name}
-                    {t.kind === "thaw" && t.note && <> · {t.note}</>}
+                    {t.action === "thaw" && <span className="tag">from the freezer</span>}
+                    {t.containers > 0 && t.action === "make" && (
+                      <span className="muted">
+                        {" "}
+                        · {t.containers} {t.container}
+                        {t.containers === 1 ? "" : "s"}
+                      </span>
+                    )}
                   </span>
-                  {t.kind === "make" && (
-                    <span className="prep-text">
-                      {t.text}
-                      {t.note && <> · {t.note}</>}
-                    </span>
-                  )}
+                  <span className="prep-text">{t.text}</span>
+                  {t.note && <span className="prep-text">{t.note}</span>}
+                  {t.warning && <span className="prep-text bad">{t.warning}</span>}
+                  <span className="prep-for-meals muted">{t.forText}</span>
                 </span>
               </label>
             </li>

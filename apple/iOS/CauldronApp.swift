@@ -20,7 +20,7 @@ struct CauldronApp: App {
     var body: some Scene {
         WindowGroup {
             TabView {
-                Tab("Shopping", systemImage: "cart") { ListScreen(store: store) }
+                Tab("Shopping", systemImage: "cart") { ListScreen(store: store, planner: planner) }
                 Tab("Prep", systemImage: "frying.pan") {
                     NavigationStack {
                         PrepScreen(planner: planner)

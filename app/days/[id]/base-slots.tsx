@@ -1,7 +1,10 @@
 import { RenameLabel } from "../../rename.tsx";
 import { Select, type Option } from "../../select.tsx";
 import type { Slot } from "../../../lib/queries.ts";
-import { addOption, addSlot, moveSlot, removeOption, removeSlot, renamePart, renameSlot } from "../../actions.ts";
+import { timesByOption } from "../../../lib/week.ts";
+import { addOption, addSlot, moveSlot, removeOption, removeSlot, renamePart, renameSlot, setTimesAction } from "../../actions.ts";
+
+const round = (n: number) => Math.round(n * 100) / 100;
 
 const Chevron = ({ up }: { up?: boolean }) => (
   <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={up ? { transform: "rotate(180deg)" } : undefined}>
@@ -10,7 +13,10 @@ const Chevron = ({ up }: { up?: boolean }) => (
 );
 
 // Edit the base day: the slots and meals every version starts from. Meals in one part are variations; separate parts are eaten together.
+// Each option says how many times a week it's eaten; left empty, it gets an equal share of the days its part's other
+// options leave (shown as the field's placeholder). Prep and the usual week's shopping count from these.
 export function BaseSlots({ slots, mealOptions }: { slots: Slot[]; mealOptions: Option[] }) {
+  const times = timesByOption(slots);
   return (
     <aside aria-label="Base day slots">
       <h2 style={{ marginTop: 0 }}>Base day</h2>
@@ -57,6 +63,7 @@ export function BaseSlots({ slots, mealOptions }: { slots: Slot[]; mealOptions: 
                       <RenameLabel id={p.part} name={p.name ?? ""} action={renamePart.bind(null, s.id)} unnamed={index > 0 ? null : <span>unnamed</span>} />
                     </div>
                   )}
+                  {p.options.length > 1 && <div className="muted part-times">{round(p.options.reduce((sum, o) => sum + (times.get(o.optionId) ?? 0), 0))} of 7 days a week</div>}
                   {p.options.map((o) => (
                     <div key={o.optionId} className="option">
                       <span className="grow">
@@ -67,6 +74,21 @@ export function BaseSlots({ slots, mealOptions }: { slots: Slot[]; mealOptions: 
                         </span>
                       </span>
                       <span className="acts">
+                        <form action={setTimesAction.bind(null, o.optionId)} className="row times-form">
+                          <input
+                            name="times"
+                            type="number"
+                            step="any"
+                            min="0"
+                            max="21"
+                            size={4}
+                            aria-label={`Times a week ${o.meal.name} is eaten`}
+                            defaultValue={o.timesPerWeek ?? ""}
+                            placeholder={String(round(times.get(o.optionId) ?? 0))}
+                          />
+                          <span className="muted">× a week</span>
+                          <button className="link">set</button>
+                        </form>
                         <form action={removeOption.bind(null, o.optionId)}>
                           <button className="link danger">remove</button>
                         </form>

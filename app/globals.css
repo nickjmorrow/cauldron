@@ -655,6 +655,20 @@ p.error { color: var(--bad); }
 .prep-text { font-size: 13px; color: var(--muted); }
 .prep-tasks li.done .prep-name { color: var(--faint); text-decoration: line-through; }
 .prep-tasks li.done .prep-text { color: var(--faint); }
+.prep-tasks label { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+.prep-tasks input.box { margin-top: 1px; }
+.prep-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.prep-text { color: var(--fg); font-size: 14px; line-height: 1.45; }
+.prep-text.bad { color: var(--bad); }
+.prep-for-meals { font-size: 13px; }
+.prep-tasks li.done .prep-for-meals { color: var(--faint); }
+
+/* The usual week under the shopping list: one row per ingredient, an at-home tick, then Add or "on the list". */
+.usual-week .shop-list li.usual-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-height: 52px; }
+.usual-week .shop-list li.usual-row + li { border-top: 1px solid var(--line); }
+.usual-week li.usual-row.done .shop-name { color: var(--faint); text-decoration: line-through; }
+.part-times { font-size: 13px; margin: 2px 0 4px; }
+.times-form input { width: 5em; }
 
 /* A square checkbox: a quiet outline, green with a tick when done (the apps' CheckMark). */
 input.box { appearance: none; flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; margin: 0; border: 1.5px solid var(--muted); border-radius: 6px; background: transparent; cursor: pointer;

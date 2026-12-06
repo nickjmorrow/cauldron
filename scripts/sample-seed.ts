@@ -1,0 +1,150 @@
+// Made-up meals for the sample server (scripts/sample-server): a base day, what each meal is made of, and a few
+// things made ahead, so the Day, Prep and shopping pages have something to show. Run with CAULDRON_DB set to a
+// throwaway database; never the real one.
+import { getDb } from "../lib/db.ts";
+import { parseComponent, saveComponent } from "../lib/components.ts";
+import { getOnlyDay } from "../lib/queries.ts";
+
+if (!process.env.CAULDRON_DB || process.env.CAULDRON_DB.endsWith("cauldron.db")) throw new Error("Set CAULDRON_DB to a throwaway database.");
+const db = getDb();
+const id = (sql: string, ...args: (string | number | null)[]) => Number(db.prepare(sql).run(...args).lastInsertRowid);
+const day = getOnlyDay().id;
+const nutrients = (calories: number, protein: number) => JSON.stringify({ calories, protein });
+const ingredient = (name: string, serving: string, aisle: string, shop = "", rawPerCooked: number | null = null, n = nutrients(100, 5)) =>
+  id(
+    "INSERT INTO ingredients (name, serving, status, aisle, shop_name, raw_per_cooked, nutrients) VALUES (?, ?, 'approved', ?, ?, ?, ?)",
+    name,
+    serving,
+    aisle,
+    shop,
+    rawPerCooked,
+    n,
+  );
+const meal = (name: string, items: [number, number][]) => {
+  const m = id("INSERT INTO meals (name, status) VALUES (?, 'approved')", name);
+  for (const [ing, qty] of items) db.prepare("INSERT INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, ?)").run(m, ing, qty);
+  return m;
+};
+const slot = (name: string, position: number) => id("INSERT INTO day_slots (day_id, name, position) VALUES (?, ?, ?)", day, name, position);
+const option = (s: number, m: number, part: number, times: number | null = null) =>
+  id("INSERT INTO slot_options (slot_id, meal_id, part, is_planned, times_per_week) VALUES (?, ?, ?, 0, ?)", s, m, part, times);
+const component = (input: Record<string, unknown>) => {
+  const parsed = parseComponent(input);
+  if ("error" in parsed) throw new Error(parsed.error);
+  saveComponent(parsed);
+};
+
+const oats = ingredient("Rolled oats, dry", "100 g", "7", "Rolled oats"),
+  milk = ingredient("Oat milk", "1 cup (240 ml)", "Dairy & eggs"),
+  berries = ingredient("Frozen berries", "100 g", "Frozen"),
+  egg = ingredient("Egg, large", "1 large egg (50 g)", "Dairy & eggs", "Eggs"),
+  toast = ingredient("Sourdough bread", "1 slice (40 g)", "Bakery", "Sourdough"),
+  chicken = ingredient("Chicken breast, cooked", "100 g", "Meat & seafood", "Chicken breast", 1.3, nutrients(165, 31)),
+  lentils = ingredient("Red lentils, dry", "100 g", "3", "Red lentils"),
+  tomatoes = ingredient("Canned tomatoes", "100 g", "5"),
+  rice = ingredient("Brown rice, cooked", "100 g", "3", "Brown rice", 0.4),
+  carrots = ingredient("Carrots", "100 g", "Produce"),
+  spinach = ingredient("Spinach", "100 g", "Produce"),
+  lemon = ingredient("Lemon juice", "100 g", "Produce"),
+  oil = ingredient("Olive oil", "100 g", "6"),
+  dressing = ingredient("Lemon dressing", "2 Tbsp", "Made at home", "", null, nutrients(120, 0));
+
+const jar = meal("Oat Jar", [
+  [oats, 0.5],
+  [milk, 1],
+  [berries, 0.8],
+]);
+const eggs = meal("Eggs on Toast", [
+  [egg, 2],
+  [toast, 2],
+]);
+const chickenMeal = meal("Lemon Chicken", [
+  [chicken, 1.5],
+  [oil, 0.01],
+]);
+const dal = meal("Lentil Dal", [
+  [lentils, 0.6],
+  [tomatoes, 1],
+]);
+const riceMeal = meal("Brown Rice", [[rice, 1.5]]);
+const greens = meal("Carrots & Spinach", [
+  [carrots, 1],
+  [spinach, 0.5],
+]);
+const dressed = meal("Lemon Dressing", [[dressing, 0.5]]);
+
+const breakfast = slot("Breakfast", 1),
+  dinner = slot("Dinner", 2);
+option(breakfast, jar, 0, 4);
+option(breakfast, eggs, 0);
+option(dinner, chickenMeal, 0);
+option(dinner, dal, 0);
+option(dinner, riceMeal, 1);
+option(dinner, greens, 2);
+option(dinner, dressed, 3);
+for (const [part, name] of ["Main", "Starch", "Vegetable", "Sauce"].entries())
+  db.prepare("INSERT INTO slot_part_names (slot_id, part, name) VALUES (?, ?, ?)").run(dinner, part, name);
+
+component({
+  name: "Oat jars",
+  kind: "starch",
+  method: "fill_jars",
+  perContainer: 1,
+  container: "jar",
+  keepsDays: 4,
+  ingredients: [
+    { ingredientId: oats, qty: 0.5 },
+    { ingredientId: milk, qty: 1 },
+    { ingredientId: berries, qty: 0.8 },
+  ],
+  meals: [{ mealId: jar, servings: 1 }],
+});
+component({
+  name: "Lemon chicken",
+  kind: "meat",
+  method: "roast",
+  ovenF: 425,
+  minutes: 22,
+  keepsDays: 4,
+  ingredients: [{ ingredientId: chicken, qty: 1 }],
+  meals: [{ mealId: chickenMeal, servings: 1.5 }],
+});
+component({
+  name: "Lentil dal",
+  kind: "meat",
+  method: "cook",
+  scales: false,
+  batchServings: 6,
+  keepsDays: 4,
+  freezes: true,
+  minutes: 30,
+  ingredients: [
+    { ingredientId: lentils, qty: 0.6 },
+    { ingredientId: tomatoes, qty: 1 },
+  ],
+  meals: [{ mealId: dal, servings: 1 }],
+});
+component({
+  name: "Brown rice",
+  kind: "starch",
+  method: "grain",
+  keepsDays: 5,
+  minutes: 40,
+  ingredients: [{ ingredientId: rice, qty: 1 }],
+  meals: [{ mealId: riceMeal, servings: 1.5 }],
+});
+component({
+  name: "Lemon dressing",
+  kind: "sauce",
+  method: "shake_jar",
+  scales: false,
+  batchServings: 8,
+  keepsDays: 14,
+  makesIngredientId: dressing,
+  ingredients: [
+    { ingredientId: oil, qty: 0.18 },
+    { ingredientId: lemon, qty: 0.09 },
+  ],
+  meals: [{ mealId: dressed, servings: 0.5 }],
+});
+console.log("sample-seed: meals, base day and made-ahead components added");

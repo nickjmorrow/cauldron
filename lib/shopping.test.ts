@@ -50,6 +50,8 @@ const item = (name: string, aisle = "", extra: { done?: boolean; looking?: boole
   aisleFrom: "",
   looking: false,
   meals: [] as string[],
+  mealIds: [] as number[],
+  ingredientId: null,
   ...extra,
 });
 
@@ -133,7 +135,20 @@ test("a bad change says what was wrong", () => {
 
 test("items are added, checked off, un-checked and removed", () => {
   const celery = addItem({ name: "Celery", qty: "1 bunch", aisle: "Produce" });
-  assert.deepEqual(celery, { id: celery.id, name: "Celery", qty: "1 bunch", aisle: "Produce", done: false, note: "", photo: "", aisleFrom: "you", looking: false, meals: [] });
+  assert.deepEqual(celery, {
+    id: celery.id,
+    name: "Celery",
+    qty: "1 bunch",
+    aisle: "Produce",
+    done: false,
+    note: "",
+    photo: "",
+    aisleFrom: "you",
+    looking: false,
+    meals: [],
+    mealIds: [],
+    ingredientId: null,
+  });
   assert.equal(updateItem(celery.id, { done: true })!.done, true);
   assert.equal(updateItem(celery.id, { done: false })!.done, false);
   assert.equal(listItems().find((i) => i.id === celery.id)!.done, false);
@@ -312,7 +327,8 @@ test("an item added with no reason is for the typical recipes that use it; a giv
 test("items set for later before reasons existed get the reason Later, which starts hidden", async () => {
   const { migrateLater } = await import("./db.ts");
   const db = getDb();
-  db.prepare("INSERT INTO shopping_items (name, later, meals) VALUES ('Old sponge', 1, '[\"House\"]')").run();
+  // As a row of that age looks once its reasons have moved to the reasons column (lib/db.ts migrateShoppingMealIds).
+  db.prepare("INSERT INTO shopping_items (name, later, meals, reasons) VALUES ('Old sponge', 1, '[\"House\"]', '[\"House\"]')").run();
   migrateLater(db);
   assert.deepEqual(listItems().find((i) => i.name === "Old sponge")!.meals, ["House", "Later"]);
   assert.deepEqual(getHidden(), ["Later"]);

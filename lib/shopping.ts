@@ -10,7 +10,9 @@ import { getAisleContents } from "./store-map.ts";
 
 // photo is a version token (when the photo was set), or "" when there is none; the image is at /api/shopping/<id>/photo.
 // aisleFrom: where the aisle came from ('you', 'remembered', 'store' when looked up, 'guess' from the name, or '').
-// looking: the store's aisle is being looked up right now. meals: what it's bought for (meals or any other reason).
+// looking: the store's aisle is being looked up right now. meals: what it's bought for, in words: the names of the
+// meals it's linked to (mealIds), then any other reason. ingredientId: the ingredient it was added for from the
+// usual week, or null.
 export type ShoppingItem = {
   id: number;
   name: string;
@@ -22,6 +24,8 @@ export type ShoppingItem = {
   aisleFrom: string;
   looking: boolean;
   meals: string[];
+  mealIds: number[];
+  ingredientId: number | null;
 };
 // holds: what the aisle holds, when known ("" otherwise).
 export type ShoppingGroup = { title: string; holds: string; items: ShoppingItem[] };
@@ -29,6 +33,7 @@ export type ShoppingGroup = { title: string; holds: string; items: ShoppingItem[
 // trip (NO_REASON stands for items with no reason).
 export type ShoppingList = { groups: ShoppingGroup[]; done: ShoppingItem[]; reasons: string[]; hidden: string[] };
 export type ItemChange = Partial<Omit<ShoppingItem, "id" | "photo" | "aisleFrom" | "looking">>;
+const MAX_ID = 2 ** 31;
 
 export const NO_AISLE = "No aisle yet";
 export const INBOX = "Inbox";
@@ -58,9 +63,23 @@ type Row = {
   photo_at: string;
   aisle_from: string;
   lookup: number;
-  meals: string;
+  reasons: string;
+  ingredient_id: number | null;
 };
-const toItem = (r: Row): ShoppingItem => ({
+type Link = { id: number; name: string };
+// The meals each item is linked to, A to Z, by item id.
+function mealLinks(itemId?: number): Map<number, Link[]> {
+  const rows = getDb()
+    .prepare(
+      `SELECT sm.item_id, m.id, m.name FROM shopping_item_meals sm JOIN meals m ON m.id = sm.meal_id ${itemId === undefined ? "" : "WHERE sm.item_id = ?"}
+      ORDER BY m.name COLLATE NOCASE`,
+    )
+    .all(...(itemId === undefined ? [] : [itemId])) as { item_id: number; id: number; name: string }[];
+  const links = new Map<number, Link[]>();
+  for (const r of rows) links.set(r.item_id, [...(links.get(r.item_id) ?? []), { id: r.id, name: r.name }]);
+  return links;
+}
+const toItem = (r: Row, links: Link[] = []): ShoppingItem => ({
   id: r.id,
   name: r.name,
   qty: r.qty,
@@ -70,9 +89,11 @@ const toItem = (r: Row): ShoppingItem => ({
   photo: r.photo_type ? r.photo_at : "",
   aisleFrom: r.aisle_from,
   looking: r.lookup === 1,
-  meals: JSON.parse(r.meals) as string[],
+  meals: [...links.map((l) => l.name), ...(JSON.parse(r.reasons) as string[])],
+  mealIds: links.map((l) => l.id),
+  ingredientId: r.ingredient_id,
 });
-const COLUMNS = "id, name, qty, aisle, note, done_at, photo_type, photo_at, aisle_from, lookup, meals";
+const COLUMNS = "id, name, qty, aisle, note, done_at, photo_type, photo_at, aisle_from, lookup, reasons, ingredient_id";
 
 // "4" reads as "Aisle 4"; a named area such as "Produce" is shown as written.
 export function aisleTitle(aisle: string): string {
@@ -144,16 +165,18 @@ export function parseHidden(input: unknown): string[] | { error: string } {
 
 // The reasons to offer when picking: those on the list now (A to Z), then ones used before, most recent first.
 export function listReasons(): string[] {
-  const rows = getDb().prepare("SELECT meals, cleared, done_at FROM shopping_items WHERE meals != '[]' ORDER BY id DESC").all() as {
-    meals: string;
+  const rows = getDb().prepare("SELECT id, reasons, cleared, done_at FROM shopping_items ORDER BY id DESC").all() as {
+    id: number;
+    reasons: string;
     cleared: number;
     done_at: string | null;
   }[];
+  const links = mealLinks();
   const seen = new Set<string>();
   const current: string[] = [],
     past: string[] = [];
-  const take = (into: string[], row: { meals: string }) => {
-    for (const m of JSON.parse(row.meals) as string[]) {
+  const take = (into: string[], row: { id: number; reasons: string }) => {
+    for (const m of [...(links.get(row.id) ?? []).map((l) => l.name), ...(JSON.parse(row.reasons) as string[])]) {
       if (seen.has(m.toLowerCase())) continue;
       seen.add(m.toLowerCase());
       into.push(m);
@@ -194,20 +217,32 @@ export function parseChange(input: unknown, { needsName }: { needsName: boolean 
     if (names.some((m) => m.length > MAX_TEXT)) return { error: `A reason is longer than ${MAX_TEXT} characters.` };
     change.meals = names;
   }
+  if (body.mealIds !== undefined) {
+    const ids = body.mealIds;
+    if (!Array.isArray(ids) || ids.some((m) => !Number.isInteger(m) || (m as number) < 1 || (m as number) > MAX_ID)) return { error: "mealIds must be a list of meal ids." };
+    if (ids.length > MAX_MEALS) return { error: `An item can have at most ${MAX_MEALS} meals.` };
+    change.mealIds = [...new Set(ids as number[])];
+  }
+  if (body.ingredientId !== undefined) {
+    const id = body.ingredientId;
+    if (id !== null && (!Number.isInteger(id) || (id as number) < 1 || (id as number) > MAX_ID)) return { error: "ingredientId must be an ingredient's id or null." };
+    change.ingredientId = id as number | null;
+  }
   if (change.name === "" || (needsName && change.name === undefined)) return { error: "An item needs a name." };
-  if (Object.keys(change).length === 0) return { error: "Nothing to change. Send name, qty, aisle, note, meals or done." };
+  if (Object.keys(change).length === 0) return { error: "Nothing to change. Send name, qty, aisle, note, meals, mealIds or done." };
   return change;
 }
 
 export function listItems(): ShoppingItem[] {
   // Done items newest first, so the last thing checked off is the easiest to undo.
   const rows = getDb().prepare(`SELECT ${COLUMNS} FROM shopping_items WHERE cleared = 0 ORDER BY done_at DESC, id`).all() as unknown as Row[];
-  return rows.map(toItem);
+  const links = mealLinks();
+  return rows.map((r) => toItem(r, links.get(r.id)));
 }
 
 export function getItem(id: number): ShoppingItem | undefined {
   const row = getDb().prepare(`SELECT ${COLUMNS} FROM shopping_items WHERE id = ?`).get(id) as unknown as Row | undefined;
-  return row && toItem(row);
+  return row && toItem(row, mealLinks(id).get(id));
 }
 
 // The aisle this item was in the last time it was on the list, so it only has to be typed once.
@@ -232,11 +267,23 @@ export function addItem(change: ItemChange & { name: string }, { lookUp = false 
   const remembered = change.aisle ? "" : rememberedAisle(change.name);
   const [aisle, from] = change.aisle ? [change.aisle, "you"] : remembered ? [remembered, "remembered"] : [guessSection(change.name), "guess"];
   const photo = rememberedPhoto(change.name);
-  const meals = change.meals?.length ? change.meals : recipesUsing(change.name);
+  const given = change.meals?.length || change.mealIds?.length;
+  const { mealIds, reasons } = splitReasons(given ? (change.meals ?? []) : recipesUsing(change.name), change.mealIds ?? []);
   const result = getDb()
-    .prepare("INSERT INTO shopping_items (name, qty, aisle, note, done_at, aisle_from, lookup, meals) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(change.name, change.qty ?? "", aisle, change.note ?? "", change.done ? new Date().toISOString() : null, from, lookUp && from === "guess" ? 1 : 0, JSON.stringify(meals));
+    .prepare("INSERT INTO shopping_items (name, qty, aisle, note, done_at, aisle_from, lookup, reasons, ingredient_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(
+      change.name,
+      change.qty ?? "",
+      aisle,
+      change.note ?? "",
+      change.done ? new Date().toISOString() : null,
+      from,
+      lookUp && from === "guess" ? 1 : 0,
+      JSON.stringify(reasons),
+      knownIngredient(change.ingredientId),
+    );
   const id = Number(result.lastInsertRowid);
+  setMealLinks(id, mealIds);
   if (photo && existsSync(photoPath(photo.id))) {
     copyFileSync(photoPath(photo.id), photoPath(id));
     getDb().prepare("UPDATE shopping_items SET photo_type = ?, photo_at = ? WHERE id = ?").run(photo.photo_type, new Date().toISOString(), id);
@@ -251,19 +298,42 @@ export function updateItem(id: number, change: ItemChange): ShoppingItem | undef
   // Keep the time it was first checked off, so re-sending "done" doesn't move it up the done list.
   const doneAt = after.done ? (before.done ? undefined : new Date().toISOString()) : null;
   const db = getDb();
-  db.prepare("UPDATE shopping_items SET name = ?, qty = ?, aisle = ?, note = ?, meals = ? WHERE id = ?").run(
-    after.name,
-    after.qty,
-    after.aisle,
-    after.note,
-    JSON.stringify(after.meals),
-    id,
-  );
+  db.prepare("UPDATE shopping_items SET name = ?, qty = ?, aisle = ?, note = ? WHERE id = ?").run(after.name, after.qty, after.aisle, after.note, id);
+  // Reasons in words replace all of the item's reasons (a meal's name links that meal); ids alone replace its meals.
+  if (change.meals !== undefined) {
+    const { mealIds, reasons } = splitReasons(change.meals, change.mealIds ?? []);
+    db.prepare("UPDATE shopping_items SET reasons = ? WHERE id = ?").run(JSON.stringify(reasons), id);
+    setMealLinks(id, mealIds);
+  } else if (change.mealIds !== undefined) setMealLinks(id, change.mealIds);
+  if (change.ingredientId !== undefined) db.prepare("UPDATE shopping_items SET ingredient_id = ? WHERE id = ?").run(knownIngredient(change.ingredientId), id);
   // An aisle set by hand wins over any lookup still running.
   if (change.aisle !== undefined && change.aisle !== before.aisle) db.prepare("UPDATE shopping_items SET aisle_from = 'you', lookup = 0 WHERE id = ?").run(id);
   if (doneAt !== undefined) db.prepare("UPDATE shopping_items SET done_at = ? WHERE id = ?").run(doneAt, id);
   return getItem(id);
 }
+
+// Reasons given in words: a meal's name (any case) becomes a link to that meal, anything else stays words. Ids given
+// are kept when the meal exists.
+export function splitReasons(names: string[], ids: number[] = []): { mealIds: number[]; reasons: string[] } {
+  const db = getDb();
+  const mealIds = ids.filter((id) => db.prepare("SELECT 1 FROM meals WHERE id = ?").get(id));
+  const reasons: string[] = [];
+  for (const name of names) {
+    const meal = db.prepare("SELECT id FROM meals WHERE name = ? COLLATE NOCASE").get(name) as { id: number } | undefined;
+    if (meal) mealIds.push(meal.id);
+    else if (!reasons.some((r) => r.toLowerCase() === name.toLowerCase())) reasons.push(name);
+  }
+  return { mealIds: [...new Set(mealIds)].slice(0, MAX_MEALS), reasons };
+}
+
+function setMealLinks(itemId: number, mealIds: number[]): void {
+  const db = getDb();
+  db.prepare("DELETE FROM shopping_item_meals WHERE item_id = ?").run(itemId);
+  for (const mealId of new Set(mealIds))
+    if (db.prepare("SELECT 1 FROM meals WHERE id = ?").get(mealId)) db.prepare("INSERT INTO shopping_item_meals (item_id, meal_id) VALUES (?, ?)").run(itemId, mealId);
+}
+
+const knownIngredient = (id: number | null | undefined) => (id && getDb().prepare("SELECT 1 FROM ingredients WHERE id = ?").get(id) ? id : null);
 
 export function removeItem(id: number): boolean {
   rmSync(photoPath(id), { force: true });

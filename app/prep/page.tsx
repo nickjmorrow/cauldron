@@ -1,50 +1,36 @@
 import Link from "next/link";
 import { getDb } from "../../lib/db.ts";
-import { cadenceLabel, listPrep, type Prep } from "../../lib/prep.ts";
+import { CONTAINERS, KIND_TITLES, KINDS, listComponents, METHOD_TITLES, METHODS, type Component } from "../../lib/components.ts";
 import { prepWeek } from "../../lib/prep-week.ts";
-import { removePrepAction, savePrepForm, tickPrep } from "../actions.ts";
-import { Select } from "../select.tsx";
+import { removeComponentAction, saveComponentForm, tickPrep } from "../actions.ts";
 import { PrepWeekList } from "./week.tsx";
 
 const round = (v: number) => (Math.round(v * 10) / 10).toLocaleString();
-const days = (n: number) => `${round(n)} ${n === 1 ? "day" : "days"}`;
-
-// What doesn't fit about a cadence, and what the numbers would give instead.
-function Check({ prep }: { prep: Prep }) {
-  if (prep.suggestedDays === null) return <span className="muted">not in the day</span>;
-  if (prep.runsOut)
-    return (
-      <span className="bad">
-        runs out after {days(prep.lastsDays!)}: {cadenceLabel(prep.suggestedDays).toLowerCase()} fits
-      </span>
-    );
-  const notes = [
-    prep.suggestedDays !== prep.everyDays && `the numbers give ${cadenceLabel(prep.suggestedDays).toLowerCase()}`,
-    prep.outlastsKeeping && `keeps ${days(prep.keepsDays)}, so freeze some`,
-  ].filter(Boolean);
-  return <span className="muted">{notes.join(" · ")}</span>;
-}
+const EMPTY_ROWS = 3;
 
 export default async function PrepPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string }> }) {
   const { edit, error } = await searchParams;
-  const all = listPrep();
-  const week = prepWeek();
-  const editing = all.find((p) => p.mealId === Number(edit));
-  const cadences = [...new Set(all.map((p) => p.everyDays))];
-  const withPrep = new Set(all.map((p) => p.mealId));
-  const meals = (getDb().prepare("SELECT id, name FROM meals ORDER BY name COLLATE NOCASE").all() as { id: number; name: string }[]).filter((m) => !withPrep.has(m.id));
+  const all = listComponents();
+  const week = prepWeek(new Date(), all);
+  const editing = all.find((c) => c.id === Number(edit));
+  const db = getDb();
+  const ingredients = db.prepare("SELECT id, name FROM ingredients ORDER BY name COLLATE NOCASE").all() as { id: number; name: string }[];
+  const meals = db.prepare("SELECT id, name FROM meals ORDER BY name COLLATE NOCASE").all() as { id: number; name: string }[];
 
   return (
     <>
       <h1>Prep</h1>
-      <p className="lede">Two prep sessions a week: Sunday for Sunday to Tuesday, Wednesday for the rest. Tick things off as you go.</p>
+      <p className="lede">
+        Two prep sessions a week: Sunday for Sunday to Tuesday, Wednesday for the rest. Amounts come from what each meal is made of and how many times a week you eat it (set on the
+        Day page). Tick things off as you go.
+      </p>
       <PrepWeekList days={week.days} action={tickPrep} />
 
       <details className="more" open={!!editing || !!error}>
-        <summary>Batches: what you make ahead, and how often</summary>
+        <summary>What's made ahead ({all.length})</summary>
         <p className="lede">
-          How much gets eaten is read from the base day, plus what other meals take from a batch. A cadence is yours to set; the note says when a batch would run out first, or
-          outlast how long it keeps.
+          Each thing made ahead, what it is, how it's made, what one serving holds and which meals use it. Prep is worked out from these; a problem means the numbers here and the
+          meal's ingredients disagree.
         </p>
         {error && (
           <p className="notice-line error" role="alert">
@@ -52,48 +38,28 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
           </p>
         )}
         {all.length === 0 && <p className="empty">Nothing here yet. Add the first one below.</p>}
-
         {all.length > 0 && (
           <div className="table-wrap">
             <table className="aligned">
               <thead>
                 <tr>
-                  <th>Make</th>
-                  <th className="num">A batch makes</th>
+                  <th>Made ahead</th>
+                  <th>How</th>
+                  <th className="num">Batch</th>
                   <th className="num">Eaten a week</th>
-                  <th className="num">Batch lasts</th>
                   <th className="num">Keeps</th>
-                  <th>Note</th>
+                  <th>In</th>
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {cadences.map((every) => [
-                  <tr key={every} className="group">
-                    <th colSpan={7}>{cadenceLabel(every)}</th>
+                {KINDS.filter((k) => all.some((c) => c.kind === k)).map((kind) => [
+                  <tr key={kind} className="group">
+                    <th colSpan={7}>{KIND_TITLES[kind]}</th>
                   </tr>,
-                  ...all
-                    .filter((p) => p.everyDays === every)
-                    .map((p) => (
-                      <tr key={p.mealId}>
-                        <td>
-                          <Link href={`/meals/${p.mealId}`}>{p.name}</Link>
-                          <div className="used-in">{p.task}</div>
-                        </td>
-                        <td className="num">{round(p.makes)}</td>
-                        <td className="num">{round(p.perWeek)}</td>
-                        <td className="num">{p.lastsDays === null ? <span className="muted">–</span> : days(p.lastsDays)}</td>
-                        <td className="num">{p.keepsDays ? days(p.keepsDays) : <span className="muted">–</span>}</td>
-                        <td>
-                          <Check prep={p} />
-                        </td>
-                        <td className="num">
-                          <Link href={`/prep?edit=${p.mealId}#edit`}>edit</Link>
-                        </td>
-                      </tr>
-                    )),
+                  ...all.filter((c) => c.kind === kind).map((c) => <ComponentRow key={c.id} c={c} />),
                 ])}
               </tbody>
             </table>
@@ -101,38 +67,123 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
         )}
 
         <details className="more" id="edit" open={!!editing || !!error}>
-          <summary>{editing ? `Edit prep for ${editing.name}` : "Add prep for a meal"}</summary>
-          {/* The key empties the form when switching between adding and editing. */}
-          <form key={editing?.mealId ?? "new"} action={savePrepForm} className="profile-form">
-            {editing ? (
-              <input type="hidden" name="meal" value={editing.mealId} />
-            ) : (
-              <label>
-                Meal
-                <Select name="meal" required placeholder="Choose a meal…" options={meals.map((m) => ({ value: String(m.id), label: m.name }))} />
-              </label>
-            )}
+          <summary>{editing ? `Change ${editing.name}` : "Add something made ahead"}</summary>
+          {/* The key empties the form when switching between adding and changing. */}
+          <form key={editing?.id ?? "new"} action={saveComponentForm} className="profile-form">
+            {editing && <input type="hidden" name="id" value={editing.id} />}
             <label>
-              What to make
-              <input name="task" required maxLength={300} defaultValue={editing?.task} placeholder="Roast a tray" />
+              Name
+              <input name="name" required maxLength={100} defaultValue={editing?.name} placeholder="Roast chicken" />
             </label>
             <label>
-              A batch makes (servings)
-              <input name="makes" type="number" step="any" min="0.1" required defaultValue={editing?.makes} />
+              Kind
+              <select name="kind" defaultValue={editing?.kind ?? "meat"}>
+                {KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {KIND_TITLES[k]}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
-              Keeps (days, empty if not known)
+              How it's made
+              <select name="method" defaultValue={editing?.method ?? "roast"}>
+                {METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {METHOD_TITLES[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Batch
+              <select name="scales" defaultValue={editing?.scales === false ? "0" : "1"}>
+                <option value="1">Made in whatever amount the days need</option>
+                <option value="0">A fixed batch (say how many servings)</option>
+              </select>
+            </label>
+            <label>
+              Servings in a fixed batch
+              <input name="batchServings" type="number" step="any" min="0.1" defaultValue={editing?.batchServings ?? ""} />
+            </label>
+            <label>
+              Servings per jar or container (empty if it isn't portioned)
+              <input name="perContainer" type="number" step="any" min="0.1" defaultValue={editing?.perContainer ?? ""} />
+            </label>
+            <label>
+              Container
+              <select name="container" defaultValue={editing?.container ?? "container"}>
+                {CONTAINERS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Keeps in the fridge (days, empty if not known)
               <input name="keepsDays" type="number" step="1" min="0" defaultValue={editing?.keepsDays || ""} />
             </label>
-            <label>
-              Make it every (days, empty to use what the numbers give)
-              <input name="everyDays" type="number" step="1" min="1" defaultValue={editing?.everyDays} />
+            <label className="row">
+              <input type="checkbox" name="freezes" defaultChecked={editing?.freezes} /> Freezes well (kept in the freezer when a batch outlasts the fridge)
             </label>
+            <label>
+              Oven °F (if the recipe says)
+              <input name="ovenF" type="number" step="5" min="200" max="550" defaultValue={editing?.ovenF ?? ""} />
+            </label>
+            <label>
+              Minutes (if the recipe says)
+              <input name="minutes" type="number" step="1" min="1" defaultValue={editing?.minutes ?? ""} />
+            </label>
+            <label>
+              It is this ingredient in meals (a sauce listed as one ingredient)
+              <select name="makesIngredientId" defaultValue={editing?.makesIngredientId ?? ""}>
+                <option value="">None: meals list what it's made of</option>
+                {ingredients.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset>
+              <legend>One serving is made of (amounts in each ingredient's own servings)</legend>
+              {[...(editing?.ingredients ?? []), ...Array<undefined>(EMPTY_ROWS).fill(undefined)].map((line, i) => (
+                <div key={i} className="row">
+                  <select name="ingredientId" aria-label="Ingredient" defaultValue={line?.ingredientId ?? ""}>
+                    <option value="">Ingredient…</option>
+                    {ingredients.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input name="ingredientQty" aria-label="Servings of it" type="number" step="any" min="0" size={6} defaultValue={line?.qty ?? ""} />
+                  {line && <span className="muted">× {line.serving}</span>}
+                </div>
+              ))}
+            </fieldset>
+            <fieldset>
+              <legend>Meals it's in (servings of it in one serving of the meal)</legend>
+              {[...(editing?.meals ?? []), ...Array<undefined>(EMPTY_ROWS).fill(undefined)].map((use, i) => (
+                <div key={i} className="row">
+                  <select name="mealId" aria-label="Meal" defaultValue={use?.mealId ?? ""}>
+                    <option value="">Meal…</option>
+                    {meals.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input name="mealServings" aria-label="Servings in one meal" type="number" step="any" min="0" size={6} defaultValue={use?.servings ?? ""} />
+                </div>
+              ))}
+            </fieldset>
             <div className="row">
               <button className="primary">{editing ? "Save" : "Add"}</button>
               {editing && <Link href="/prep">Cancel</Link>}
               {editing && (
-                <button className="link danger" formAction={removePrepAction.bind(null, editing.mealId)} formNoValidate>
+                <button className="link danger" formAction={removeComponentAction.bind(null, editing.id)} formNoValidate>
                   remove
                 </button>
               )}
@@ -141,5 +192,45 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
         </details>
       </details>
     </>
+  );
+}
+
+function ComponentRow({ c }: { c: Component }) {
+  return (
+    <tr>
+      <td>
+        {c.name}
+        <div className="used-in">{c.ingredients.map((i) => `${i.shopName || i.name} ${Math.round(i.qty * 1000) / 1000} × ${i.serving}`).join(" · ") || "no ingredients"}</div>
+        {c.problems.map((p) => (
+          <div key={p} className="bad">
+            {p}
+          </div>
+        ))}
+      </td>
+      <td>
+        {METHOD_TITLES[c.method]}
+        {c.perContainer && <div className="used-in">{`${round(c.perContainer)} per ${c.container}`}</div>}
+      </td>
+      <td className="num">{c.scales ? <span className="muted">as needed</span> : round(c.batchServings ?? 0)}</td>
+      <td className="num">{c.perWeek > 0 ? round(c.perWeek) : <span className="muted">not eaten</span>}</td>
+      <td className="num">
+        {c.keepsDays ? `${c.keepsDays} d` : <span className="muted">–</span>}
+        {c.freezes && <div className="used-in">freezes</div>}
+      </td>
+      <td>
+        {c.meals.map((m) => (
+          <div key={m.mealId}>
+            <Link href={`/meals/${m.mealId}`}>{m.name}</Link>
+            <span className="muted">
+              {" "}
+              · {round(m.timesPerWeek)}× a week{m.servings !== 1 && ` · ${round(m.servings)} servings each`}
+            </span>
+          </div>
+        ))}
+      </td>
+      <td className="num">
+        <Link href={`/prep?edit=${c.id}#edit`}>change</Link>
+      </td>
+    </tr>
   );
 }

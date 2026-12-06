@@ -4,9 +4,11 @@ import SwiftUI
 
 struct ListScreen: View {
     var store: Store
+    var planner: Planner
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showDone = false
+    @State private var showUsual = false
     @State private var reasonsFor: Item?        // the item whose reasons are being picked
     @State private var grace = Grace()
     @State private var layout: Layout?          // where items sat when the list last settled: check-offs stay put till then
@@ -39,6 +41,7 @@ struct ListScreen: View {
                         }
                     }
                 }
+                if let usual = planner.usual, !usual.items.isEmpty { usualSection(usual) }
                 if !doneItems.isEmpty { doneSection }
             }
             .listStyle(.insetGrouped)
@@ -50,7 +53,7 @@ struct ListScreen: View {
                     EmptyList(list: store.list, focus: focus, hint: "Add an item below.")
                 }
             }
-            .refreshable { await store.sync(); settle() }
+            .refreshable { await store.sync(); settle(); await planner.loadUsual() }
             .navigationTitle("Shopping")
             .toolbarBackground(Theme.bg, for: .navigationBar)
             .toolbar {
@@ -95,10 +98,10 @@ struct ListScreen: View {
             }
             .sheet(item: $viewing) { item in PhotoViewer(url: store.photoURL(item), title: item.name) }
         }
-        .task { settle(); await store.sync() }
+        .task { settle(); await store.sync(); await planner.loadUsual() }
         .onChange(of: store.list) { _, list in layout = list.following(layout) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { settle(); Task { await store.sync() } } else { grace.applyAll() }
+            if phase == .active { settle(); Task { await store.sync(); await planner.loadUsual() } } else { grace.applyAll() }
         }
     }
 
@@ -188,6 +191,27 @@ struct ListScreen: View {
         }
         .buttonStyle(.pressable)
         .layoutPriority(1)
+    }
+
+    /// "Usual week", folded under the list: what the usual meals use in a week, by aisle, to check the fridge
+    /// against before a trip. Tick what's at home; Add puts the rest on the list for its meals.
+    private func usualSection(_ usual: UsualWeek) -> some View {
+        Section {
+            if showUsual {
+                ForEach(usual.groups) { group in
+                    Text(group.title).textRole(.caption, weight: .semibold).foregroundStyle(ThemeColor.dim).listRowBackground(ThemeColor.card.view)
+                    ForEach(group.items) { item in
+                        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+                            Task { await planner.addToList(item); await store.sync() }
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.m))
+                        .listRowBackground(ThemeColor.card.view)
+                    }
+                }
+            }
+        } header: {
+            CollapsibleSectionLabel("Usual week", count: usual.left, isExpanded: $showUsual).textCase(nil)
+        }
     }
 
     /// "Done 12", folded; open, the checked-off items and a way to clear them.
