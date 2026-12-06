@@ -27,10 +27,6 @@ struct ListScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: Space.s, trailing: 0))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
                 if pane == .usual { usualSections } else { listSections }
             }
             .listStyle(.insetGrouped)
@@ -42,15 +38,9 @@ struct ListScreen: View {
                     EmptyList(list: store.list, focus: focus, hint: "Add an item below.")
                 }
             }
-            .overlay(alignment: .bottom) {
-                if pane == .usual, let added = planner.lastAdded, !added.isEmpty {
-                    UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
-                        Task { await planner.undoAddAll(); await store.sync() }
-                    } onDismiss: { planner.dismissAdded() }
-                    .padding(.bottom, Space.s)
-                    .enters(from: .bottom)
-                }
-            }
+            // Pinned under the title: the switch, and on the usual week its Add all and Undo, in view however far
+            // down the list is scrolled.
+            .pinnedBar { pinnedTop }
             .animate(Motion.standard, value: planner.lastAdded)
             .refreshable { await store.sync(); settle(); await planner.loadUsual() }
             .navigationTitle("Shopping")
@@ -217,6 +207,24 @@ struct ListScreen: View {
         .layoutPriority(1)
     }
 
+    private var pinnedTop: some View {
+        VStack(spacing: Space.s) {
+            SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
+            if pane == .usual, let usual = planner.usual {
+                if let added = planner.lastAdded, !added.isEmpty {
+                    UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
+                        Task { await planner.undoAddAll(); await store.sync() }
+                    } onDismiss: { planner.dismissAdded() }
+                    .enters(from: .top)
+                } else {
+                    AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding(.horizontal, Space.l).padding(.bottom, Space.s)
+    }
+
     /// The usual week: what the usual meals use in a week, by aisle, to check the fridge against before a trip. Tick
     /// what's at home; Add puts the rest on the list for its meals.
     @ViewBuilder private var usualSections: some View {
@@ -239,12 +247,6 @@ struct ListScreen: View {
                         }
                     }
                 }
-            }
-            if usual.left > 0 {
-                AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
             }
             if !usual.notDue.isEmpty {
                 DisclosureSection("Rarely runs out", count: usual.notDue.count, isExpanded: $showRarely) {
@@ -470,5 +472,17 @@ private struct SettingsSheet: View {
             .onAppear { url = store.serverOverride }
         }
         .themedSheet(detents: [.medium])
+    }
+}
+
+private extension View {
+    /// A bar pinned under the navigation bar. iOS 26's safe-area bar keeps the large title and blurs the list under
+    /// it; earlier systems get a plain inset on the page colour.
+    @ViewBuilder func pinnedBar(@ViewBuilder _ bar: () -> some View) -> some View {
+        if #available(iOS 26, *) {
+            safeAreaBar(edge: .top, spacing: 0, content: bar)
+        } else {
+            safeAreaInset(edge: .top, spacing: 0) { bar().background(Theme.bg) }
+        }
     }
 }

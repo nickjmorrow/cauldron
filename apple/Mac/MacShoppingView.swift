@@ -79,7 +79,22 @@ struct MacShoppingView: View {
     private var topBar: some View {
         let open = groups.reduce(0) { $0 + $1.items.filter { !$0.done }.count }
         return VStack(alignment: .leading, spacing: Space.s) {
-            SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
+            HStack(spacing: Space.m) {
+                SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
+                // On the usual week, Add all (or Undo, once it's done) sits beside the switch, in view however far
+                // down the week is scrolled.
+                if pane == .usual, let usual = planner.usual {
+                    if let added = planner.lastAdded, !added.isEmpty {
+                        UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
+                            Task { await planner.undoAddAll(); await store.sync() }
+                        } onDismiss: { planner.dismissAdded() }
+                    } else {
+                        AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
+                            .fixedSize()
+                    }
+                }
+            }
+            .animate(Motion.standard, value: planner.lastAdded)
             MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             if pane == .list && (!store.list.chips.isEmpty || focus != nil) {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
@@ -134,17 +149,6 @@ struct MacShoppingView: View {
                 RowGroup {
                     ForEach(group.items) { item in usualRow(item) }
                 }
-            }
-            if usual.left > 0 {
-                AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
-                    .padding(.top, Space.l).padding(.horizontal, Space.xs)
-            }
-            if let added = planner.lastAdded, !added.isEmpty {
-                UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
-                    Task { await planner.undoAddAll(); await store.sync() }
-                } onDismiss: { planner.dismissAdded() }
-                .padding(.top, Space.m)
-                .enters(from: .bottom)
             }
             if !usual.notDue.isEmpty {
                 CollapsibleSectionLabel("Rarely runs out", count: usual.notDue.count, isExpanded: $showRarely)

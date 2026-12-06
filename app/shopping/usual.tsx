@@ -159,6 +159,7 @@ export function UsualWeekSection({ usual, staples }: { usual: UsualWeek; staples
         Usual week <span className="muted">· {left === 0 ? "all checked" : `${left} to check`}</span>
       </summary>
       <p className="muted">What your usual meals use in a week, from how often you eat each one (set on the Day page). Tick what you have; add the rest.</p>
+      <AddAllButton week={usual.week} count={left} />
       {usual.groups.map((g) => (
         <section key={g.title} className="shop-group">
           <h2>
@@ -172,7 +173,6 @@ export function UsualWeekSection({ usual, staples }: { usual: UsualWeek; staples
           </ul>
         </section>
       ))}
-      <AddAllButton week={usual.week} count={left} />
       {rarely.length > 0 && (
         <details className="fold-card usual-rarely-group">
           <summary>

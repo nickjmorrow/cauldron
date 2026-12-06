@@ -58,8 +58,10 @@ struct AddAllUnticked: View {
     @State private var asking = false
 
     var body: some View {
-        Button("Add all unticked (\(count))") { asking = true }
+        // Shown even when there's nothing to add, so it's always in the same place.
+        Button(count > 0 ? "Add all unticked (\(count))" : "Nothing to add") { asking = true }
             .buttonStyle(.primary)
+            .disabled(count == 0)
             .confirmationDialog("Put all \(count) unticked items on the list?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Add \(count) items", action: add)
                 Button("Cancel", role: .cancel) {}

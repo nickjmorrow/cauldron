@@ -695,7 +695,8 @@ p.error { color: var(--bad); }
 .staple-form { display: flex; flex: 1; gap: 8px; flex-wrap: wrap; align-items: center; }
 .staple-form input[name="name"] { flex: 2 1 10em; }
 .staple-form input[name="buy"] { flex: 1 1 8em; }
-.usual-added { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; }
+/* Add all sits at the top of the usual week and stays in view while the groups scroll under it. */
+.usual-added { display: flex; align-items: center; gap: 12px; margin: 12px 0 0; padding: 8px 0; position: sticky; top: 0; z-index: 2; background: var(--bg); }
 .part-times { font-size: 13px; margin: 2px 0 4px; }
 .times-form input { width: 5em; }
 
