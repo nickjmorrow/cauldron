@@ -87,6 +87,9 @@ struct MacShoppingView: View {
             MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             if !store.list.chips.isEmpty || focus != nil {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
+                    // The filter bar pads itself to the screen's gutter; this pane is already padded, so the chips
+                    // line up with the add bar by reaching back out to its edge.
+                    .padding(.horizontal, -Space.l)
             }
             HStack {
                 Text(open == 1 ? "1 item this trip" : "\(open) items this trip").textRole(.caption).foregroundStyle(ThemeColor.dim)

@@ -19,15 +19,14 @@ struct PrepScreen: View {
                 groups(next)
                 if week.days.count > 1 {
                     let after = week.days[1]
+                    // The day after, folded under SharedUI's collapsible section label, with how much is left in words.
                     Section {
-                        DisclosureGroup(isExpanded: $showAfter) {
+                        if showAfter {
                             ForEach(after.tasks) { task in row(task, on: after) }
-                        } label: {
-                            Text("Then \(after.label) · For \(after.covers) · \(status(after))")
-                                .textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
-                                .frame(minHeight: Target.minimum, alignment: .leading)
                         }
-                        .tint(ThemeColor.faint)
+                    } header: {
+                        CollapsibleSectionLabel("Then \(after.label) · For \(after.covers) · \(status(after))", isExpanded: $showAfter)
+                            .textCase(nil)
                     }
                     .listRowBackground(ThemeColor.card.view)
                 }

@@ -29,8 +29,10 @@ struct SupplementsScreen: View {
             }
             let others = planner.supplements.filter { $0.status != "taking" }
             if !others.isEmpty {
+                // Folded under SharedUI's collapsible section label, so each supplement stays a list row of its own
+                // (its swipe actions and menu work) rather than sitting inside one disclosure row.
                 Section {
-                    DisclosureGroup(isExpanded: $showOthers) {
+                    if showOthers {
                         ForEach(SupplementChoices.statuses.dropFirst(), id: \.0) { status, label in
                             let list = others.filter { $0.status == status }
                             if !list.isEmpty {
@@ -39,9 +41,9 @@ struct SupplementsScreen: View {
                                 ForEach(list) { row($0) }
                             }
                         }
-                    } label: {
-                        Text("Not taking every day (\(others.count))").textRole(.body).foregroundStyle(ThemeColor.text)
                     }
+                } header: {
+                    CollapsibleSectionLabel("Not taking every day", count: others.count, isExpanded: $showOthers).textCase(nil)
                 }
                 .listRowBackground(ThemeColor.card.view)
             }
@@ -172,16 +174,14 @@ private struct SupplementSheet: View {
                             .onSubmit { saveAmount() }
                         StepperRow(s.often, value: Binding(get: { s.perDay }, set: { n in save(["perDay": n]) { $0.perDay = n } }),
                                    in: 1...SupplementChoices.maxPerDay)
-                        Picker("When", selection: Binding(get: { s.time }, set: { t in save(["time": t]) { $0.time = t } })) {
-                            ForEach(SupplementChoices.times, id: \.0) { Text($0.1).tag($0.0) }
-                        }
+                        PickerRow("When", selection: Binding(get: { s.time }, set: { t in save(["time": t]) { $0.time = t } }),
+                                  options: SupplementChoices.times.map(\.0)) { SupplementChoices.label($0, in: SupplementChoices.times) }
                         ToggleRow("With food", isOn: Binding(get: { s.withFood }, set: { on in save(["withFood": on]) { $0.withFood = on } }))
                     }
                     .listRowBackground(ThemeColor.card.view)
                     Section {
-                        Picker("Status", selection: Binding(get: { s.status }, set: { st in save(["status": st]) { $0.status = st } })) {
-                            ForEach(SupplementChoices.statuses, id: \.0) { Text($0.1).tag($0.0) }
-                        }
+                        PickerRow("Status", selection: Binding(get: { s.status }, set: { st in save(["status": st]) { $0.status = st } }),
+                                  options: SupplementChoices.statuses.map(\.0)) { SupplementChoices.label($0, in: SupplementChoices.statuses) }
                         if s.status == "stopped" {
                             TextField("Why you stopped", text: $reason, axis: .vertical)
                                 .focused($focused, equals: .reason)

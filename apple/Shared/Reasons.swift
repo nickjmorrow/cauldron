@@ -83,18 +83,18 @@ struct ReasonChips: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Space.s) {
-                ForEach(chips) { chip in
-                    drawn(chip)
-                        .accessibilityLabel("\(chip.title), \(chip.count) items")
-                        .accessibilityValue(value(chip))
-                    #if os(macOS)
-                        .help(focus == nil ? "Click to show or hide these items. Shift-click to show only these." : "Click to show everything again")
-                    #endif
-                }
-                if focus != nil { showAll }
+        // SharedUI's filter bar: the chips scroll sideways inside the screen's gutters. No count or Clear line: each
+        // chip carries its own count, and "Show all" ends a focus.
+        FilterBar {
+            ForEach(chips) { chip in
+                drawn(chip)
+                    .accessibilityLabel("\(chip.title), \(chip.count) items")
+                    .accessibilityValue(value(chip))
+                #if os(macOS)
+                    .help(focus == nil ? "Click to show or hide these items. Shift-click to show only these." : "Click to show everything again")
+                #endif
             }
+            if focus != nil { showAll }
         }
         #if os(iOS)
         .sensoryFeedback(.selection, trigger: focus)
@@ -188,7 +188,7 @@ struct EmptyList: View {
     }
 }
 
-/// What an item is for: every known reason as a checkbox, and a field that adds a new one on Return.
+/// What an item is for: every known reason as a check box, and a field that adds a new one on Return.
 /// `done` is called with the picked reasons each time they change.
 struct ReasonPicker: View {
     var title: String
@@ -212,17 +212,12 @@ struct ReasonPicker: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(known, id: \.self) { reason in
-                        Button { toggle(reason) } label: {
-                            HStack(spacing: Space.m) {
-                                CheckMark(done: isPicked(reason), size: 22)
-                                Text(reason).foregroundStyle(ThemeColor.text)
-                                Spacer(minLength: 0)
-                            }
-                            .frame(minHeight: rowHeight)
+                        // SharedUI's square check box with the reason beside it; the word toggles it too.
+                        CheckBox(reason, isOn: Binding(get: { isPicked(reason) }, set: { _ in toggle(reason) }))
+                            .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
+                            // The whole row still ticks it, as before, not only the box and its word.
                             .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.pressable)
-                        .accessibilityAddTraits(isPicked(reason) ? .isSelected : [])
+                            .onTapGesture { toggle(reason) }
                     }
                 }
             }
