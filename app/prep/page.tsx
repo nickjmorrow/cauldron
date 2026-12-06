@@ -146,6 +146,17 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
                 ))}
               </select>
             </label>
+            <label>
+              Recipe that says how it's made
+              <select name="recipeId" defaultValue={editing?.recipeId ?? ""}>
+                <option value="">The only one of its meals with a recipe (none if several have one)</option>
+                {meals.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <fieldset>
               <legend>One serving is made of (amounts in each ingredient's own servings)</legend>
               {[...(editing?.ingredients ?? []), ...Array<undefined>(EMPTY_ROWS).fill(undefined)].map((line, i) => (
@@ -209,6 +220,7 @@ function ComponentRow({ c }: { c: Component }) {
       </td>
       <td>
         {METHOD_TITLES[c.method]}
+        <div className="used-in">{c.recipe ? <Link href={`/meals/${c.recipe.mealId}`}>{c.recipe.name} recipe</Link> : "no recipe"}</div>
         {c.perContainer && <div className="used-in">{`${round(c.perContainer)} per ${c.container}`}</div>}
       </td>
       <td className="num">{c.scales ? <span className="muted">as needed</span> : round(c.batchServings ?? 0)}</td>

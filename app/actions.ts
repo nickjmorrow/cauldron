@@ -549,6 +549,7 @@ export async function saveComponentForm(f: FormData) {
     freezes: f.get("freezes") === "on",
     ovenF: optional("ovenF"),
     minutes: optional("minutes"),
+    recipeId: optional("recipeId"),
     ingredients: ids.flatMap((id, i) => (id && qtys[i] ? [{ ingredientId: Number(id), qty: Number(qtys[i]) }] : [])),
     meals: meals.flatMap((id, i) => (id ? [{ mealId: Number(id), servings: servings[i] ? Number(servings[i]) : 1 }] : [])),
   });
