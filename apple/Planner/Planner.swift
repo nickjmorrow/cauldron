@@ -17,6 +17,12 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var warning: String?
     var containers: Int?
     var container: String?
+    /// The row's line: what to do and how much ("Make 6 servings · 3 jars · freeze 4").
+    var short: String?
+    /// The meal whose recipe says how it's made; nil when none does and `text` is the how-to.
+    var recipeId: Int?
+    var recipeName: String?
+    var amounts: [String]?
     var id: String { key }
     var isThaw: Bool { kind == "thaw" }
     /// "2 jars", or nil when it isn't portioned.
@@ -193,6 +199,12 @@ final class Planner {
             setDone(task.key, on: day.date, !done)
             self.error = Failure.message(error, unreachable: "Can't reach the server, so that tick wasn't saved.")
         }
+    }
+
+    /// A meal's recipe, for a prep step to show how it's made.
+    func recipe(_ id: Int) async throws -> Recipe {
+        guard let api else { throw URLError(.badURL) }
+        return try JSONDecoder().decode(Recipe.self, from: await api.call(Write(method: "GET", path: "/api/recipes/\(id)")))
     }
 
     private func setDone(_ key: String, on date: String, _ done: Bool) {

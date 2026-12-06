@@ -9,6 +9,8 @@ import { RenameTitle } from "../../rename.tsx";
 import { Select } from "../../select.tsx";
 import { renameMeal, setMealItem, removeMealItem, approve, deleteMeal, setMealOccasional, saveRecipeForm } from "../../actions.ts";
 import { Markdown } from "../markdown.tsx";
+import { prepWeek } from "../../../lib/prep-week.ts";
+import { PrepStepDetail } from "../../prep/detail.tsx";
 
 const BLANK_INGREDIENTS = 3;
 type Links = Map<string, number>;
@@ -141,11 +143,20 @@ function RecipeEdit({ recipe, error }: { recipe: Recipe; error?: string }) {
   );
 }
 
-export default async function MealPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; error?: string }> }) {
+export default async function MealPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ edit?: string; error?: string; week?: string; step?: string }>;
+}) {
   const meal = getMeal(Number((await params).id));
   if (!meal) notFound();
   const query = await searchParams;
   const editing = query.edit === "1";
+  // Opened from a prep step (Prep → a row): that step in full, above the recipe that says how it's made.
+  const stepDay = query.step ? prepWeek().days.find((d) => d.week === query.week && d.tasks.some((t) => t.key === query.step)) : undefined;
+  const step = stepDay?.tasks.find((t) => t.key === query.step);
   const approved = listIngredients("approved");
   const recipe = getRecipe(meal.id)!;
   const hasRecipe = !isBlank(recipe);
@@ -162,7 +173,7 @@ export default async function MealPage({ params, searchParams }: { params: Promi
   }
   return (
     <>
-      <BackLink href="/meals">All meals</BackLink>
+      {step ? <BackLink href="/prep">Prep</BackLink> : <BackLink href="/meals">All meals</BackLink>}
       <div className="row recipe-title">
         <h1>
           <RenameTitle id={meal.id} name={meal.name} action={renameMeal} />
@@ -172,6 +183,18 @@ export default async function MealPage({ params, searchParams }: { params: Promi
           {hasRecipe ? "Edit recipe" : "Add a recipe"}
         </Link>
       </div>
+      {step && stepDay && (
+        <section className="prep-step" aria-label="The prep step">
+          <h2>
+            {stepDay.label}: {step.name}
+            {step.action === "thaw" && <span className="tag">from the freezer</span>}
+            {step.done && <span className="tag">done</span>}
+          </h2>
+          <p className="prep-short">{step.short}</p>
+          {step.warning && <p className="prep-text bad">{step.warning}</p>}
+          <PrepStepDetail task={step} />
+        </section>
+      )}
       <p className="lede">{[meal.typical_slot, meal.source, meal.notes].filter(Boolean).join(" · ")}</p>
       {recipe.summary && (
         <div className="lede">

@@ -4,6 +4,7 @@
 import { getDb } from "../lib/db.ts";
 import { parseComponent, saveComponent } from "../lib/components.ts";
 import { getOnlyDay } from "../lib/queries.ts";
+import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 
 if (!process.env.CAULDRON_DB || process.env.CAULDRON_DB.endsWith("cauldron.db")) throw new Error("Set CAULDRON_DB to a throwaway database.");
 const db = getDb();
@@ -147,4 +148,44 @@ component({
   ],
   meals: [{ mealId: dressed, servings: 0.5 }],
 });
-console.log("sample-seed: meals, base day and made-ahead components added");
+// Recipes for three of the meals, so prep steps open them; oat jars and brown rice have none (their step is the how-to).
+const recipe = (mealId: number, input: Record<string, unknown>) => {
+  const parsed = parseRecipe(input);
+  if ("error" in parsed) throw new Error(parsed.error);
+  saveRecipe(parsed, mealId);
+};
+recipe(chickenMeal, {
+  name: "Lemon Chicken",
+  serves: "4",
+  totalTime: "35 min",
+  ingredients: [
+    { text: "600 g chicken breast", buy: "chicken breast" },
+    { text: "1 tbsp olive oil", buy: "olive oil" },
+    { text: "1 lemon, zested", buy: "lemon" },
+  ],
+  sections: [
+    {
+      title: "Instructions",
+      body: "- Heat the oven to 425°F.\n- Toss the chicken with oil, zest and salt.\n- Roast on a sheet pan for 20 to 22 minutes, until 165°F inside.\n  - Rest 5 minutes before slicing.",
+    },
+    { title: "Storage", body: "- Fridge, 4 days." },
+  ],
+});
+recipe(dal, {
+  name: "Lentil Dal",
+  serves: "6",
+  ingredients: [
+    { text: "360 g red lentils", buy: "red lentils" },
+    { text: "600 g canned tomatoes", buy: "canned tomatoes" },
+  ],
+  sections: [{ title: "Instructions", body: "- Rinse the lentils.\n- Simmer with the tomatoes and 1 litre of water for 30 minutes, stirring now and then." }],
+});
+recipe(dressed, {
+  name: "Lemon Dressing",
+  ingredients: [
+    { text: "3 tbsp olive oil", buy: "olive oil" },
+    { text: "1 tbsp lemon juice", buy: "lemon" },
+  ],
+  sections: [{ title: "Instructions", body: "- Shake in a jar until it looks evenly mixed." }],
+});
+console.log("sample-seed: meals, base day, made-ahead components and recipes added");

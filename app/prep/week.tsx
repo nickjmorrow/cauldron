@@ -1,11 +1,13 @@
 "use client";
 import { useOptimistic, useTransition } from "react";
+import Link from "next/link";
 import type { PrepDay, PrepTask } from "../../lib/prep-week.ts";
+import { PrepStepDetail } from "./detail.tsx";
 
 type Tick = (week: string, key: string, done: boolean) => Promise<string | void>;
 
-// The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces), each task saying what to
-// do with amounts and which meals it's for. The prep day after it waits, folded, underneath. A tick saves at once;
+// The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces), each task a short row that
+// opens its recipe. The prep day after it waits, folded, underneath. A tick saves at once;
 // each week starts with none.
 export function PrepWeekList({ days, action }: { days: PrepDay[]; action: Tick }) {
   const [ticked, tick] = useOptimistic(new Set(days.flatMap((d) => d.tasks.filter((t) => t.done).map((t) => `${d.week}/${t.key}`))), (set, [id, done]: [string, boolean]) => {
@@ -56,7 +58,9 @@ export function PrepWeekList({ days, action }: { days: PrepDay[]; action: Tick }
   );
 }
 
-// A prep day's tasks by kind; in each, what comes out of the freezer before what's made.
+// A prep day's tasks by kind; in each, what comes out of the freezer before what's made. Each row is short: the box
+// (it only ticks), the name and what to do and how much. The row opens the recipe that says how it's made, with the
+// step in full above it; with no recipe, the step's own words are the how-to and the rest folds under it.
 function Tasks({ day, isDone, toggle }: { day: PrepDay; isDone: (d: PrepDay, t: PrepTask) => boolean; toggle: (d: PrepDay, t: PrepTask, on: boolean) => void }) {
   return day.groups.map((g) => (
     <section key={g.kind} aria-label={g.title}>
@@ -64,28 +68,38 @@ function Tasks({ day, isDone, toggle }: { day: PrepDay; isDone: (d: PrepDay, t: 
       <ul className="prep-tasks">
         {g.tasks.map((t) => {
           const done = isDone(day, t);
+          const what = (
+            <>
+              <span className="prep-name">
+                {t.name}
+                {t.action === "thaw" && <span className="tag">from the freezer</span>}
+              </span>
+              <span className="prep-short muted">{t.short}</span>
+            </>
+          );
           return (
             <li key={t.key} className={done ? "done" : undefined}>
-              <label>
-                <input type="checkbox" className="box" checked={done} onChange={(e) => toggle(day, t, e.target.checked)} />
-                <span className="prep-what">
-                  <span className="prep-name">
-                    {t.name}
-                    {t.action === "thaw" && <span className="tag">from the freezer</span>}
-                    {t.containers > 0 && t.action === "make" && (
-                      <span className="muted">
-                        {" "}
-                        · {t.containers} {t.container}
-                        {t.containers === 1 ? "" : "s"}
-                      </span>
-                    )}
-                  </span>
-                  <span className="prep-text">{t.text}</span>
-                  {t.note && <span className="prep-text">{t.note}</span>}
-                  {t.warning && <span className="prep-text bad">{t.warning}</span>}
-                  <span className="prep-for-meals muted">{t.forText}</span>
-                </span>
+              <label className="prep-box">
+                <input type="checkbox" className="box" checked={done} onChange={(e) => toggle(day, t, e.target.checked)} aria-label={`${t.name}: ${t.short}`} />
               </label>
+              <span className="prep-what">
+                {t.recipeId !== null ? (
+                  <Link className="prep-open" href={`/meals/${t.recipeId}?${new URLSearchParams({ week: day.week, step: t.key })}`}>
+                    {what}
+                    <span className="prep-recipe">How: {t.recipeName} recipe ›</span>
+                  </Link>
+                ) : (
+                  <>
+                    {what}
+                    <span className="prep-text">{t.text}</span>
+                    <details className="prep-more">
+                      <summary>More</summary>
+                      <PrepStepDetail task={{ ...t, text: "" }} />
+                    </details>
+                  </>
+                )}
+                {t.warning && <span className="prep-text bad">{t.warning}</span>}
+              </span>
             </li>
           );
         })}

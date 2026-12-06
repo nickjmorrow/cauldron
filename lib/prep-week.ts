@@ -25,11 +25,16 @@ const CYCLES = [4, 2, 1];
 // action: make a batch, or move frozen servings to the fridge. group: the component's kind. text: what to do, with
 // amounts. amounts: each ingredient's amount on its own line. servings: servings made or moved. forText: the meals it's
 // for and how much of it the week eats. note: anything else to know (what to freeze). warning: something that doesn't
-// add up (it goes off before it's eaten). kind is the action again, for apps that read it from before.
+// add up (it goes off before it's eaten). kind is the action again, for apps that read it from before. short: the row's
+// line, what to do and how much ("Make 6 servings · 3 jars · freeze 4"). recipeId, recipeName: the meal whose recipe
+// says how it's made (lib/components.ts recipeOf), or null when none does and text is the only how-to.
 export type PrepTask = {
   key: string;
   componentId: number;
   name: string;
+  short: string;
+  recipeId: number | null;
+  recipeName: string | null;
   group: Kind;
   action: "make" | "thaw";
   kind: "make" | "thaw";
@@ -143,26 +148,32 @@ export function planWeek(components: Component[], sunday: Date, freezer = freeze
     forMeals: c.meals.filter((m) => m.timesPerWeek > 0).map(({ mealId, name, slot, timesPerWeek }) => ({ mealId, name, slot, timesPerWeek })),
     forText: forText(c),
     container: c.container,
+    recipeId: c.recipe?.mealId ?? null,
+    recipeName: c.recipe?.name ?? null,
     done: false,
   });
-  const make = (day: PrepDay, c: Component, servings: number, note = "", warning = "", frozen = 0) =>
+  const make = (day: PrepDay, c: Component, servings: number, note = "", warning = "", frozen = 0) => {
+    const containers = c.perContainer ? Math.ceil(servings / c.perContainer - 1e-9) : 0;
     day.tasks.push({
       ...base(c, day, "make"),
+      short: [`Make ${servingsWord(servings)}`, containers > 0 && plural(containers, c.container), frozen > 0 && `freeze ${frozen}`].filter(Boolean).join(" · "),
       text: stepText(c, servings),
       amounts: c.ingredients.map((i) => lineAmount(i, servings).text),
       servings,
-      containers: c.perContainer ? Math.ceil(servings / c.perContainer - 1e-9) : 0,
+      containers,
       note,
       warning,
       frozen,
       from: [],
     });
+  };
   // from: the recorded batches the servings come out of, so the step names them.
   const thaw = (day: PrepDay, c: Component, from: PrepTask["from"]) => {
     const servings = from.reduce((n, f) => n + f.servings, 0);
     const batches = from.map((f) => `${madeWords(f.madeOn)}${from.length > 1 ? ` (${f.servings})` : ""}`);
     day.tasks.push({
       ...base(c, day, "thaw"),
+      short: `Take ${servingsWord(servings)} out of the freezer`,
       text: `Move ${servingsWord(servings)} of ${c.name} from the freezer to the fridge, to thaw for ${day.covers}. ${from.length > 1 ? "They're from the batches" : "It's from the batch"} you froze on ${listWords(batches)}.`,
       amounts: [],
       servings,

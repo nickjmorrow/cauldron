@@ -666,6 +666,22 @@ p.error { color: var(--bad); }
 .prep-text.bad { color: var(--bad); }
 .prep-for-meals { font-size: 13px; }
 .prep-tasks li.done .prep-for-meals { color: var(--faint); }
+/* A row: the box (it only ticks), then the name and what to do, which opens the recipe. The rest of the step is on the
+   recipe's page, or folded under "More" when there's no recipe. */
+.prep-tasks li { display: flex; align-items: flex-start; gap: 12px; }
+.prep-tasks label.prep-box { flex: none; padding-right: 0; }
+.prep-tasks .prep-what { flex: 1; padding: 12px 12px 12px 0; }
+.prep-open { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; border-radius: 8px; }
+.prep-open:hover .prep-name { text-decoration: underline; }
+.prep-short { font-size: 14px; font-variant-numeric: tabular-nums; }
+.prep-recipe { font-size: 13px; color: var(--link); }
+.prep-tasks li.done .prep-short, .prep-tasks li.done .prep-recipe { color: var(--faint); }
+.prep-more > summary { font-size: 13px; color: var(--muted); cursor: pointer; margin-top: 2px; }
+.prep-detail { display: flex; flex-direction: column; gap: 6px; }
+.prep-detail p { margin: 0; }
+.prep-amounts { margin: 0; padding-left: 20px; font-size: 14px; }
+.prep-step { margin: 16px 0 8px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.prep-step h2 { margin: 0 0 8px; font-size: 17px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* The usual week under the shopping list: one row per ingredient, an at-home tick, then Add or "on the list". */
 .usual-week .shop-list li.usual-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-height: 52px; }

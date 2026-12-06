@@ -1,7 +1,8 @@
 // Components: what's made ahead for typical meals (lib/components.ts). No authentication: see the README on running
 // behind a VPN. GET lists them with how much the usual week eats and any problems; POST adds one
 // ({name, kind, method, scales, batchServings, perContainer, container, makesIngredientId, keepsDays, freezes, ovenF,
-// minutes, ingredients: [{ingredientId, qty}], meals: [{mealId, servings}]}) and returns it.
+// minutes, ingredients: [{ingredientId, qty}], meals: [{mealId, servings}], recipeId}) and returns it. recipeId (optional):
+// the meal whose recipe says how it's made, when that isn't the only meal with a recipe among those it's in.
 import { listComponents, parseComponent, saveComponent } from "../../../lib/components.ts";
 
 export const dynamic = "force-dynamic";

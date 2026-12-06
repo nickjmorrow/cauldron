@@ -104,7 +104,8 @@ struct MainView: View {
                         Text("Set the server address in Settings (⌘,).").foregroundStyle(ThemeColor.dim)
                     }
                 } else if place == .prep {
-                    PrepScreen(planner: planner)
+                    // A stack, so a prep row can open its step and recipe.
+                    NavigationStack { PrepScreen(planner: planner) }
                 } else {
                     MacShoppingView(store: store, planner: planner)
                 }

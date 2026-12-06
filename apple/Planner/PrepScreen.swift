@@ -1,13 +1,21 @@
 import SharedUI
 import SwiftUI
 
-/// The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces): each task says what to do
-/// with amounts and which meals it's for, so every usual meal has what it needs. The prep day after it waits, folded, underneath. Ticks are shared with the web page and start over
-/// each week.
+/// The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces). Each row is short: the box
+/// (it only ticks), the name and what to do and how much. The rest of the row opens the step in full above the recipe
+/// that says how it's made; with no recipe the step's own words show on the row. The prep day after it waits, folded,
+/// underneath. Ticks are shared with the web page and start over each week.
 struct PrepScreen: View {
     var planner: Planner
     @Environment(\.scenePhase) private var scenePhase
     @State private var showAfter = false
+    @State private var opened: Opened?
+
+    /// A row opened: its task and the prep day it's on.
+    struct Opened: Hashable {
+        var task: PrepTask
+        var dayLabel: String
+    }
 
     var body: some View {
         List {
@@ -42,6 +50,7 @@ struct PrepScreen: View {
                 ProgressView()
             }
         }
+        .navigationDestination(item: $opened) { PrepStepScreen(planner: planner, task: $0.task, dayLabel: $0.dayLabel) }
         .refreshable { await planner.loadWeek() }
         .task { await planner.loadWeek() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await planner.loadWeek() } } }
@@ -76,35 +85,47 @@ struct PrepScreen: View {
     }
 
     private func row(_ task: PrepTask, on day: PrepDay) -> some View {
-        Button {
-            Task { await planner.tick(task, on: day, !task.done) }
-        } label: {
-            ListRowFrame {
-                CheckBoxMark(isOn: task.done)
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    HStack(spacing: Space.s) {
-                        Text(task.name)
-                            .textRole(.callout)
-                            .foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
-                            .strikethrough(task.done, color: Theme.faint)
-                        if task.isThaw { Chip("From the freezer", tone: .info) }
-                        if let portions = task.portions { Text(portions).textRole(.footnote).monospacedDigit().foregroundStyle(ThemeColor.dim) }
-                    }
-                    // What to do, with amounts; then anything to know, what doesn't add up, and which meals it's for.
-                    Text(task.text).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
-                    if !task.note.isEmpty { Text(task.note).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text) }
-                    if let warning = task.warning, !warning.isEmpty { Text(warning).textRole(.footnote).foregroundStyle(ThemeColor.warning) }
-                    if let forText = task.forText { Text(forText).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim) }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, Space.s)
-                Spacer(minLength: 0)
+        ListRowFrame {
+            Button {
+                Task { await planner.tick(task, on: day, !task.done) }
+            } label: {
+                CheckBoxMark(isOn: task.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
             }
+            .buttonStyle(.pressable)
+            .accessibilityLabel("\(task.name): \(task.short ?? task.text)")
+            .accessibilityAddTraits(task.done ? .isSelected : [])
+            .accessibilityHint(task.done ? "Takes the tick back" : "Ticks it off")
+            Button {
+                opened = Opened(task: task, dayLabel: day.label)
+            } label: {
+                HStack(spacing: Space.s) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
+                        HStack(spacing: Space.s) {
+                            Text(task.name)
+                                .textRole(.callout)
+                                .foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
+                                .strikethrough(task.done, color: Theme.faint)
+                            if task.isThaw { Chip("From the freezer", tone: .info) }
+                        }
+                        if let short = task.short {
+                            Text(short).textRole(.footnote).monospacedDigit().foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
+                        }
+                        // No recipe (or an older server): the step's own words are the how-to.
+                        if task.recipeId == nil {
+                            Text(task.text).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
+                        }
+                        if let warning = task.warning, !warning.isEmpty { Text(warning).textRole(.footnote).foregroundStyle(ThemeColor.warning) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, Space.s)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").textRole(.footnote).foregroundStyle(ThemeColor.faint).accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(task.recipeName.map { "Opens the \($0) recipe" } ?? "Opens the step in full")
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel([task.name, task.text, task.note, task.forText ?? ""].filter { !$0.isEmpty }.joined(separator: ". "))
-        .accessibilityAddTraits(task.done ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint(task.done ? "Takes the tick back" : "Ticks it off")
     }
 }

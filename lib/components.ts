@@ -44,6 +44,8 @@ export type ComponentInput = {
   minutes: number | null;
   ingredients: { ingredientId: number; qty: number }[];
   meals: { mealId: number; servings: number }[];
+  // The meal whose recipe says how it's made, when set by hand; null clears it; left out keeps what's stored.
+  recipeId?: number | null;
 };
 // An ingredient line, with what one serving of the component holds of it. serving: the ingredient's serving as
 // written; perServing: that amount read into a unit, or null when the serving can't be read.
@@ -59,8 +61,11 @@ export type ComponentIngredient = {
 // A meal it's in: servings of the component per serving of the meal, and how many times a week the meal is eaten.
 export type ComponentMeal = { mealId: number; name: string; slot: string; servings: number; timesPerWeek: number };
 // perWeek: servings of it the usual week eats. problems: where it and its meals disagree (see checkComponent).
-export type Component = Omit<ComponentInput, "ingredients" | "meals"> & {
+// recipeId: the recipe set by hand (null = none set). recipe: the one that holds how it's made (see recipeOf).
+export type Component = Omit<ComponentInput, "ingredients" | "meals" | "recipeId"> & {
   id: number;
+  recipeId: number | null;
+  recipe: { mealId: number; name: string } | null;
   ingredients: ComponentIngredient[];
   meals: ComponentMeal[];
   perWeek: number;
@@ -120,6 +125,8 @@ export function parseComponent(input: unknown): ComponentInput | { error: string
     meals.push({ mealId: use.mealId, servings: servings as number });
   }
   if (makesIngredientId !== null && ingredients.some((i) => i.ingredientId === makesIngredientId)) return { error: "A component can't be made of the ingredient it makes." };
+  const recipeId = input.recipeId;
+  if (recipeId !== undefined && recipeId !== null && !isId(recipeId)) return { error: "recipeId must be the id of the meal whose recipe says how it's made, or null." };
   return {
     name,
     kind: input.kind as Kind,
@@ -135,6 +142,7 @@ export function parseComponent(input: unknown): ComponentInput | { error: string
     minutes: minutes as number | null,
     ingredients,
     meals,
+    ...(recipeId === undefined ? {} : { recipeId: recipeId as number | null }),
   };
 }
 
@@ -146,6 +154,7 @@ export function saveComponent(input: ComponentInput, id?: number): number {
   for (const line of input.ingredients) if (!exists("ingredients", line.ingredientId)) throw new Error(`No ingredient with id ${line.ingredientId}.`);
   for (const use of input.meals) if (!exists("meals", use.mealId)) throw new Error(`No meal with id ${use.mealId}.`);
   if (input.makesIngredientId !== null && !exists("ingredients", input.makesIngredientId)) throw new Error(`No ingredient with id ${input.makesIngredientId}.`);
+  if (input.recipeId && !exists("meals", input.recipeId)) throw new Error(`No meal with id ${input.recipeId}.`);
   if (id !== undefined && !exists("components", id)) throw new Error("No component with that id.");
   const clash = db.prepare("SELECT id FROM components WHERE name = ? COLLATE NOCASE").get(input.name) as { id: number } | undefined;
   if (clash && clash.id !== id) throw new Error(`There's already a component called ${input.name}.`);
@@ -179,6 +188,7 @@ export function saveComponent(input: ComponentInput, id?: number): number {
         `UPDATE components SET name = ?, kind = ?, method = ?, scales = ?, batch_servings = ?, per_container = ?, container = ?, makes_ingredient_id = ?,
          keeps_days = ?, freezes = ?, oven_f = ?, minutes = ? WHERE id = ?`,
       ).run(...values, id);
+    if (input.recipeId !== undefined) db.prepare("UPDATE components SET recipe_meal_id = ? WHERE id = ?").run(input.recipeId, id);
     db.prepare("DELETE FROM component_ingredients WHERE component_id = ?").run(id);
     input.ingredients.forEach((line, position) =>
       db.prepare("INSERT INTO component_ingredients (component_id, ingredient_id, qty, position) VALUES (?, ?, ?, ?)").run(id!, line.ingredientId, line.qty, position),
@@ -211,7 +221,25 @@ type Row = {
   freezes: number;
   oven_f: number | null;
   minutes: number | null;
+  recipe_meal_id: number | null;
 };
+
+// The meal whose recipe says how a component is made: the one set by hand, else the only meal it's in that has a
+// recipe. In several meals with a recipe and none set: null, as is one with no recipe anywhere (prep then shows its
+// method in place). Only stored links, never a name.
+export function recipeOf(recipeMealId: number | null, mealIds: number[]): { mealId: number; name: string } | null {
+  const db = getDb();
+  const named = (id: number) => {
+    const row = db.prepare("SELECT id, name FROM meals WHERE id = ?").get(id) as { id: number; name: string } | undefined;
+    return row && { mealId: row.id, name: row.name };
+  };
+  if (recipeMealId !== null) return named(recipeMealId) ?? null;
+  const hasRecipe = db.prepare(
+    "SELECT 1 FROM meals m WHERE m.id = ? AND (EXISTS (SELECT 1 FROM meal_sections s WHERE s.meal_id = m.id) OR EXISTS (SELECT 1 FROM meal_lines l WHERE l.meal_id = m.id))",
+  );
+  const withRecipe = mealIds.filter((id) => hasRecipe.get(id));
+  return withRecipe.length === 1 ? (named(withRecipe[0]) ?? null) : null;
+}
 
 // Every component, A to Z within its kind, with how much of it the usual week eats. times: how many times a week
 // each meal is eaten (from the base day unless given, for tests).
@@ -260,6 +288,11 @@ export function listComponents(times: Map<number, number> = timesByMeal(getOnlyD
         freezes: r.freezes === 1,
         ovenF: r.oven_f,
         minutes: r.minutes,
+        recipeId: r.recipe_meal_id,
+        recipe: recipeOf(
+          r.recipe_meal_id,
+          meals.map((m) => m.mealId),
+        ),
         ingredients,
         meals,
         perWeek: meals.reduce((sum, m) => sum + m.timesPerWeek * m.servings, 0),

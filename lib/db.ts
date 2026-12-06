@@ -227,7 +227,8 @@ CREATE TABLE IF NOT EXISTS prep_done (
 -- of batch_servings. per_container: servings in one jar or container (null = not portioned). makes_ingredient_id:
 -- the ingredient this batch is, when meals list it as one ingredient (a sauce): shopping expands it into what it's
 -- made of. keeps_days: days it stays good in the fridge (0 = not known). freezes = 1: it's kept in the freezer in
--- portions when a batch outlasts keeps_days. oven_f and minutes come from the recipe when it says.
+-- portions when a batch outlasts keeps_days. oven_f and minutes come from the recipe when it says. recipe_meal_id: the
+-- meal whose recipe holds how it's made, for when that isn't the only meal with a recipe among those it's in.
 CREATE TABLE IF NOT EXISTS components (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -242,6 +243,7 @@ CREATE TABLE IF NOT EXISTS components (
   freezes INTEGER NOT NULL DEFAULT 0 CHECK (freezes IN (0, 1)),
   oven_f INTEGER CHECK (oven_f IS NULL OR oven_f BETWEEN 200 AND 550),
   minutes INTEGER CHECK (minutes IS NULL OR minutes BETWEEN 1 AND 600),
+  recipe_meal_id INTEGER REFERENCES meals(id) ON DELETE SET NULL,
   CHECK (scales = 1 OR batch_servings IS NOT NULL)
 );
 -- What one serving of a component is made of: qty in the ingredient's own servings (0.8 of "100 g" = 80 g).
@@ -461,6 +463,10 @@ function migrate(db: DatabaseSync) {
   // out (oil, salt, spices), which then shows only once that many weeks have passed since it was last confirmed.
   if (!(db.prepare("PRAGMA table_info(ingredients)").all() as { name: string }[]).some((c) => c.name === "check_every_weeks")) {
     db.exec("ALTER TABLE ingredients ADD COLUMN check_every_weeks INTEGER NOT NULL DEFAULT 1 CHECK (check_every_weeks BETWEEN 1 AND 52);");
+  }
+  // recipe_meal_id: the meal whose recipe says how a component is made, so a prep step can open it (lib/components.ts).
+  if (!(db.prepare("PRAGMA table_info(components)").all() as { name: string }[]).some((c) => c.name === "recipe_meal_id")) {
+    db.exec("ALTER TABLE components ADD COLUMN recipe_meal_id INTEGER REFERENCES meals(id) ON DELETE SET NULL;");
   }
   // reasons: what an item is for besides meals (JSON list of words). ingredient_id: the ingredient it was added for
   // from the usual week, so the usual week can tell it's on the list.

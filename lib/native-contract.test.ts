@@ -17,6 +17,8 @@ const prepRoute = await import("../app/api/prep/week/route.ts");
 const usualRoute = await import("../app/api/shopping/usual/route.ts");
 const supplementsRoute = await import("../app/api/supplements/route.ts");
 const shoppingRoute = await import("../app/api/shopping/route.ts");
+const recipeRoute = await import("../app/api/recipes/[id]/route.ts");
+const { parseRecipe, saveRecipe } = await import("./recipes.ts");
 
 test.after(() => {
   for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
@@ -54,7 +56,7 @@ function requiredFields(...files: string[]): Map<string, string[]> {
   return structs;
 }
 
-const fields = requiredFields("Planner/Planner.swift", "Shared/Models.swift");
+const fields = requiredFields("Planner/Planner.swift", "Planner/Recipe.swift", "Shared/Models.swift");
 const has = (struct: string, objects: unknown[]) => {
   const needed = fields.get(struct);
   assert.ok(needed && needed.length > 0, `found ${struct}'s fields in the Swift source`);
@@ -87,6 +89,9 @@ const supplement = parseSupplement({ name: "Vitamin C", amount: "500 mg", status
 if ("error" in supplement) throw new Error(supplement.error);
 saveSupplement(supplement);
 addItem({ name: "Lemons", qty: "2" });
+const recipe = parseRecipe({ name: "Porridge", ingredients: [{ text: "60 g oats" }], sections: [{ title: "Instructions", body: "- Stir." }] });
+if ("error" in recipe) throw new Error(recipe.error);
+saveRecipe(recipe, porridge);
 
 test("prep (GET /api/prep/week) has every field the apps need", async () => {
   const week = await json(await prepRoute.GET());
@@ -128,6 +133,15 @@ test("the shopping list (GET /api/shopping) has every field the apps need", asyn
     "Item",
     list.groups.flatMap((g: any) => g.items),
   );
+});
+
+test("a recipe (GET /api/recipes/<id>), opened from a prep step, has every field the apps need", async () => {
+  const task = (await json(await prepRoute.GET())).days[0].tasks[0];
+  assert.equal(task.recipeId, porridge);
+  const answer = await json(await recipeRoute.GET(new Request("http://x"), { params: Promise.resolve({ id: String(task.recipeId) }) }));
+  has("Recipe", [answer]);
+  has("RecipeLine", answer.ingredients);
+  has("RecipePart", answer.sections);
 });
 
 test("the field reader finds what it should", () => {

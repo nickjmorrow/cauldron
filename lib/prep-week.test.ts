@@ -260,3 +260,55 @@ test("a tick is saved per week and read back", () => {
   assert.deepEqual(parsePrepDone({ week: "2026-11-29", key: "make:c1:Sunday", done: true }), { week: "2026-11-29", key: "make:c1:Sunday", done: true });
   assert.ok("error" in parsePrepDone({ week: "soon", key: "x", done: true }));
 });
+
+// A recipe is the cooking half of a meal: a meal "has a recipe" when it has ingredient lines or sections.
+const giveRecipe = (mealId: number) => db.prepare("INSERT INTO meal_sections (meal_id, position, title, body) VALUES (?, 0, 'Instructions', '- Cook it.')").run(mealId);
+
+test("a prep step links to the recipe that holds its method, through stored links only", () => {
+  giveRecipe(roast);
+  const sun = tasksOf(planWeek(listComponents(), sunday), "Sunday");
+  // In one meal, and that meal has a recipe: the step opens it.
+  const fishTask = sun.find((t) => t.componentId === fishTray)!;
+  assert.equal(fishTask.recipeId, roast);
+  assert.equal(fishTask.recipeName, "Roast Fish");
+  assert.equal(fishTask.short, "Make 3 servings");
+  // No recipe anywhere: no link, and the step's own words are the how-to.
+  const porridgeTask = sun.find((t) => t.componentId === jars)!;
+  assert.equal(porridgeTask.recipeId, null);
+  assert.equal(porridgeTask.short, "Make 2 servings · 2 jars");
+  assert.match(porridgeTask.text, /^Divide /);
+  // A meal named like the component is not a link: only meal_components and recipe_meal_id are.
+  const lookalike = meal("Porridge jars", []);
+  giveRecipe(lookalike);
+  assert.equal(byId(jars).recipe, null);
+});
+
+test("a component in two meals opens the recipe set for it, or the only one of its meals with a recipe", () => {
+  const grain = ingredient("Grain");
+  const bowl = meal("Grain Bowl", [[grain, 1]]),
+    salad = meal("Grain Salad", [[grain, 1]]),
+    howTo = meal("Pot of Grain", []);
+  const shared = component({ name: "Pot of grain", kind: "starch", method: "grain", ingredients: [{ ingredientId: grain, qty: 1 }], meals: [{ mealId: bowl }, { mealId: salad }] });
+  assert.equal(byId(shared).recipe, null, "neither meal has a recipe");
+  giveRecipe(bowl);
+  assert.deepEqual(byId(shared).recipe, { mealId: bowl, name: "Grain Bowl" }, "only one of them has a recipe");
+  giveRecipe(salad);
+  assert.equal(byId(shared).recipe, null, "both have one and none is set: no guess");
+  giveRecipe(howTo);
+  const input = parseComponent({ ...byId(shared), ingredients: [{ ingredientId: grain, qty: 1 }], meals: [{ mealId: bowl }, { mealId: salad }], recipeId: howTo });
+  if ("error" in input) throw new Error(input.error);
+  saveComponent(input, shared);
+  assert.deepEqual(byId(shared).recipe, { mealId: howTo, name: "Pot of Grain" }, "set by hand, even to a meal it isn't in");
+  // Saving without recipeId keeps it; null clears it.
+  const { recipeId: _r, ...without } = input;
+  saveComponent(without, shared);
+  assert.equal(byId(shared).recipeId, howTo);
+  saveComponent({ ...input, recipeId: null }, shared);
+  assert.equal(byId(shared).recipeId, null);
+  // Deleting the recipe's meal drops the link, not the component.
+  saveComponent(input, shared);
+  db.prepare("DELETE FROM meals WHERE id = ?").run(howTo);
+  assert.equal(byId(shared).recipeId, null);
+  assert.ok("error" in parseComponent({ name: "x", kind: "starch", method: "grain", recipeId: "Pot of Grain" }));
+  assert.throws(() => saveComponent({ ...input, recipeId: 999_999 }, shared), /No meal/);
+});
