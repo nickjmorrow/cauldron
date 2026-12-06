@@ -145,6 +145,8 @@ test("a make step says the literal action with amounts, from the method and ingr
   assert.equal(porridgeTask.containers, 2);
   assert.equal(porridgeTask.text, "Divide 120 g Rolled oats and 480 ml (2 cups) Oat drink between 2 jars (1 serving each), stir each one, close and refrigerate.");
   assert.deepEqual(porridgeTask.amounts, ["120 g Rolled oats", "480 ml (2 cups) Oat drink"]);
+  // One jar is "put in a jar", not "divide between 1 jar".
+  assert.equal(stepText(byId(jars), 1), "Put 60 g Rolled oats and 240 ml (1 cup) Oat drink in a jar, stir, close and refrigerate.");
   // Fish is counted cooked; the step gives the raw weight to buy and handle. 5.25 × 3/7 = 2.25 → 3 servings of 100 g.
   const fishTask = sun.find((t) => t.componentId === fishTray)!;
   assert.equal(fishTask.text, "Spread 375 g White fish fillets, uncooked (about 300 g cooked) on a sheet pan and roast at 425°F for about 12 minutes.");

@@ -19,6 +19,9 @@ export type Ingredient = {
   nutrients: Nutrients;
   category: string;
   aisle: string;
+  shop_name: string;
+  raw_per_cooked: number | null;
+  bought: number;
 };
 export type Meal = { id: number; name: string; typical_slot: string; source: string; notes: string; status: Status; occasional: number };
 export type MealWithTotals = Meal & { totals: Nutrients; items: { ingredient: Ingredient; qty: number }[] };

@@ -20,6 +20,7 @@ test("amounts are shown the way a kitchen measures them", () => {
   assert.equal(formatAmount({ amount: 1234, unit: "g" }), "1.23 kg");
   assert.equal(formatAmount({ amount: 15, unit: "ml" }), "15 ml (1 Tbsp)");
   assert.equal(formatAmount({ amount: 480, unit: "ml" }), "480 ml (2 cups)");
+  assert.equal(formatAmount({ amount: 240, unit: "ml" }), "240 ml (1 cup)");
   assert.equal(formatAmount({ amount: 2.3, unit: "piece" }), "3");
   assert.equal(formatAmount({ amount: 1, unit: "serving" }), "1 serving");
 });

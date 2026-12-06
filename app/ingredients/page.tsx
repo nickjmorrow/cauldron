@@ -4,7 +4,7 @@ import { countByUse, UseFilterToggle } from "../in-use-toggle.tsx";
 import { UseTag } from "../flags.tsx";
 import { parseUseFilter, useOf } from "../../lib/usage.ts";
 import { NUTRIENTS } from "../../lib/nutrients.ts";
-import { deleteIngredient, placeIngredient, renameIngredient } from "../actions.ts";
+import { deleteIngredient, placeIngredient, renameIngredient, setIngredientShopping } from "../actions.ts";
 import { RenameLabel } from "../rename.tsx";
 import { Select } from "../select.tsx";
 import { areaOf, CATEGORIES, groupByArea, HOMEMADE } from "../../lib/categories.ts";
@@ -123,6 +123,25 @@ export default async function Ingredients({ searchParams }: { searchParams: Prom
                                   </>
                                 )}
                               </div>
+                              <details className="shop-fields">
+                                <summary>
+                                  {i.bought ? `buy as “${i.shop_name || i.name}”` : "not bought"}
+                                  {i.raw_per_cooked ? ` · ${i.raw_per_cooked} g raw per g cooked` : ""}
+                                </summary>
+                                <form action={setIngredientShopping.bind(null, i.id)} className="row">
+                                  <label>
+                                    Name on the list <input name="shopName" defaultValue={i.shop_name} placeholder={i.name} />
+                                  </label>
+                                  <label>
+                                    Raw per cooked{" "}
+                                    <input name="rawPerCooked" type="number" step="0.001" min="0.001" defaultValue={i.raw_per_cooked ?? ""} placeholder="as bought" />
+                                  </label>
+                                  <label>
+                                    <input name="bought" type="checkbox" defaultChecked={i.bought !== 0} /> Bought (not water)
+                                  </label>
+                                  <button className="secondary">Save</button>
+                                </form>
+                              </details>
                             </td>
                             <td className="muted">{i.serving}</td>
                             {SHOWN.map((n) => (

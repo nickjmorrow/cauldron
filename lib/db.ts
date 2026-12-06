@@ -424,6 +424,10 @@ function migrate(db: DatabaseSync) {
     db.exec(`ALTER TABLE ingredients ADD COLUMN shop_name TEXT NOT NULL DEFAULT '';
       ALTER TABLE ingredients ADD COLUMN raw_per_cooked REAL CHECK (raw_per_cooked IS NULL OR raw_per_cooked > 0);`);
   }
+  // bought: 0 for what comes from the tap rather than a shop (water), so the usual week leaves it off.
+  if (!(db.prepare("PRAGMA table_info(ingredients)").all() as { name: string }[]).some((c) => c.name === "bought")) {
+    db.exec("ALTER TABLE ingredients ADD COLUMN bought INTEGER NOT NULL DEFAULT 1 CHECK (bought IN (0, 1));");
+  }
   // reasons: what an item is for besides meals (JSON list of words). ingredient_id: the ingredient it was added for
   // from the usual week, so the usual week can tell it's on the list.
   const shoppingLater = db.prepare("PRAGMA table_info(shopping_items)").all() as { name: string }[];

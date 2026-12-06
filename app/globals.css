@@ -147,6 +147,10 @@ tr.group th { background: var(--raised); color: var(--muted); font-size: 12px; t
 .used-in a { color: inherit; text-decoration-color: var(--line); }
 .used-in a:hover { color: var(--fg); }
 .used-in a.unused { text-decoration-style: dotted; }
+.shop-fields { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.shop-fields summary { cursor: pointer; }
+.shop-fields form { gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.shop-fields input:not([type="checkbox"]) { width: 11em; }
 tr.proposed { background: var(--proposed); }
 
 /* Status */

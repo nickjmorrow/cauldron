@@ -18,7 +18,7 @@ import { addAndLookUp } from "../lib/aisles.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
-import { setHave } from "../lib/usual-week.ts";
+import { parseShopping, setHave, setShopping } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
@@ -283,6 +283,12 @@ function renameUnique(table: "meals" | "ingredients", noun: string, id: number, 
 }
 export async function renameMeal(id: number, name: string) {
   return renameUnique("meals", "meal", id, name);
+}
+export async function setIngredientShopping(id: number, f: FormData): Promise<void> {
+  const parsed = parseShopping({ shopName: f.get("shopName"), rawPerCooked: f.get("rawPerCooked"), bought: f.get("bought") === "on" });
+  if ("error" in parsed) throw new Error(parsed.error);
+  setShopping(id, parsed);
+  refresh();
 }
 export async function renameIngredient(id: number, name: string) {
   return renameUnique("ingredients", "ingredient", id, name);

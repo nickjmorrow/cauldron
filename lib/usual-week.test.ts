@@ -9,7 +9,7 @@ const { getDb, migrateShoppingMealIds } = await import("./db.ts");
 const { parseComponent, saveComponent } = await import("./components.ts");
 const { getOnlyDay } = await import("./queries.ts");
 const { addItem, getItem, updateItem } = await import("./shopping.ts");
-const { parseHave, setHave, usualWeek, weeklyIngredients } = await import("./usual-week.ts");
+const { parseHave, parseShopping, setHave, setShopping, usualWeek, weeklyIngredients } = await import("./usual-week.ts");
 const { timesByMeal } = await import("./week.ts");
 
 test.after(() => {
@@ -129,4 +129,15 @@ test("the move to meal ids maps names, keeps the rest, and runs once", () => {
   assert.ok(unmatched.includes("Later"));
   assert.deepEqual(getItem(old)!.meals, ["Omelette", "Later"]);
   assert.deepEqual(migrateShoppingMealIds(db), { unmatched: [] }, "a second run does nothing");
+});
+
+test("an ingredient marked as not bought (water) stays off the usual week, and the fields are checked", () => {
+  setShopping(herbs, { shopName: "", rawPerCooked: null, bought: false });
+  assert.equal(find("Parsley"), undefined);
+  setShopping(herbs, { shopName: "Flat parsley", rawPerCooked: null, bought: true });
+  assert.equal(find("Flat parsley").amount, "40 g");
+  assert.ok("error" in parseShopping({ rawPerCooked: "0" }));
+  assert.ok("error" in parseShopping({ bought: "yes" }));
+  assert.deepEqual(parseShopping({ shopName: " Rice ", rawPerCooked: "0.4" }), { shopName: "Rice", rawPerCooked: 0.4, bought: true });
+  assert.throws(() => setShopping(99999, { shopName: "", rawPerCooked: null, bought: true }), /No ingredient/);
 });

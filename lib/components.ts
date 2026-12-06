@@ -347,6 +347,7 @@ export function stepText(c: Pick<Component, "name" | "method" | "ovenF" | "minut
     case "fill_jars": {
       const jars = containers || 1;
       const each = c.perContainer ? ` (${plural(c.perContainer, "serving")} each)` : "";
+      if (jars === 1) return `Put ${list} in a ${c.container}, stir, close and refrigerate.`;
       return `Divide ${list} between ${plural(jars, c.container)}${each}, stir each one, close and refrigerate.`;
     }
   }

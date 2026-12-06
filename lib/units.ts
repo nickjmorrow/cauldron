@@ -51,7 +51,10 @@ export function formatAmount({ amount, unit }: Amount): string {
       const tbsp = Math.round((v / 15) * 2) / 2;
       return tbsp >= 1 ? `${trim(v)} ml (${trim(tbsp)} Tbsp)` : `${trim(v)} ml (${trim(Math.round(v / 5))} tsp)`;
     }
-    if (v >= 120) return `${trim(v)} ml (${trim(Math.round((v / 240) * 4) / 4)} cups)`;
+    if (v >= 120) {
+      const cups = Math.round((v / 240) * 4) / 4;
+      return `${trim(v)} ml (${trim(cups)} ${cups === 1 ? "cup" : "cups"})`;
+    }
     return `${trim(v)} ml`;
   }
   if (unit === "serving") return `${v} ${v === 1 ? "serving" : "servings"}`;

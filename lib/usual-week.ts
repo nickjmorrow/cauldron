@@ -26,7 +26,7 @@ export type UsualItem = {
 export type UsualGroup = { title: string; holds: string; items: UsualItem[] };
 export type UsualWeek = { week: string; groups: UsualGroup[] };
 
-type Ingredient = { id: number; name: string; shop_name: string; serving: string; aisle: string; raw_per_cooked: number | null };
+type Ingredient = { id: number; name: string; shop_name: string; serving: string; aisle: string; raw_per_cooked: number | null; bought: number };
 
 // Servings of each ingredient a week, by ingredient id, and the meals each is in. times: times a week by meal id.
 export function weeklyIngredients(times: Map<number, number>): Map<number, { qty: number; meals: Map<number, string> }> {
@@ -84,7 +84,8 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
   const contents = getAisleContents();
   const byAisle = new Map<string, UsualItem[]>();
   for (const [ingredientId, { qty, meals }] of weeklyIngredients(times)) {
-    const ingredient = db.prepare("SELECT id, name, shop_name, serving, aisle, raw_per_cooked FROM ingredients WHERE id = ?").get(ingredientId) as unknown as Ingredient;
+    const ingredient = db.prepare("SELECT id, name, shop_name, serving, aisle, raw_per_cooked, bought FROM ingredients WHERE id = ?").get(ingredientId) as unknown as Ingredient;
+    if (!ingredient.bought) continue;
     const name = ingredient.shop_name || ingredient.name;
     const aisle = aisleOf(ingredient, name);
     const item: UsualItem = {
@@ -107,6 +108,26 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
       items: items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
     }));
   return { week, groups };
+}
+
+// What the usual week and prep steps need to know about buying an ingredient: the name it has on a shopping list,
+// grams bought raw per gram eaten cooked (empty: counted as bought), and whether it's bought at all (water isn't).
+export function parseShopping(input: Record<string, unknown>): { shopName: string; rawPerCooked: number | null; bought: boolean } | { error: string } {
+  const shopName = typeof input.shopName === "string" ? input.shopName.trim() : "";
+  const raw = input.rawPerCooked;
+  const rawPerCooked = raw === null || raw === undefined || raw === "" ? null : Number(raw);
+  if (rawPerCooked !== null && !(Number.isFinite(rawPerCooked) && rawPerCooked > 0 && rawPerCooked <= 10))
+    return { error: "Raw per cooked must be a number above 0 (1.3 means 130 g raw makes 100 g cooked)." };
+  const bought = input.bought ?? true;
+  if (typeof bought !== "boolean") return { error: "bought must be true or false." };
+  return { shopName, rawPerCooked, bought };
+}
+
+export function setShopping(ingredientId: number, { shopName, rawPerCooked, bought }: { shopName: string; rawPerCooked: number | null; bought: boolean }): void {
+  const changed = getDb()
+    .prepare("UPDATE ingredients SET shop_name = ?, raw_per_cooked = ?, bought = ? WHERE id = ?")
+    .run(shopName, rawPerCooked, bought ? 1 : 0, ingredientId);
+  if (changed.changes === 0) throw new Error("No ingredient with that id.");
 }
 
 // Ticks an ingredient as at home for the week starting on this Sunday, or takes the tick back. Older weeks' go.
