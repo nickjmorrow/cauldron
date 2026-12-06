@@ -18,7 +18,7 @@ struct MacShoppingView: View {
 
     private var groups: [ItemGroup] { store.list.visibleGroups(focus: focus, keeping: layout) }
     private var doneItems: [Item] { store.list.doneSection(keeping: layout) }
-    /// The checkbox's side; the hairlines between rows start where the names do.
+    /// The checkbox's side.
     private let checkSize: CGFloat = 20
 
     /// Moves the crossed-out items to Done: the list takes its sorted shape again.
@@ -98,34 +98,16 @@ struct MacShoppingView: View {
 
     /// One group's rows on a rounded card, with hairlines between rows.
     private func card(_ items: [Item], inPlace: Bool = false) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { Divider().overlay(ThemeColor.line).padding(.leading, Space.m + checkSize + Space.m) }
-                row(item, inPlace: inPlace).padding(.horizontal, Space.m)
-            }
+        RowGroup {
+            ForEach(items) { item in row(item, inPlace: inPlace) }
         }
-        .cardSurface(.rows)
     }
 
-    /// "Done 12" on a folded card; open, the checked-off items and a way to clear them.
+    /// "Done 12", folded; open, the checked-off items and a way to clear them.
     private var doneSection: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
-                HStack(spacing: Space.s) {
-                    Chip(systemImage: "checkmark", label: "Done", tone: .done)
-                    Text("Done \(doneItems.count)").monospacedDigit().foregroundStyle(ThemeColor.dim)
-                    Spacer()
-                    Image(systemName: "chevron.right").textRole(.caption).foregroundStyle(ThemeColor.faint)
-                        .rotationEffect(.degrees(showDone ? 90 : 0))
-                }
-                .padding(.horizontal, Space.m).padding(.vertical, Space.s)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
-            .cardSurface(.rows)
-            .accessibilityLabel("Done, \(doneItems.count) items")
-            .accessibilityValue(showDone ? "shown" : "hidden")
-            .padding(.top, Space.l)
+            CollapsibleSectionLabel("Done", count: doneItems.count, isExpanded: $showDone)
+                .padding(.top, Space.s).padding(.horizontal, Space.xs)
             if showDone {
                 card(doneItems)
                 Button("Clear done", role: .destructive) { store.clearDone() }.foregroundStyle(ThemeColor.danger)
@@ -137,7 +119,7 @@ struct MacShoppingView: View {
     /// `inPlace`: the row is in its aisle, even if it's been checked off (it keeps its tag button, so nothing shifts).
     private func row(_ stored: Item, inPlace: Bool = false) -> some View {
         let item = grace.shown(stored)
-        return HStack(spacing: Space.m) {
+        return ListRowFrame {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckMark(done: item.done, size: checkSize) }
                 .buttonStyle(.pressable)
                 .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
@@ -188,7 +170,6 @@ struct MacShoppingView: View {
             .help("Delete (⌘Z puts it back)")
             .accessibilityLabel("Delete \(item.name)")
         }
-        .padding(.vertical, Space.xs)
         .onHover { inside in
             if inside { hoveredID = stored.id } else if hoveredID == stored.id { hoveredID = nil }
         }
@@ -255,19 +236,18 @@ private struct MacAddBar: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            TextField("Add item", text: $name).focused($nameFocused).onSubmit(submit)
-            TextField("Aisle", text: $aisle).frame(width: 90).onSubmit(submit)
+            TextField("Add item", text: $name).focused($nameFocused).onSubmit(submit).fieldSurface()
+            TextField("Aisle", text: $aisle).onSubmit(submit).fieldSurface().frame(width: 90)
             Button { picking = true } label: {
                 Label(reasons.isEmpty ? "For" : reasons.joined(separator: ", "), systemImage: reasons.isEmpty ? "tag" : "tag.fill").lineLimit(1)
             }
-            .frame(maxWidth: 200)
             .help("What it's for: meals, an occasion, any reason")
             .popover(isPresented: $picking, arrowEdge: .bottom) {
                 ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }.frame(width: 300, height: 380).sharedTheme(.cauldron)
             }
             Button("Add", action: submit).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
+                .buttonStyle(.primary(compact: true))
         }
-        .textFieldStyle(.roundedBorder)
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }

@@ -53,6 +53,7 @@ struct SupplementsScreen: View {
         .listStyle(.insetGrouped)
         #endif
         .listSurface()
+        .rowsInList()
         .overlay {
             if planner.supplements.isEmpty {
                 if planner.loading { ProgressView() } else { EmptyState("No supplements yet", systemImage: "pills", message: "Add them on the web page.") }
@@ -73,14 +74,14 @@ struct SupplementsScreen: View {
             SupplementSheet(planner: planner, id: s.id)
                 .sharedTheme(.cauldron)
             #if os(iOS)
-                .presentationDetents([.medium, .large])
+                .themedSheet()
             #endif
         }
     }
 
     private func row(_ s: Supplement) -> some View {
         Button { editing = s } label: {
-            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            ListRowFrame {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(s.name).textRole(.body, weight: .semibold).foregroundStyle(ThemeColor.text)
                     if !s.amount.isEmpty { Text(s.amount).textRole(.callout).foregroundStyle(ThemeColor.text) }
@@ -96,8 +97,6 @@ struct SupplementsScreen: View {
                     if s.withFood { Chip("With food", systemImage: "fork.knife", tone: .info) }
                 }
             }
-            .frame(minHeight: Target.minimum)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -106,16 +105,16 @@ struct SupplementsScreen: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if s.status != "stopped" {
                 Button { ask(s) } label: { Label("Stop", systemImage: "stop.circle") }
-                    .tint(SharedTheme.cauldron.color(.danger))
+                    .tint(ThemeColor.danger)
             }
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if s.status != "taking" {
                 Button { setStatus(s, "taking") } label: { Label("Taking", systemImage: "checkmark.circle") }
-                    .tint(SharedTheme.cauldron.color(.done))
+                    .tint(ThemeColor.done)
             } else {
                 Button { setStatus(s, "sometimes") } label: { Label("Sometimes", systemImage: "circle.lefthalf.filled") }
-                    .tint(SharedTheme.cauldron.color(.info))
+                    .tint(ThemeColor.info)
             }
         }
         .contextMenu {
@@ -171,13 +170,12 @@ private struct SupplementSheet: View {
                         TextField("Amount, e.g. 1 capsule", text: $amount)
                             .focused($focused, equals: .amount)
                             .onSubmit { saveAmount() }
-                        Stepper(value: Binding(get: { s.perDay }, set: { n in save(["perDay": n]) { $0.perDay = n } }), in: 1...SupplementChoices.maxPerDay) {
-                            Text(s.often).textRole(.body).foregroundStyle(ThemeColor.text)
-                        }
+                        StepperRow(s.often, value: Binding(get: { s.perDay }, set: { n in save(["perDay": n]) { $0.perDay = n } }),
+                                   in: 1...SupplementChoices.maxPerDay)
                         Picker("When", selection: Binding(get: { s.time }, set: { t in save(["time": t]) { $0.time = t } })) {
                             ForEach(SupplementChoices.times, id: \.0) { Text($0.1).tag($0.0) }
                         }
-                        Toggle("With food", isOn: Binding(get: { s.withFood }, set: { on in save(["withFood": on]) { $0.withFood = on } }))
+                        ToggleRow("With food", isOn: Binding(get: { s.withFood }, set: { on in save(["withFood": on]) { $0.withFood = on } }))
                     }
                     .listRowBackground(ThemeColor.card.view)
                     Section {
@@ -205,6 +203,7 @@ private struct SupplementSheet: View {
             .frame(minWidth: 420, minHeight: 420)
             #endif
             .listSurface()
+            .rowsInList()
             .navigationTitle(s?.name ?? "Supplement")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -213,6 +212,7 @@ private struct SupplementSheet: View {
                         saveReason()
                         dismiss()
                     }
+                    .fontWeight(.semibold).tint(ThemeColor.accent)
                 }
             }
             .onAppear {

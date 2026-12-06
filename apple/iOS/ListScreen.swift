@@ -43,6 +43,7 @@ struct ListScreen: View {
             }
             .listStyle(.insetGrouped)
             .listSurface()
+            .rowsInList()
             .scrollDismissesKeyboard(.interactively)
             .overlay {
                 if store.list.visibleGroups(focus: focus, keeping: layout).isEmpty && doneItems.isEmpty {
@@ -75,7 +76,7 @@ struct ListScreen: View {
             .sheet(isPresented: $showSettings) { SettingsSheet(store: store) }
             .sheet(item: $reasonsFor) { item in
                 ReasonPicker(title: "\(item.name) is for", known: store.list.knownReasons, picked: item.reasons) { store.setReasons(item.id, $0) }
-                    .presentationDetents([.medium, .large])
+                    .themedSheet()
             }
             .photosPicker(isPresented: $choosingPhoto, selection: $pickedPhoto, matching: .images)
             .onChange(of: pickedPhoto) { _, picked in
@@ -119,7 +120,7 @@ struct ListScreen: View {
     private func row(_ stored: Item, inPlace: Bool = false) -> some View {
         let item = grace.shown(stored)
         let underDone = stored.done && !inPlace
-        return HStack(spacing: Space.s) {
+        return ListRowFrame {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
                 CheckMark(done: item.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
             }
@@ -164,8 +165,9 @@ struct ListScreen: View {
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { ShoppingUndo.delete(stored, store: store, undo: undoManager) } label: { Label("Delete", systemImage: "trash") }
+                .tint(ThemeColor.danger)
             Button { reasonsFor = stored } label: { Label("For", systemImage: "tag") }
-            .tint(Theme.raised)
+                .tint(ThemeColor.info)
         }
     }
 
@@ -191,21 +193,6 @@ struct ListScreen: View {
     /// "Done 12", folded; open, the checked-off items and a way to clear them.
     private var doneSection: some View {
         Section {
-            Button { withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { showDone.toggle() } } label: {
-                HStack(spacing: Space.s) {
-                    Chip(systemImage: "checkmark", label: "Done", tone: .done)
-                    Text("Done \(doneItems.count)").textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
-                    Spacer()
-                    Image(systemName: "chevron.right").textRole(.footnote).foregroundStyle(ThemeColor.faint)
-                        .rotationEffect(.degrees(showDone ? 90 : 0))
-                }
-                .frame(minHeight: Target.minimum)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
-            .accessibilityLabel("Done, \(doneItems.count) items")
-            .accessibilityValue(showDone ? "shown" : "hidden")
-            .listRowBackground(ThemeColor.card.view)
             if showDone {
                 ForEach(doneItems) { item in row(item) }
                 Button("Clear done", role: .destructive) { store.clearDone() }
@@ -213,6 +200,8 @@ struct ListScreen: View {
                     .foregroundStyle(ThemeColor.danger)
                     .listRowBackground(ThemeColor.card.view)
             }
+        } header: {
+            CollapsibleSectionLabel("Done", count: doneItems.count, isExpanded: $showDone).textCase(nil)
         }
     }
 
@@ -258,7 +247,7 @@ private struct PhotoViewer: View {
             .screenSurface()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold).tint(ThemeColor.accent) } }
         }
     }
 }
@@ -317,30 +306,21 @@ private struct AddBar: View {
                 .focused($nameFocused)
                 .submitLabel(.done)
                 .onSubmit(submit)
-                .padding(.horizontal, Space.m).frame(minHeight: Target.minimum)
-                .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
+                .fieldSurface()
             TextField("Aisle", text: $aisle)
                 .multilineTextAlignment(.center)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit(submit)
-                .frame(width: 72).frame(minHeight: Target.minimum)
-                .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
-            Button { picking = true } label: {
-                Image(systemName: reasons.isEmpty ? "tag" : "tag.fill")
-                    .frame(width: Target.minimum, height: Target.minimum)
-                    .foregroundStyle(reasons.isEmpty ? ThemeColor.dim : ThemeColor.onAccent)
-                    .background(reasons.isEmpty ? ThemeColor.field : ThemeColor.accent, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: reasons.isEmpty ? 1 : 0))
-            }
-            .buttonStyle(.pressable)
+                .fieldSurface()
+                .frame(width: 72)
+            Button { picking = true } label: { Image(systemName: reasons.isEmpty ? "tag" : "tag.fill") }
+                .buttonStyle(.icon(prominent: !reasons.isEmpty))
             .accessibilityLabel("What it's for")
             .accessibilityValue(reasons.joined(separator: ", "))
             .sheet(isPresented: $picking) {
                 ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }
-                    .presentationDetents([.medium, .large])
+                    .themedSheet()
             }
             Button(action: submit) { Image(systemName: "plus").frame(minWidth: Target.minimum - 2 * Space.m) }
                 .buttonStyle(.primary(compact: true))
@@ -386,17 +366,13 @@ private struct SettingsSheet: View {
             .listSurface()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        store.serverOverride = url
-                        dismiss()
-                        Task { await store.sync() }
-                    }
-                }
+            .sheetActions(onCancel: { dismiss() }) {
+                store.serverOverride = url
+                dismiss()
+                Task { await store.sync() }
             }
             .onAppear { url = store.serverOverride }
         }
-        .presentationDetents([.medium])
+        .themedSheet(detents: [.medium])
     }
 }

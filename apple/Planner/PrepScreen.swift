@@ -40,6 +40,7 @@ struct PrepScreen: View {
         .listStyle(.insetGrouped)
         #endif
         .listSurface()
+        .rowsInList()
         .overlay {
             if let week = planner.week, week.days.allSatisfy(\.tasks.isEmpty) {
                 EmptyState("No prep coming up", systemImage: "frying.pan", message: "None of the meals with prep are in the base day.")
@@ -93,7 +94,7 @@ struct PrepScreen: View {
         Button {
             Task { await planner.tick(task, on: day, !task.done) }
         } label: {
-            HStack(spacing: Space.m) {
+            ListRowFrame {
                 CheckMark(done: task.done)
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     // A thaw is one line ("Tomato sauce · 1 serving"); a batch to make has what to do under its name.
@@ -109,8 +110,6 @@ struct PrepScreen: View {
                 .padding(.vertical, Space.s)
                 Spacer(minLength: 0)
             }
-            .frame(minHeight: Target.minimum)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

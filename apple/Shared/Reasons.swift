@@ -206,11 +206,7 @@ struct ReasonPicker: View {
                 Button("Done") { addNew(); dismiss() }
             }
             HStack(spacing: Space.s) {
-                TextField("New reason", text: $new).onSubmit(addNew).textFieldStyle(.plain)
-                    .foregroundStyle(ThemeColor.text)
-                    .padding(.horizontal, Space.m).frame(minHeight: fieldHeight)
-                    .background(ThemeColor.field, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1))
+                TextField("New reason", text: $new).onSubmit(addNew).fieldSurface()
                 Button("Add", action: addNew).disabled(trimmed.isEmpty)
             }
             ScrollView {
@@ -240,10 +236,8 @@ struct ReasonPicker: View {
 
     // A finger needs the full target; a pointer doesn't, so the Mac popover stays compact.
     #if os(macOS)
-    private let fieldHeight: CGFloat = 36
     private let rowHeight: CGFloat = 40
     #else
-    private let fieldHeight = Target.minimum
     private let rowHeight = Target.minimum
     #endif
 
