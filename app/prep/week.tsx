@@ -2,7 +2,7 @@
 import { useOptimistic, useTransition } from "react";
 import type { PrepDay, PrepTask } from "../../lib/prep-week.ts";
 
-type Tick = (week: string, key: string, done: boolean) => Promise<void>;
+type Tick = (week: string, key: string, done: boolean) => Promise<string | void>;
 
 // The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces), each task saying what to
 // do with amounts and which meals it's for. The prep day after it waits, folded, underneath. A tick saves at once;
@@ -21,7 +21,9 @@ export function PrepWeekList({ days, action }: { days: PrepDay[]; action: Tick }
   const toggle = (day: PrepDay, t: PrepTask, on: boolean) =>
     start(async () => {
       tick([`${day.week}/${t.key}`, on]);
-      await action(day.week, t.key, on);
+      // A refused tick (a batch already partly thawed can't be unmade) says why; the box goes back on reload.
+      const refused = await action(day.week, t.key, on);
+      if (refused) window.alert(refused);
     });
   const left = (day: PrepDay) => day.tasks.filter((t) => !isDone(day, t)).length;
   const status = (day: PrepDay) => (left(day) === 0 ? "all done" : `${left(day)} to do`);

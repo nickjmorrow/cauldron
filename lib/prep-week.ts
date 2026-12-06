@@ -5,10 +5,11 @@
 // - Made to order (scales): each prep day makes what its days eat, in whole servings; one that keeps a week or more
 //   is made once, on Sunday, for the week.
 // - A fixed batch that lasts under a week is made on each prep day, as many batches as its days need.
-// - A fixed batch that lasts longer is made on the Sunday of the weeks it's due (every 1, 2 or 4 weeks, spread so
-//   they don't all land in one week). When it keeps less than that and freezes, what the first days eat stays in the
-//   fridge, the rest is frozen in single servings, and each prep day after moves the next days' servings to the
-//   fridge. When it neither keeps nor freezes, the task says it will go off.
+// - A fixed batch that lasts longer and keeps that long (or doesn't freeze) is made on the Sunday of the weeks it's
+//   due (every 1, 2 or 4 weeks, spread so they don't all land in one week); when it won't keep, the task says so.
+// - One that freezes is thawed from the freezer batches recorded in the store (freezer_batches, written when a make
+//   step is ticked), oldest first. When the freezer holds too little, the prep day makes a batch: what its days eat
+//   stays in the fridge, the rest is frozen in single servings. No batch is ever assumed: nothing recorded, no thaw.
 import { getDb } from "./db.ts";
 import { KIND_TITLES, KINDS, listComponents, lineAmount, listWords, stepText, type Component, type Kind } from "./components.ts";
 
@@ -42,6 +43,9 @@ export type PrepTask = {
   note: string;
   warning: string;
   done: boolean;
+  // A make step: servings it puts in the freezer. A thaw step: the recorded batches it takes servings from.
+  frozen: number;
+  from: { batchId: number; madeOn: string; servings: number }[];
 };
 // week: the Sunday of the week the day belongs to, which a tick is saved under. when: "Today", "Tomorrow" or "".
 // groups: the day's tasks by kind (meats, vegetables, starches, sauces, other), frozen things first in each.
@@ -76,8 +80,36 @@ export function forText(c: Pick<Component, "meals" | "perWeek">): string {
   return `For ${listWords(meals)}: ${Math.round(c.perWeek * 10) / 10} servings a week.`;
 }
 
+// A recorded freezer batch and the servings it holds.
+export type FrozenBatch = { batchId: number; madeOn: string; left: number; key: string };
+// The freezer as it stood at the start of the week starting on this Sunday, by component, oldest batch first: what
+// that week's own ticks took out is put back and the batches its ticks made are left out, so the week's plan doesn't
+// change as it's ticked. made: the batches the week's ticked make steps recorded, by the step's key.
+export function freezerAt(week: string): { stock: Map<number, FrozenBatch[]>; made: Map<string, FrozenBatch> } {
+  const rows = getDb()
+    .prepare(
+      `SELECT b.id, b.component_id, b.made_on, b.week, b.key,
+              b.servings - COALESCE((SELECT SUM(d.servings) FROM freezer_draws d WHERE d.batch_id = b.id AND d.week < ?), 0) AS left
+       FROM freezer_batches b ORDER BY b.made_on, b.id`,
+    )
+    .all(week) as { id: number; component_id: number; made_on: string; week: string; key: string; left: number }[];
+  const stock = new Map<number, FrozenBatch[]>();
+  const made = new Map<string, FrozenBatch>();
+  for (const r of rows) {
+    const batch = { batchId: r.id, madeOn: r.made_on, left: r.left, key: r.key };
+    if (r.week === week) made.set(r.key, batch);
+    else if (r.week < week && r.left > 0) stock.set(r.component_id, [...(stock.get(r.component_id) ?? []), batch]);
+  }
+  return { stock, made };
+}
+
+const madeWords = (madeOn: string) => {
+  const [y, m, d] = madeOn.split("-").map(Number);
+  return longDate(new Date(y, m - 1, d));
+};
+
 // The tasks of the week starting on this Sunday, before any are ticked.
-export function planWeek(components: Component[], sunday: Date): PrepDay[] {
+export function planWeek(components: Component[], sunday: Date, freezer = freezerAt(dayString(sunday))): PrepDay[] {
   const days = PREP_DAYS.map(({ offset, covers }) => ({
     week: dayString(sunday),
     date: dayString(addDays(sunday, offset)),
@@ -113,7 +145,7 @@ export function planWeek(components: Component[], sunday: Date): PrepDay[] {
     container: c.container,
     done: false,
   });
-  const make = (day: PrepDay, c: Component, servings: number, note = "", warning = "") =>
+  const make = (day: PrepDay, c: Component, servings: number, note = "", warning = "", frozen = 0) =>
     day.tasks.push({
       ...base(c, day, "make"),
       text: stepText(c, servings),
@@ -122,20 +154,25 @@ export function planWeek(components: Component[], sunday: Date): PrepDay[] {
       containers: c.perContainer ? Math.ceil(servings / c.perContainer - 1e-9) : 0,
       note,
       warning,
+      frozen,
+      from: [],
     });
-  // madeOn: the Sunday the batch being thawed was made, so the step says where the frozen servings came from.
-  const thaw = (day: PrepDay, c: Component, servings: number, madeOn: Date) =>
+  // from: the recorded batches the servings come out of, so the step names them.
+  const thaw = (day: PrepDay, c: Component, from: PrepTask["from"]) => {
+    const servings = from.reduce((n, f) => n + f.servings, 0);
+    const batches = from.map((f) => `${madeWords(f.madeOn)}${from.length > 1 ? ` (${f.servings})` : ""}`);
     day.tasks.push({
       ...base(c, day, "thaw"),
-      text: `Move ${servingsWord(servings)} of ${c.name} from the freezer to the fridge, to thaw for ${day.covers}. ${
-        dayString(madeOn) === dayString(sunday) ? "It's from the batch made this Sunday" : `It's from the batch made on ${longDate(madeOn)}`
-      } (${plural(c.batchServings!, "serving")}, frozen one serving to a container).`,
+      text: `Move ${servingsWord(servings)} of ${c.name} from the freezer to the fridge, to thaw for ${day.covers}. ${from.length > 1 ? "They're from the batches" : "It's from the batch"} you froze on ${listWords(batches)}.`,
       amounts: [],
       servings,
       containers: servings,
       note: "",
       warning: "",
+      frozen: 0,
+      from,
     });
+  };
   const need = (c: Component, i: number) => (c.perWeek * PREP_DAYS[i].covers) / WEEK;
 
   for (const c of eaten) {
@@ -183,12 +220,27 @@ export function planWeek(components: Component[], sunday: Date): PrepDay[] {
         );
       continue;
     }
-    // Keeps less than a batch lasts, and freezes: fridge what the first days eat, freeze the rest in single servings.
-    const fridge = whole(need(c, 0));
-    const madeOn = addDays(sunday, -WEEK * ((((weekNumber(sunday) - (slot.get(c.id) ?? 0)) % weeks) + weeks) % weeks));
-    if (due) make(days[0], c, batch, `Keep ${servingsWord(fridge)} in the fridge and freeze the other ${Math.max(0, batch - fridge)} in single-serving containers.`, fit);
-    else thaw(days[0], c, fridge, madeOn);
-    thaw(days[1], c, whole(need(c, 1)), madeOn);
+    // Keeps less than a batch lasts, and freezes: thaw what each prep day's days eat from the recorded batches,
+    // oldest first; when they hold too little, make a batch, eat from it fresh and freeze the rest.
+    const batches = (freezer.stock.get(c.id) ?? []).map((f) => ({ ...f }));
+    for (const [i, day] of days.entries()) {
+      let wanted = whole(need(c, i));
+      const from: PrepTask["from"] = [];
+      for (const f of batches) {
+        const take = Math.min(f.left, wanted);
+        if (take <= 0) continue;
+        from.push({ batchId: f.batchId, madeOn: f.madeOn, servings: take });
+        f.left -= take;
+        wanted -= take;
+      }
+      if (from.length > 0) thaw(day, c, from);
+      if (wanted <= 0) continue;
+      const frozen = Math.max(0, batch - wanted);
+      make(day, c, batch, frozen > 0 ? `Keep ${servingsWord(wanted)} in the fridge and freeze the other ${frozen} in single-serving containers.` : "", "", frozen);
+      // Once that step is ticked its batch is a stored row, and the next prep day thaws from it.
+      const made = freezer.made.get(`make:c${c.id}:${day.label}`);
+      if (made) batches.push({ ...made });
+    }
   }
   for (const day of days) {
     day.tasks.sort((a, b) => KINDS.indexOf(a.group) - KINDS.indexOf(b.group) || (a.action === b.action ? a.name.localeCompare(b.name) : a.action === "thaw" ? -1 : 1));
@@ -212,12 +264,42 @@ export function prepWeek(now = new Date(), components: Component[] = listCompone
   return { week: days[0].week, today, days };
 }
 
-// Ticks a task of the week starting on this Sunday, or takes the tick back. Older weeks' ticks are dropped.
+// Ticks a task of the week starting on this Sunday, or takes the tick back. Older weeks' ticks are dropped (the
+// freezer's rows stay). Ticking a make step that freezes servings records the batch; ticking a thaw takes its servings
+// out of the batches it names. Taking a tick back undoes that; a batch a later thaw drew from can't be unmade.
 export function setPrepDone(week: string, key: string, done: boolean): void {
   const db = getDb();
-  if (done) db.prepare("INSERT OR IGNORE INTO prep_done (week, key) VALUES (?, ?)").run(week, key);
-  else db.prepare("DELETE FROM prep_done WHERE week = ? AND key = ?").run(week, key);
-  db.prepare("DELETE FROM prep_done WHERE week < ?").run(dayString(addDays(sundayOf(new Date()), -WEEK)));
+  const [y, m, d] = week.split("-").map(Number);
+  const plan = planWeek(listComponents(), new Date(y, m - 1, d));
+  const day = plan.find((p) => p.tasks.some((t) => t.key === key));
+  const task = day?.tasks.find((t) => t.key === key);
+  db.exec("BEGIN");
+  try {
+    if (done) {
+      const added = db.prepare("INSERT OR IGNORE INTO prep_done (week, key) VALUES (?, ?)").run(week, key).changes > 0;
+      if (added && task && day && task.action === "make" && task.frozen > 0)
+        db.prepare("INSERT INTO freezer_batches (component_id, made_on, servings, week, key) VALUES (?, ?, ?, ?, ?)").run(task.componentId, day.date, task.frozen, week, key);
+      if (added && task?.action === "thaw")
+        for (const f of task.from) {
+          const left = db
+            .prepare("SELECT servings - COALESCE((SELECT SUM(servings) FROM freezer_draws WHERE batch_id = ?), 0) AS left FROM freezer_batches WHERE id = ?")
+            .get(f.batchId, f.batchId) as { left: number } | undefined;
+          if (!left || left.left < f.servings) throw new Error("The freezer doesn't hold that many servings any more.");
+          db.prepare("INSERT INTO freezer_draws (week, key, batch_id, servings) VALUES (?, ?, ?, ?)").run(week, key, f.batchId, f.servings);
+        }
+    } else {
+      const batch = db.prepare("SELECT id FROM freezer_batches WHERE week = ? AND key = ?").get(week, key) as { id: number } | undefined;
+      if (batch && db.prepare("SELECT 1 FROM freezer_draws WHERE batch_id = ?").get(batch.id)) throw new Error("Some of that batch has been thawed: take back those ticks first.");
+      if (batch) db.prepare("DELETE FROM freezer_batches WHERE id = ?").run(batch.id);
+      db.prepare("DELETE FROM freezer_draws WHERE week = ? AND key = ?").run(week, key);
+      db.prepare("DELETE FROM prep_done WHERE week = ? AND key = ?").run(week, key);
+    }
+    db.prepare("DELETE FROM prep_done WHERE week < ?").run(dayString(addDays(sundayOf(new Date()), -WEEK)));
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
 }
 
 // Checks a tick that came from outside. Returns it cleaned, or what was wrong.

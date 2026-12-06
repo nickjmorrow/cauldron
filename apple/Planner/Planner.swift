@@ -154,6 +154,10 @@ final class Planner {
         do {
             week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(Write(method: "PUT", path: "/api/prep/week", body: body)))
             error = nil
+        } catch let refused as Refused {
+            // The server said no (a frozen batch already partly thawed can't be unmade): show its reason.
+            setDone(task.key, on: day.date, !done)
+            self.error = refused.message
         } catch {
             setDone(task.key, on: day.date, !done)
             self.error = "Can't reach the server, so that tick wasn't saved."

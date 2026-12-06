@@ -518,9 +518,14 @@ export async function deleteSupplement(id: number) {
 }
 
 // Ticks a task of the week's prep, or takes the tick back.
-export async function tickPrep(week: string, key: string, done: boolean) {
-  setPrepDone(week, key, done);
-  refresh();
+export async function tickPrep(week: string, key: string, done: boolean): Promise<string | void> {
+  try {
+    setPrepDone(week, key, done);
+  } catch (e) {
+    return (e as Error).message;
+  } finally {
+    refresh();
+  }
 }
 
 // The component form on the Prep page: its fields, then one row per ingredient line and per meal it's in. Rows left

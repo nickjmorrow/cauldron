@@ -259,6 +259,26 @@ CREATE TABLE IF NOT EXISTS meal_components (
   servings REAL NOT NULL DEFAULT 1 CHECK (servings > 0),
   PRIMARY KEY (meal_id, component_id)
 );
+-- Servings of a component put in the freezer, one row per batch, written when its make step is ticked (and removed
+-- when the tick is taken back), so prep only ever thaws what was recorded as frozen. week and key name the ticked
+-- step. Servings left are servings minus what freezer_draws took, worked out when read.
+CREATE TABLE IF NOT EXISTS freezer_batches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  component_id INTEGER NOT NULL REFERENCES components(id) ON DELETE CASCADE,
+  made_on TEXT NOT NULL CHECK (made_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  servings INTEGER NOT NULL CHECK (servings > 0),
+  week TEXT NOT NULL,
+  key TEXT NOT NULL,
+  UNIQUE (week, key)
+);
+-- Servings a ticked thaw step took out of a batch (one row per batch it drew from), so unticking puts them back.
+CREATE TABLE IF NOT EXISTS freezer_draws (
+  week TEXT NOT NULL,
+  key TEXT NOT NULL,
+  batch_id INTEGER NOT NULL REFERENCES freezer_batches(id) ON DELETE CASCADE,
+  servings INTEGER NOT NULL CHECK (servings > 0),
+  PRIMARY KEY (week, key, batch_id)
+);
 -- The usual week's ingredients already at home, ticked while walking the fridge (lib/usual-week.ts). week is the
 -- date of that week's Sunday, so each week starts with nothing ticked.
 CREATE TABLE IF NOT EXISTS usual_have (
