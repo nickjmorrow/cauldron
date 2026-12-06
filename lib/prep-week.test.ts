@@ -175,6 +175,14 @@ test("a frozen batch is thawed only while a usual meal eats it", () => {
   const stewTasks = (days: typeof weekA) => days.flatMap((d) => d.tasks.filter((t) => t.componentId === stew).map((t) => `${d.label} ${t.action} ${t.servings}`));
   const both = [...stewTasks(weekA), ...stewTasks(weekB)].sort();
   assert.deepEqual(both, ["Sunday make 6", "Sunday thaw 2", "Wednesday thaw 2", "Wednesday thaw 2"]);
+  // A thaw says where the frozen servings came from: the Sunday its batch was made (every 2 weeks: Nov 22, Dec 6).
+  const thaws = [...weekA, ...weekB].flatMap((d) => d.tasks.filter((t) => t.componentId === stew && t.action === "thaw").map((t) => `${d.date}: ${t.text}`));
+  const tail = "(6 servings, frozen one serving to a container).";
+  assert.deepEqual(thaws, [
+    `2026-11-29: Move 2 servings of Bean stew from the freezer to the fridge, to thaw for Sun–Tue. It's from the batch made on Sunday, Nov 22 ${tail}`,
+    `2026-12-02: Move 2 servings of Bean stew from the freezer to the fridge, to thaw for Wed–Sat. It's from the batch made on Sunday, Nov 22 ${tail}`,
+    `2026-12-09: Move 2 servings of Bean stew from the freezer to the fridge, to thaw for Wed–Sat. It's from the batch made this Sunday ${tail}`,
+  ]);
   const made = [...weekA, ...weekB].flatMap((d) => d.tasks).find((t) => t.componentId === stew && t.action === "make")!;
   assert.equal(made.note, "Keep 2 servings in the fridge and freeze the other 4 in single-serving containers.");
   // 2 weeks eat 7: the step says the batch is short rather than quietly running out.

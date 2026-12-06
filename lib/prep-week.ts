@@ -53,6 +53,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 // A date as YYYY-MM-DD in the server's own time zone (the kitchen's).
 export const dayString = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const longDate = (d: Date) => d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const sundayOf = (d: Date) => addDays(d, -d.getDay());
 // Weeks since a Sunday long ago, so every-2-weeks batches alternate the same way whoever asks.
 const weekNumber = (sunday: Date) => Math.round((Date.UTC(sunday.getFullYear(), sunday.getMonth(), sunday.getDate()) - Date.UTC(1970, 0, 4)) / 86_400_000 / WEEK);
@@ -121,10 +123,13 @@ export function planWeek(components: Component[], sunday: Date): PrepDay[] {
       note,
       warning,
     });
-  const thaw = (day: PrepDay, c: Component, servings: number) =>
+  // madeOn: the Sunday the batch being thawed was made, so the step says where the frozen servings came from.
+  const thaw = (day: PrepDay, c: Component, servings: number, madeOn: Date) =>
     day.tasks.push({
       ...base(c, day, "thaw"),
-      text: `Move ${servingsWord(servings)} of ${c.name} from the freezer to the fridge, to thaw for ${day.covers}.`,
+      text: `Move ${servingsWord(servings)} of ${c.name} from the freezer to the fridge, to thaw for ${day.covers}. ${
+        dayString(madeOn) === dayString(sunday) ? "It's from the batch made this Sunday" : `It's from the batch made on ${longDate(madeOn)}`
+      } (${plural(c.batchServings!, "serving")}, frozen one serving to a container).`,
       amounts: [],
       servings,
       containers: servings,
@@ -180,9 +185,10 @@ export function planWeek(components: Component[], sunday: Date): PrepDay[] {
     }
     // Keeps less than a batch lasts, and freezes: fridge what the first days eat, freeze the rest in single servings.
     const fridge = whole(need(c, 0));
+    const madeOn = addDays(sunday, -WEEK * ((((weekNumber(sunday) - (slot.get(c.id) ?? 0)) % weeks) + weeks) % weeks));
     if (due) make(days[0], c, batch, `Keep ${servingsWord(fridge)} in the fridge and freeze the other ${Math.max(0, batch - fridge)} in single-serving containers.`, fit);
-    else thaw(days[0], c, fridge);
-    thaw(days[1], c, whole(need(c, 1)));
+    else thaw(days[0], c, fridge, madeOn);
+    thaw(days[1], c, whole(need(c, 1)), madeOn);
   }
   for (const day of days) {
     day.tasks.sort((a, b) => KINDS.indexOf(a.group) - KINDS.indexOf(b.group) || (a.action === b.action ? a.name.localeCompare(b.name) : a.action === "thaw" ? -1 : 1));
