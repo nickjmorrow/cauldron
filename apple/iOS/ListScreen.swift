@@ -122,7 +122,7 @@ struct ListScreen: View {
         let underDone = stored.done && !inPlace
         return ListRowFrame {
             Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: {
-                CheckMark(done: item.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
+                CheckBoxMark(isOn: item.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")

@@ -12,7 +12,7 @@ struct CauldronWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WatchList(store: store).themeOnly(.cauldron)
+            WatchList(store: store).themeOnly(.cauldron).checkBoxStyle(.done)
         }
     }
 }
@@ -56,7 +56,7 @@ struct WatchList: View {
     private func row(_ item: Item) -> some View {
         HStack(spacing: Space.m) {
             let crossed = store.kept.contains(item.id)
-            CheckMark(done: crossed || store.ticked.contains(item.id), size: 22)
+            CheckBoxMark(isOn: crossed || store.ticked.contains(item.id))
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.title3.weight(.medium)).foregroundStyle(crossed ? ThemeColor.dim : ThemeColor.text)
                     .strikethrough(crossed, color: Theme.muted)

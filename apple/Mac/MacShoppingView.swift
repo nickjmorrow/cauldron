@@ -87,9 +87,8 @@ struct MacShoppingView: View {
             MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             if !store.list.chips.isEmpty || focus != nil {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
-                    // The filter bar pads itself to the screen's gutter; this pane is already padded, so the chips
-                    // line up with the add bar by reaching back out to its edge.
-                    .padding(.horizontal, -Space.l)
+                    // This pane already pads its content, so the bar adds no gutter of its own.
+                    .filterBarGutter(0)
             }
             HStack {
                 Text(open == 1 ? "1 item this trip" : "\(open) items this trip").textRole(.caption).foregroundStyle(ThemeColor.dim)
@@ -123,7 +122,7 @@ struct MacShoppingView: View {
     private func row(_ stored: Item, inPlace: Bool = false) -> some View {
         let item = grace.shown(stored)
         return ListRowFrame {
-            Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckMark(done: item.done, size: checkSize) }
+            Button { grace.toggleDone(stored, in: store, undo: undoManager) } label: { CheckBoxMark(isOn: item.done).checkBoxStyle(.done(size: checkSize)) }
                 .buttonStyle(.pressable)
                 .accessibilityLabel(item.done ? "Put \(item.name) back" : "Check off \(item.name)")
             // One line across the row: the name with what it's for beside it, amount and note, then lookup and photo.
@@ -145,6 +144,7 @@ struct MacShoppingView: View {
                         ReasonPicker(title: "\(stored.name) is for", known: store.list.knownReasons, picked: stored.reasons) { store.setReasons(stored.id, $0) }
                             .frame(width: 300, height: 380)
                             .sharedTheme(.cauldron)
+                            .checkBoxStyle(.done)
                     }
             }
             let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -246,7 +246,7 @@ private struct MacAddBar: View {
             }
             .help("What it's for: meals, an occasion, any reason")
             .popover(isPresented: $picking, arrowEdge: .bottom) {
-                ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }.frame(width: 300, height: 380).sharedTheme(.cauldron)
+                ReasonPicker(title: "It's for", known: known, picked: reasons) { reasons = $0 }.frame(width: 300, height: 380).sharedTheme(.cauldron).checkBoxStyle(.done)
             }
             Button("Add", action: submit).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
                 .buttonStyle(.primary(compact: true))

@@ -29,21 +29,16 @@ struct SupplementsScreen: View {
             }
             let others = planner.supplements.filter { $0.status != "taking" }
             if !others.isEmpty {
-                // Folded under SharedUI's collapsible section label, so each supplement stays a list row of its own
-                // (its swipe actions and menu work) rather than sitting inside one disclosure row.
-                Section {
-                    if showOthers {
-                        ForEach(SupplementChoices.statuses.dropFirst(), id: \.0) { status, label in
-                            let list = others.filter { $0.status == status }
-                            if !list.isEmpty {
-                                Text(label).textRole(.label).foregroundStyle(ThemeColor.dim)
-                                    .accessibilityAddTraits(.isHeader)
-                                ForEach(list) { row($0) }
-                            }
+                // A folded section whose supplements stay list rows of their own, so their swipe actions and menu work.
+                DisclosureSection("Not taking every day", count: others.count, isExpanded: $showOthers) {
+                    ForEach(SupplementChoices.statuses.dropFirst(), id: \.0) { status, label in
+                        let list = others.filter { $0.status == status }
+                        if !list.isEmpty {
+                            Text(label).textRole(.label).foregroundStyle(ThemeColor.dim)
+                                .accessibilityAddTraits(.isHeader)
+                            ForEach(list) { row($0) }
                         }
                     }
-                } header: {
-                    CollapsibleSectionLabel("Not taking every day", count: others.count, isExpanded: $showOthers).textCase(nil)
                 }
                 .listRowBackground(ThemeColor.card.view)
             }

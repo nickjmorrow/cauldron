@@ -37,6 +37,8 @@ struct CauldronApp: App {
                 }
             }
             .sharedTheme(.cauldron)
+            // Every tick is a to-do's square tick (Cauldron's check boxes are square).
+            .checkBoxStyle(.done)
         }
     }
 }

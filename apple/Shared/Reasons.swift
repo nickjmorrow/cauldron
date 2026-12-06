@@ -213,11 +213,10 @@ struct ReasonPicker: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(known, id: \.self) { reason in
                         // SharedUI's square check box with the reason beside it; the word toggles it too.
+                        // The whole row ticks it, not only the box and its word.
                         CheckBox(reason, isOn: Binding(get: { isPicked(reason) }, set: { _ in toggle(reason) }))
-                            .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
-                            // The whole row still ticks it, as before, not only the box and its word.
-                            .contentShape(Rectangle())
-                            .onTapGesture { toggle(reason) }
+                            .fillsRow()
+                            .frame(minHeight: rowHeight)
                     }
                 }
             }

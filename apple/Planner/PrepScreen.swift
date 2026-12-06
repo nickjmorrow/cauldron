@@ -19,14 +19,9 @@ struct PrepScreen: View {
                 groups(next)
                 if week.days.count > 1 {
                     let after = week.days[1]
-                    // The day after, folded under SharedUI's collapsible section label, with how much is left in words.
-                    Section {
-                        if showAfter {
-                            ForEach(after.tasks) { task in row(task, on: after) }
-                        }
-                    } header: {
-                        CollapsibleSectionLabel("Then \(after.label) · For \(after.covers) · \(status(after))", isExpanded: $showAfter)
-                            .textCase(nil)
+                    // The day after, folded, with how much is left in words.
+                    DisclosureSection("Then \(after.label) · For \(after.covers) · \(status(after))", isExpanded: $showAfter) {
+                        ForEach(after.tasks) { task in row(task, on: after) }
                     }
                     .listRowBackground(ThemeColor.card.view)
                 }
@@ -94,7 +89,7 @@ struct PrepScreen: View {
             Task { await planner.tick(task, on: day, !task.done) }
         } label: {
             ListRowFrame {
-                CheckMark(done: task.done)
+                CheckBoxMark(isOn: task.done)
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     // A thaw is one line ("Tomato sauce · 1 serving"); a batch to make has what to do under its name.
                     Text(task.isThaw && !task.note.isEmpty ? "\(task.name) · \(task.note)" : task.name)
