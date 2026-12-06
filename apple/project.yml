@@ -44,7 +44,14 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: ${BUNDLE_PREFIX}.cauldron
         PRODUCT_NAME: Cauldron
         CAULDRON_URL: ${CAULDRON_URL}
+        # Simulator builds always use the sample server (scripts/sample-server), never the real one in .env.
+        "CAULDRON_URL[sdk=iphonesimulator*]": http://127.0.0.1:3112
         TARGETED_DEVICE_FAMILY: "1"
+      configs:
+        # Debug builds (Xcode's Run, scripts/check, a plain xcodebuild) use the sample server too. Real installs are
+        # Release. Passing CAULDRON_URL=... to xcodebuild still overrides both.
+        Debug:
+          CAULDRON_URL: http://127.0.0.1:3112
   CauldronMac:
     type: application
     platform: macOS
@@ -68,6 +75,10 @@ targets:
         MACOSX_DEPLOYMENT_TARGET: "15.0"
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        # Debug builds use the sample server (scripts/sample-server); the installed app is a Release build.
+        Debug:
+          CAULDRON_URL: http://127.0.0.1:3112
   CauldronWatch:
     type: application
     platform: watchOS

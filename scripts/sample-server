@@ -1,0 +1,46 @@
+#!/bin/sh
+# A Cauldron server with made-up data only, for trying the apps (simulators, Debug builds, screenshots) without
+# touching anyone's real list. Serves data/sample.db on http://127.0.0.1:3112, the address Debug and simulator builds
+# of the Apple apps use by default (apple/project.yml). The database is made fresh and seeded with generic items each
+# run; aisle lookups and product photos are off, so nothing leaves the machine.
+# Usage: scripts/sample-server          (Ctrl-C stops it)
+# Only one `next dev` can run per checkout: stop `npm run dev` first, or run this from a second worktree.
+set -eu
+cd "$(dirname "$0")/.."
+
+PORT=3112
+DB=data/sample.db
+URL="http://127.0.0.1:$PORT"
+
+mkdir -p data
+rm -rf "$DB" "$DB-shm" "$DB-wal" data/sample-photos
+export CAULDRON_DB="$DB" CAULDRON_AISLE_LOOKUP=off CAULDRON_PRODUCT_PHOTOS=off
+
+npx next dev -H 127.0.0.1 -p "$PORT" &
+server=$!
+trap 'kill $server 2>/dev/null' INT TERM EXIT
+
+i=0
+until curl -fsS "$URL/api/shopping" >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -gt 60 ] && { echo "sample-server: no answer from $URL after 60s" >&2; exit 1; }
+  sleep 1
+done
+
+post() { curl -fsS -o /dev/null -X POST -H 'Content-Type: application/json' -d "$2" "$URL/api/$1"; }
+post shopping '{"name":"Lemons","qty":"4","aisle":"Produce","meals":["Weeknight pasta"]}'
+post shopping '{"name":"Spinach","aisle":"Produce","meals":["Weeknight pasta"]}'
+post shopping '{"name":"Bananas","qty":"6","aisle":"Produce"}'
+post shopping '{"name":"Oat milk","aisle":"Dairy","meals":["Breakfast"]}'
+post shopping '{"name":"Cheddar","aisle":"Dairy"}'
+post shopping '{"name":"Rice","aisle":"3","meals":["Later"]}'
+post shopping '{"name":"Tortillas","aisle":"5"}'
+post shopping '{"name":"Coffee beans","aisle":"7","note":"whole bean"}'
+post supplements '{"name":"Vitamin C","perDay":1,"time":"breakfast","withFood":true,"status":"taking"}'
+post supplements '{"name":"Fish oil","perDay":1,"time":"dinner","withFood":true,"status":"taking"}'
+post supplements '{"name":"Calcium","perDay":2,"time":"dinner","status":"taking"}'
+post supplements '{"name":"Iron","perDay":1,"time":"breakfast","status":"sometimes"}'
+post supplements '{"name":"Turmeric","perDay":1,"time":"dinner","status":"stopped"}'
+
+echo "sample-server: $URL serving $DB with sample data (Ctrl-C to stop)"
+wait $server

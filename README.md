@@ -96,6 +96,8 @@ cp .env.example .env   # server URL, Apple team ID, bundle ID prefix
 
 Then open `Cauldron.xcodeproj` and run the `Cauldron` scheme on a phone that has a paired watch.
 
+The server in `.env` is only used by Release builds on a real device or Mac. Debug builds and every simulator build use `http://127.0.0.1:3112` instead, which is what `scripts/sample-server` serves: a fresh `data/sample.db` with made-up items and supplements, with aisle lookups and product photos turned off. Run it before trying the apps in a simulator. `CAULDRON_URL=...` on the `xcodebuild` command line overrides both. The app's settings sheet can also change the server, and that choice stays in the simulator after reinstalls, so erase a simulator rather than reuse one that was pointed somewhere else. The apps have no iCloud or other sync: they only show what that server sends.
+
 The `CauldronMac` scheme is the Mac app: a sidebar with the native shopping list (the same sync code as the phone) and the planner pages, which are the server's web pages shown inside the app until they get native screens. Build it with `xcodebuild -scheme CauldronMac -configuration Release` and copy `Cauldron.app` to `/Applications`.
 
 ### Configuration
