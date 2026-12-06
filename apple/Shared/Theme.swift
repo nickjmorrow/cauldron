@@ -13,11 +13,11 @@ enum Theme {
     static let faint = SharedTheme.cauldron.color(.faint)
 }
 
-/// The tick at the start of a row, as design B draws it: SharedUI's to-do box with a dim ring (it must read at 3:1 on a
+/// The tick at the start of a row, as design B draws it: SharedUI's to-do box (its default dim ring reads at 3:1 on a
 /// card; the line colour doesn't) and a tick 14 of 22 points across.
 extension CheckBoxStyle where Self == ThemedCheckBoxStyle {
     static func cauldronTick(size: CGFloat = CheckCircle.size) -> ThemedCheckBoxStyle {
-        .done(size: size, ring: ThemeColor.dim, tickScale: 14.0 / 22)
+        .done(size: size, tickScale: 14.0 / 22)
     }
 }
 
