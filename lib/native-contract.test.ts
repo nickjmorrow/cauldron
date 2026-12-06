@@ -19,6 +19,8 @@ const supplementsRoute = await import("../app/api/supplements/route.ts");
 const shoppingRoute = await import("../app/api/shopping/route.ts");
 const recipeRoute = await import("../app/api/recipes/[id]/route.ts");
 const { parseRecipe, saveRecipe } = await import("./recipes.ts");
+const staplesRoute = await import("../app/api/staples/route.ts");
+const { addStaple } = await import("./staples.ts");
 
 test.after(() => {
   for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
@@ -56,7 +58,7 @@ function requiredFields(...files: string[]): Map<string, string[]> {
   return structs;
 }
 
-const fields = requiredFields("Planner/Planner.swift", "Planner/Recipe.swift", "Shared/Models.swift");
+const fields = requiredFields("Planner/Planner.swift", "Planner/Recipe.swift", "Planner/Staples.swift", "Shared/Models.swift");
 const has = (struct: string, objects: unknown[]) => {
   const needed = fields.get(struct);
   assert.ok(needed && needed.length > 0, `found ${struct}'s fields in the Swift source`);
@@ -108,7 +110,11 @@ test("prep (GET /api/prep/week) has every field the apps need", async () => {
 });
 
 test("the usual week (GET /api/shopping/usual) has every field the apps need", async () => {
+  addStaple({ name: "Sparkling water", group: "For hosting", buy: "1 case" });
+  addStaple({ name: "Capers", group: "Pantry", status: "suggested", reason: "quick sauces" });
   const usual = await json(await usualRoute.GET());
+  assert.ok(usual.groups.some((g: any) => g.items.some((i: any) => i.stapleId)));
+  has("Staple", usual.suggested);
   has("UsualWeek", [usual]);
   has("UsualGroup", usual.groups);
   has(
@@ -119,6 +125,12 @@ test("the usual week (GET /api/shopping/usual) has every field the apps need", a
     "MealRef",
     usual.groups.flatMap((g: any) => g.items.flatMap((i: any) => i.meals)),
   );
+});
+
+test("staples (GET /api/staples) have every field the apps need", async () => {
+  const { staples } = await json(await staplesRoute.GET());
+  assert.ok(staples.length >= 2);
+  has("Staple", staples);
 });
 
 test("supplements (GET /api/supplements) have every field the apps need", async () => {

@@ -297,6 +297,32 @@ CREATE TABLE IF NOT EXISTS usual_added (
   ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
   week TEXT NOT NULL CHECK (week GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
 );
+-- Staples: things kept in the house that no usual meal accounts for (oil, spices, tinned goods, juice for guests),
+-- checked in the usual week alongside the meals' ingredients. grp: the group it shows under ("Pantry", "For hosting").
+-- buy: what to buy when it's out ("1 bottle"). status: kept (his), suggested (an idea awaiting yes or no; never
+-- counted, never added), dropped (said no to; kept so it isn't suggested again). reason: why it was suggested.
+CREATE TABLE IF NOT EXISTS staples (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  grp TEXT NOT NULL DEFAULT 'Pantry' CHECK (length(trim(grp)) > 0),
+  buy TEXT NOT NULL DEFAULT '',
+  check_every_weeks INTEGER NOT NULL DEFAULT 1 CHECK (check_every_weeks BETWEEN 1 AND 52),
+  status TEXT NOT NULL DEFAULT 'kept' CHECK (status IN ('kept', 'suggested', 'dropped')),
+  reason TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS staples_name ON staples (name COLLATE NOCASE);
+-- A staple ticked as at home for the week starting on that Sunday, and a staple put on the list from the usual week:
+-- together they say when it was last checked, as usual_have and usual_added do for ingredients.
+CREATE TABLE IF NOT EXISTS staple_have (
+  week TEXT NOT NULL CHECK (week GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  staple_id INTEGER NOT NULL REFERENCES staples(id) ON DELETE CASCADE,
+  PRIMARY KEY (week, staple_id)
+);
+CREATE TABLE IF NOT EXISTS staple_added (
+  item_id INTEGER PRIMARY KEY REFERENCES shopping_items(id) ON DELETE CASCADE,
+  staple_id INTEGER NOT NULL REFERENCES staples(id) ON DELETE CASCADE,
+  week TEXT NOT NULL CHECK (week GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+);
 -- The meals a shopping item is bought for, by id; any other reason ("Later", "a party") is in shopping_items.reasons.
 CREATE TABLE IF NOT EXISTS shopping_item_meals (
   item_id INTEGER NOT NULL REFERENCES shopping_items(id) ON DELETE CASCADE,

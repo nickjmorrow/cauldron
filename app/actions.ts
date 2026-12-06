@@ -14,7 +14,8 @@ import { setTolerance } from "../lib/tolerances.ts";
 import { proposeIngredients, proposeLikes, proposeMeal, proposePlacements } from "../lib/ai.ts";
 import { approveLike, likeFood, rejectLike, renameLikedSlot, unlikeFood } from "../lib/likes.ts";
 import { cleanAisle, clearDone, getHidden, parseChange, removeItem, setHidden, updateItem, type ItemChange } from "../lib/shopping.ts";
-import { addAllAndLookUp, addAndLookUp } from "../lib/aisles.ts";
+import { addAllAndLookUp, addAndLookUp, addStapleAndLookUp } from "../lib/aisles.ts";
+import { addStaple, parseStaple, removeStaple, setStapleHave, settleSuggestions, updateStaple, type StapleStatus } from "../lib/staples.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
@@ -622,5 +623,61 @@ export async function addUsualToList(ingredientId: number, name: string, qty: st
   const change = parseChange({ name, qty, mealIds, ingredientId }, { needsName: true });
   if ("error" in change) return;
   addAndLookUp({ ...change, name: change.name! });
+  refresh();
+}
+
+// Staples (lib/staples.ts) on the shopping page's usual week: tick, add, "rarely runs out", and keeping the list.
+export async function setStapleHaveAction(week: string, id: number, have: boolean) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
+  try {
+    setStapleHave(week, id, have);
+  } catch {
+    return;
+  }
+  refresh();
+}
+
+export async function addStapleToListAction(id: number) {
+  try {
+    addStapleAndLookUp(id);
+  } catch {
+    return;
+  }
+  refresh();
+}
+
+export async function setStapleRarelyAction(id: number, rarely: boolean) {
+  updateStaple(id, { checkEvery: rarely ? RARELY_WEEKS : 1 });
+  refresh();
+}
+
+const stapleFields = (form: FormData) => ({ name: form.get("name") ?? undefined, group: form.get("group") ?? undefined, buy: form.get("buy") ?? undefined });
+
+export async function addStapleAction(form: FormData) {
+  const change = parseStaple(stapleFields(form), { needsName: true });
+  if ("error" in change) return;
+  addStaple({ ...change, name: change.name!, status: "kept" });
+  refresh();
+}
+
+export async function saveStapleAction(id: number, form: FormData) {
+  const change = parseStaple(stapleFields(form));
+  if ("error" in change) return;
+  updateStaple(id, change);
+  refresh();
+}
+
+export async function removeStapleAction(id: number) {
+  removeStaple(id);
+  refresh();
+}
+
+export async function setStapleStatusAction(id: number, status: StapleStatus) {
+  updateStaple(id, { status });
+  refresh();
+}
+
+export async function settleSuggestionsAction(to: "kept" | "dropped") {
+  settleSuggestions(to);
   refresh();
 }

@@ -10,6 +10,7 @@ import { ReasonEditor } from "./reason-editor.tsx";
 import { ShopRow } from "./shop-row.tsx";
 import { Tidy } from "./kept.tsx";
 import { UsualWeekSection } from "./usual.tsx";
+import { listStaples } from "../../lib/staples.ts";
 import { usualWeek } from "../../lib/usual-week.ts";
 import { addShoppingItem, clearShoppingDone, removeShoppingItem, setShoppingAisle } from "../actions.ts";
 
@@ -150,7 +151,7 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
           </ul>
         </section>
       ))}
-      <UsualWeekSection usual={usualWeek()} />
+      <UsualWeekSection usual={usualWeek()} staples={listStaples()} />
       {done.length > 0 && (
         <details className="fold-card shop-done">
           <summary>

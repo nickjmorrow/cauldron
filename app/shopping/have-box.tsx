@@ -1,9 +1,9 @@
 "use client";
 import { useOptimistic, useTransition } from "react";
-import { setHaveAction } from "../actions.ts";
+import { setHaveAction, setStapleHaveAction } from "../actions.ts";
 
-// The usual week's "at home" tick: shows at once, saves straight away.
-export function HaveBox({ week, ingredientId, name, have }: { week: string; ingredientId: number; name: string; have: boolean }) {
+// The usual week's "at home" tick: shows at once, saves straight away. stapleId: the row is a staple, not an ingredient.
+export function HaveBox({ week, ingredientId, stapleId, name, have }: { week: string; ingredientId: number; stapleId?: number; name: string; have: boolean }) {
   const [shown, show] = useOptimistic(have);
   const [, start] = useTransition();
   return (
@@ -16,7 +16,7 @@ export function HaveBox({ week, ingredientId, name, have }: { week: string; ingr
         const on = e.target.checked;
         start(async () => {
           show(on);
-          await setHaveAction(week, ingredientId, on);
+          await (stapleId !== undefined ? setStapleHaveAction(week, stapleId, on) : setHaveAction(week, ingredientId, on));
         });
       }}
     />

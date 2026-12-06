@@ -71,7 +71,9 @@ struct UsualItem: Codable, Identifiable, Hashable {
     var onList: Bool
     var checkEvery: Int?
     var nextCheck: String?
-    var id: Int { ingredientId }
+    /// Set for a staple (kept in the house, not from a meal): its ingredientId is 0, it has no meals, and `amount` is what to buy.
+    var stapleId: Int?
+    var id: Int { stapleId.map { -$0 } ?? ingredientId }
     var forMeals: String { meals.map(\.name).joined(separator: ", ") }
     var rarelyRunsOut: Bool { (checkEvery ?? 1) > 1 }
     /// "Dec 27", from `nextCheck`.
@@ -101,6 +103,8 @@ struct UsualWeek: Codable, Hashable {
     var week: String
     var groups: [UsualGroup]
     var rarely: [UsualItem]?
+    /// Staples suggested to him, awaiting a yes or no; nil from an older server.
+    var suggested: [Staple]?
     var items: [UsualItem] { groups.flatMap(\.items) }
     var left: Int { items.filter { !$0.have && !$0.onList }.count }
     var notDue: [UsualItem] { rarely ?? [] }
@@ -164,6 +168,8 @@ final class Planner {
     private(set) var week: PrepWeek?
     private(set) var supplements: [Supplement] = []
     private(set) var usual: UsualWeek?
+    /// Every staple he keeps or is offered (GET /api/staples), for the staples editor.
+    var staples: [Staple] = []
     /// The items the last "Add all unticked" put on the list, while it can still be taken back.
     private(set) var lastAdded: [Int]?
     private(set) var error: String?
@@ -228,7 +234,8 @@ final class Planner {
     func setHave(_ item: UsualItem, _ have: Bool) async {
         guard let api, let week = usual?.week else { return }
         setUsual(item.id) { $0.have = have }
-        let body = try? JSONSerialization.data(withJSONObject: ["week": week, "ingredientId": item.ingredientId, "have": have])
+        let fields: [String: Any] = item.stapleId.map { ["week": week, "stapleId": $0, "have": have] } ?? ["week": week, "ingredientId": item.ingredientId, "have": have]
+        let body = try? JSONSerialization.data(withJSONObject: fields)
         do {
             usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
         } catch {
@@ -242,8 +249,9 @@ final class Planner {
         guard let api else { return }
         setUsual(item.id) { $0.onList = true }
         let fields: [String: Any] = ["name": item.name, "qty": item.amount, "mealIds": item.meals.map(\.id), "ingredientId": item.ingredientId]
+        let (path, sent): (String, [String: Any]) = item.stapleId.map { ("/api/shopping/usual", ["action": "add", "stapleId": $0]) } ?? ("/api/shopping", fields)
         do {
-            _ = try await api.call(Write(method: "POST", path: "/api/shopping", body: try? JSONSerialization.data(withJSONObject: fields)))
+            _ = try await api.call(Write(method: "POST", path: path, body: try? JSONSerialization.data(withJSONObject: sent)))
             await loadUsual()
         } catch {
             setUsual(item.id) { $0.onList = false }
@@ -282,10 +290,29 @@ final class Planner {
 
     func dismissAdded() { lastAdded = nil }
 
+    /// Sends one change to the staples (Staples.swift says which), then reloads them and the usual week. False if refused.
+    @discardableResult
+    func sendStaples(_ write: Write?, failing: String) async -> Bool {
+        guard let api else { return false }
+        do {
+            if let write { _ = try await api.call(write) }
+            struct Answer: Decodable { var staples: [Staple] }
+            staples = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "GET", path: "/api/staples"))).staples
+            error = nil
+        } catch {
+            self.error = Failure.message(error, unreachable: failing)
+            return false
+        }
+        await loadUsual()
+        return true
+    }
+
     /// Marks an ingredient as rarely running out (checked every 4 weeks) or back to every week.
     func setRarely(_ item: UsualItem, _ rarely: Bool) async {
         guard let api else { return }
-        let body = try? JSONSerialization.data(withJSONObject: ["ingredientId": item.ingredientId, "checkEvery": rarely ? 4 : 1])
+        let weeks = rarely ? 4 : 1
+        let fields: [String: Any] = item.stapleId.map { ["stapleId": $0, "checkEvery": weeks] } ?? ["ingredientId": item.ingredientId, "checkEvery": weeks]
+        let body = try? JSONSerialization.data(withJSONObject: fields)
         do {
             usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
         } catch {

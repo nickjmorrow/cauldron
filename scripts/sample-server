@@ -43,6 +43,12 @@ post supplements '{"name":"Fish oil","perDay":1,"time":"dinner","withFood":true,
 post supplements '{"name":"Calcium","perDay":2,"time":"dinner","status":"taking"}'
 post supplements '{"name":"Iron","perDay":1,"time":"breakfast","status":"sometimes"}'
 post supplements '{"name":"Turmeric","perDay":1,"time":"dinner","status":"stopped"}'
+post staples '{"name":"Soy sauce","group":"Pantry","buy":"1 bottle"}'
+post staples '{"name":"Chili flakes","group":"Spices & seasonings","buy":"1 jar"}'
+post staples '{"name":"Orange juice","group":"For hosting","buy":"1 carton"}'
+post staples '{"name":"Tinned chickpeas","group":"Pantry","buy":"2 tins","status":"suggested","reason":"a quick extra protein"}'
+post staples '{"name":"Frozen peas","group":"Freezer","buy":"1 bag","status":"suggested","reason":"a vegetable that keeps"}'
+post staples '{"name":"Crackers","group":"For hosting","buy":"1 box","status":"suggested","reason":"to put out for guests"}'
 
 echo "sample-server: $URL serving $DB with sample data (Ctrl-C to stop)"
 wait $server

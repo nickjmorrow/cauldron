@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { productPhotosEnabled, queueProductPhoto } from "./product-photos.ts";
 import { SECTIONS } from "./sections.ts";
 import { storeMapText } from "./store-map.ts";
+import { addStapleToList } from "./staples.ts";
 import { addAllUnticked } from "./usual-week.ts";
 import { addItem, cleanAisle, finishLookup, guessedItems, markLookingUp, type ItemChange, type ShoppingItem } from "./shopping.ts";
 
@@ -121,6 +122,11 @@ export function addAndLookUp(change: ItemChange & { name: string }): ShoppingIte
 // The usual week's "Add all unticked" (lib/usual-week.ts), with the same lookups and photos as one Add.
 export function addAllAndLookUp(week: string): ShoppingItem[] {
   return addAllUnticked(week, { lookUp: lookupsEnabled() }).map(followUp);
+}
+
+// A staple put on the list from the usual week (lib/staples.ts), with the same lookups and photos as one Add.
+export function addStapleAndLookUp(id: number): ShoppingItem {
+  return followUp(addStapleToList(id, { lookUp: lookupsEnabled() }));
 }
 
 function followUp(item: ShoppingItem): ShoppingItem {

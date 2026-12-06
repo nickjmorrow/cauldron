@@ -689,6 +689,12 @@ p.error { color: var(--bad); }
 .usual-week li.usual-row.done .shop-name { color: var(--faint); text-decoration: line-through; }
 .usual-week button.usual-rarely { font-size: 13px; padding: 2px 0; align-self: flex-start; }
 .usual-week button.usual-rarely[aria-pressed="true"] { color: var(--fg); text-decoration: none; }
+.usual-week li.usual-row.proposed { background: var(--proposed); }
+.staple-edit li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
+.staple-edit li + li { border-top: 1px solid var(--line); }
+.staple-form { display: flex; flex: 1; gap: 8px; flex-wrap: wrap; align-items: center; }
+.staple-form input[name="name"] { flex: 2 1 10em; }
+.staple-form input[name="buy"] { flex: 1 1 8em; }
 .usual-added { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; }
 .part-times { font-size: 13px; margin: 2px 0 4px; }
 .times-form input { width: 5em; }

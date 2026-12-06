@@ -11,7 +11,7 @@ struct UsualRow: View {
     var onRarely: (Bool) -> Void
 
     private var detail: String {
-        var parts = ["\(item.amount) a week", item.forMeals]
+        var parts = item.stapleId == nil ? ["\(item.amount) a week", item.forMeals] : [item.amount.isEmpty ? "Staple" : item.amount]
         if item.rarelyRunsOut { parts.append(item.nextCheckText.map { "rarely runs out, next check \($0)" } ?? "rarely runs out") }
         return parts.joined(separator: " · ")
     }

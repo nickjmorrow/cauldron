@@ -10,6 +10,8 @@ struct MacShoppingView: View {
     @State private var showDone = false
     @State private var pane = ShoppingPane.list
     @State private var showRarely = false
+    @State private var showSuggested = false
+    @State private var editingStaples = false
     @State private var reasonsFor: Item?
     @State private var viewing: Item?
     @State private var grace = Grace()
@@ -117,8 +119,8 @@ struct MacShoppingView: View {
     /// The usual week: what the usual meals use in a week, by aisle, to check the fridge against before a trip. Tick
     /// what's at home; Add puts the rest on the list for its meals.
     @ViewBuilder private var usualSections: some View {
-        if let usual = planner.usual, !usual.items.isEmpty {
-            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list. Right-click an item that rarely runs out to check it only every 4 weeks.")
+        if let usual = planner.usual, !usual.items.isEmpty || !usual.notDue.isEmpty || !(usual.suggested ?? []).isEmpty {
+            Text("What your usual meals use in a week, then the staples you keep. Tick what's at home; Add puts the rest on the list. Right-click an item that rarely runs out to check it only every 4 weeks.")
                 .textRole(.footnote).foregroundStyle(ThemeColor.dim)
                 .padding(.top, Space.m).padding(.horizontal, Space.xs)
             ForEach(usual.groups) { group in
@@ -153,6 +155,29 @@ struct MacShoppingView: View {
                     }
                 }
             }
+            if let suggested = usual.suggested, !suggested.isEmpty {
+                CollapsibleSectionLabel("Suggested staples", count: suggested.count, isExpanded: $showSuggested)
+                    .padding(.top, Space.l).padding(.horizontal, Space.xs)
+                if showSuggested {
+                    RowGroup {
+                        ForEach(suggested) { staple in
+                            SuggestedStapleRow(staple: staple) {
+                                Task { await planner.setStapleStatus(staple.id, "kept") }
+                            } onDrop: {
+                                Task { await planner.setStapleStatus(staple.id, "dropped") }
+                            }
+                        }
+                    }
+                    SettleSuggestions(count: suggested.count, planner: planner)
+                        .padding(.top, Space.s).padding(.horizontal, Space.xs)
+                }
+            }
+            Button("Edit staples") { editingStaples = true }
+                .buttonStyle(.secondary)
+                .padding(.top, Space.l).padding(.horizontal, Space.xs)
+                .sheet(isPresented: $editingStaples) {
+                    StaplesSheet(planner: planner).sharedTheme(.cauldron)
+                }
         } else {
             EmptyState("No usual week yet", systemImage: "cart", message: planner.error ?? "It fills in from the meals of your usual day.")
                 .padding(.top, Space.xl)

@@ -10,6 +10,8 @@ struct ListScreen: View {
     @State private var showDone = false
     @State private var pane = ShoppingPane.list
     @State private var showRarely = false
+    @State private var showSuggested = false
+    @State private var editingStaples = false
     @State private var reasonsFor: Item?        // the item whose reasons are being picked
     @State private var grace = Grace()
     @State private var layout: Layout?          // where items sat when the list last settled: check-offs stay put till then
@@ -74,6 +76,9 @@ struct ListScreen: View {
                 .bottomBarSurface()
             }
             .sheet(isPresented: $showSettings) { SettingsSheet(store: store) }
+            .sheet(isPresented: $editingStaples) {
+                StaplesSheet(planner: planner).sharedTheme(.cauldron).themedSheet()
+            }
             .sheet(item: $reasonsFor) { item in
                 ReasonPicker(title: "\(item.name) is for", known: store.list.knownReasons, picked: item.reasons) { store.setReasons(item.id, $0) }
                     .themedSheet()
@@ -215,8 +220,8 @@ struct ListScreen: View {
     /// The usual week: what the usual meals use in a week, by aisle, to check the fridge against before a trip. Tick
     /// what's at home; Add puts the rest on the list for its meals.
     @ViewBuilder private var usualSections: some View {
-        if let usual = planner.usual, !usual.items.isEmpty {
-            Text("What your usual meals use in a week. Tick what's at home; Add puts the rest on the list. Touch and hold an item that rarely runs out to check it only every 4 weeks.")
+        if let usual = planner.usual, !usual.items.isEmpty || !usual.notDue.isEmpty || !(usual.suggested ?? []).isEmpty {
+            Text("What your usual meals use in a week, then the staples you keep. Tick what's at home; Add puts the rest on the list. Touch and hold an item that rarely runs out to check it only every 4 weeks.")
                 .textRole(.footnote).foregroundStyle(ThemeColor.dim)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.xs))
@@ -246,6 +251,26 @@ struct ListScreen: View {
                     ForEach(usual.notDue) { item in usualRow(item) }
                 }
             }
+            if let suggested = usual.suggested, !suggested.isEmpty {
+                DisclosureSection("Suggested staples", count: suggested.count, isExpanded: $showSuggested) {
+                    ForEach(suggested) { staple in
+                        SuggestedStapleRow(staple: staple) {
+                            Task { await planner.setStapleStatus(staple.id, "kept") }
+                        } onDrop: {
+                            Task { await planner.setStapleStatus(staple.id, "dropped") }
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: Space.m, bottom: 0, trailing: Space.m))
+                        .listRowBackground(ThemeColor.card.view)
+                    }
+                    SettleSuggestions(count: suggested.count, planner: planner)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            Button("Edit staples") { editingStaples = true }
+                .buttonStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         } else {
             EmptyState("No usual week yet", systemImage: "cart", message: planner.error ?? "It fills in from the meals of your usual day.")
                 .listRowBackground(Color.clear)

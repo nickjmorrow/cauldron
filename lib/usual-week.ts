@@ -6,6 +6,7 @@ import { getDb } from "./db.ts";
 import { addItem, aisleTitle, removeItem, type ShoppingItem } from "./shopping.ts";
 import { dayString, sundayOf } from "./prep-week.ts";
 import { compareAisles, guessSection } from "./sections.ts";
+import { addStapleToList, groupOrder, listStaples, staplesHad, staplesLastChecked, staplesOnList, type Staple } from "./staples.ts";
 import { getAisleContents } from "./store-map.ts";
 import { formatAmount, parseServing } from "./units.ts";
 import { getOnlyDay } from "./queries.ts";
@@ -14,7 +15,8 @@ import { timesByMeal } from "./week.ts";
 // qty: servings of the ingredient a week. amount: that in words ("1.2 kg"), raw weight for what's counted cooked.
 // meals: the usual meals it's in. have: ticked as at home this week. onList: an open shopping item is for it.
 // checkEvery: how many weeks apart it needs checking (1: every week; more for what rarely runs out).
-// nextCheck: for one not due this week, the Sunday of the week it's due again.
+// nextCheck: for one not due this week, the Sunday of the week it's due again. stapleId: set for a staple (lib/staples.ts),
+// which has no ingredient (ingredientId 0), no meals and what to buy as its amount.
 export type UsualItem = {
   ingredientId: number;
   name: string;
@@ -26,12 +28,19 @@ export type UsualItem = {
   onList: boolean;
   checkEvery?: number;
   nextCheck?: string;
+  stapleId?: number;
 };
 export type UsualGroup = { title: string; holds: string; items: UsualItem[] };
 // groups: what needs checking this week, by aisle. rarely: what rarely runs out and isn't due this week, by name;
 // ticking or adding one counts as checking it, which brings it back into the week. toAdd: how many items in groups
-// are neither ticked nor on the list (what "Add all unticked" would add).
-export type UsualWeek = { week: string; groups: UsualGroup[]; rarely?: UsualItem[]; toAdd?: number };
+// are neither ticked nor on the list (what "Add all unticked" would add). Staples he keeps come after the aisles, in
+// groups of their own (holds "Staples"). suggested: staples suggested to him, awaiting a yes or no.
+export type UsualWeek = { week: string; groups: UsualGroup[]; rarely?: UsualItem[]; toAdd?: number; suggested?: Staple[] };
+
+// Whether an item checked every `every` weeks, last checked in week `last`, waits this week: only while fewer weeks
+// than that have passed, and never in the week it was checked or while it's on the list.
+const waits = (week: string, every: number, last: string | undefined, onList: boolean) =>
+  every > 1 && last !== undefined && last !== week && weeksBetween(last, week) < every && !onList;
 
 // How many weeks apart "Rarely runs out" checks an item (the setting's other value is 1, every week).
 export const RARELY_WEEKS = 4;
@@ -142,9 +151,8 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
     };
     // Not due: it rarely runs out and was checked fewer weeks ago than its interval (this week's check keeps it shown).
     const last = checked.get(ingredientId);
-    const every = ingredient.check_every_weeks;
-    if (every > 1 && last !== undefined && last !== week && weeksBetween(last, week) < every && !item.onList) {
-      rarely.push({ ...item, nextCheck: addWeeks(last, every) });
+    if (waits(week, ingredient.check_every_weeks, last, item.onList)) {
+      rarely.push({ ...item, nextCheck: addWeeks(last!, ingredient.check_every_weeks) });
       continue;
     }
     byAisle.set(aisle, [...(byAisle.get(aisle) ?? []), item]);
@@ -156,8 +164,36 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
       holds: contents[aisle] ?? "",
       items: items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
     }));
+  const stapleChecked = staplesLastChecked(week);
+  const had = staplesHad(week);
+  const stapleOnList = staplesOnList();
+  const byGroup = new Map<string, UsualItem[]>();
+  for (const s of listStaples("kept")) {
+    const item: UsualItem = {
+      ingredientId: 0,
+      stapleId: s.id,
+      name: s.name,
+      fullName: s.name,
+      qty: 0,
+      amount: s.buy,
+      meals: [],
+      have: had.has(s.id),
+      onList: stapleOnList.has(s.id),
+      checkEvery: s.checkEvery,
+    };
+    const last = stapleChecked.get(s.id);
+    if (waits(week, s.checkEvery, last, item.onList)) rarely.push({ ...item, nextCheck: addWeeks(last!, s.checkEvery) });
+    else byGroup.set(s.group, [...(byGroup.get(s.group) ?? []), item]);
+  }
+  groups.push(...[...byGroup].sort(([a], [b]) => groupOrder(a) - groupOrder(b) || a.localeCompare(b)).map(([title, items]) => ({ title, holds: "Staples", items })));
   const toAdd = groups.reduce((n, g) => n + g.items.filter((i) => !i.have && !i.onList).length, 0);
-  return { week, groups, rarely: rarely.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })), toAdd };
+  return {
+    week,
+    groups,
+    rarely: rarely.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
+    toAdd,
+    suggested: listStaples("suggested"),
+  };
 }
 
 // Puts every item due this week that's neither ticked nor on the list onto the list, each with its week's amount
@@ -173,7 +209,11 @@ export function addAllUnticked(week: string, { now = new Date(), lookUp = false 
     const added = usual.groups
       .flatMap((g) => g.items)
       .filter((i) => !i.have && !i.onList)
-      .map((i) => addItem({ name: i.name, qty: i.amount, mealIds: i.meals.map((m) => m.id), ingredientId: i.ingredientId }, { lookUp, now }));
+      .map((i) =>
+        i.stapleId !== undefined
+          ? addStapleToList(i.stapleId, { lookUp, now })
+          : addItem({ name: i.name, qty: i.amount, mealIds: i.meals.map((m) => m.id), ingredientId: i.ingredientId }, { lookUp, now }),
+      );
     db.exec("COMMIT");
     return added;
   } catch (e) {
