@@ -278,6 +278,23 @@ export function haveAllUnticked(week: string, now = new Date()): Ticked {
   }
 }
 
+// Starts this week's check over by hand: takes back every "at home" tick of the week (ingredients and staples), so
+// each item due is open again. What's on To buy stays there (and so stays out of the check), and which items rarely
+// run out is unchanged. week must be the week the caller was shown. Returns how many ticks were taken back.
+export function startWeekOver(week: string, now = new Date()): number {
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (dayString(sundayOf(now)) !== week) throw new Error("The week has changed since this was shown: reload and try again.");
+    const n = Number(db.prepare("DELETE FROM usual_have WHERE week = ?").run(week).changes) + Number(db.prepare("DELETE FROM staple_have WHERE week = ?").run(week).changes);
+    db.exec("COMMIT");
+    return n;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
 // Takes back a "Have the rest": removes those ticks for that week. Returns how many were still there.
 export function undoHave(week: string, { ingredientIds, stapleIds }: Ticked): number {
   const db = getDb();

@@ -101,11 +101,13 @@ struct Ticked: Codable, Equatable {
 enum BulkAnswer: Equatable {
     case need([Int], key: String?)
     case have(Ticked, week: String, key: String?)
+    /// "Start over": the week's at-home ticks taken back (how many).
+    case startOver(Int, key: String?)
 
     /// What the server recorded it under, to undo it (Undo.swift).
     var key: String? {
         switch self {
-        case let .need(_, key), let .have(_, _, key): key
+        case let .need(_, key), let .have(_, _, key), let .startOver(_, key): key
         }
     }
 
@@ -114,6 +116,7 @@ enum BulkAnswer: Equatable {
         switch self {
         case let .need(ids, _): "Added \(ids.count) to To buy"
         case let .have(t, _, _): "Ticked \(t.count) as at home"
+        case let .startOver(n, _): "Started over: \(n) open again"
         }
     }
 }
@@ -316,6 +319,21 @@ final class Planner {
             offer(write, "Need the Other \(answer.added.count)")
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was added.")
+        }
+    }
+
+    /// "Start over": takes back this week's at-home ticks so the check runs fresh (To buy and Rarely are untouched).
+    func startWeekOver() async {
+        guard let api, let week = usual?.week else { return }
+        struct Answer: Decodable { var cleared: Int; var usual: UsualWeek }
+        let write = Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: ["action": "startOver", "week": week])).undoable()
+        do {
+            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(write))
+            usual = answer.usual
+            lastBulk = .startOver(answer.cleared, key: write.undo)
+            offer(write, "Start Over")
+        } catch {
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so the check wasn't started over.")
         }
     }
 

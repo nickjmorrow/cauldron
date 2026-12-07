@@ -19,6 +19,7 @@ const {
   setHave,
   setItemRarely,
   setShopping,
+  startWeekOver,
   undoAdded,
   undoHave,
   usualWeek,
@@ -283,4 +284,33 @@ test("an item typed into To buy by name counts as on the list, so putting the re
   assert.equal(added.length, before.length - 1);
   undoAdded(added.map((i) => i.id));
   removeItem(typed.id);
+});
+
+test("starting the week over takes back its at-home ticks only: To buy, Rarely and other weeks stay", () => {
+  const at = new Date(2027, 4, 12);
+  const before = usualWeek(at);
+  const open = before.groups.flatMap((g) => g.items).filter((i) => !i.have && !i.onList && i.stapleId === undefined);
+  assert.ok(open.length >= 3);
+  const [listed, rare, ...rest] = open;
+  const item = addItem({ name: listed.name, qty: listed.amount, ingredientId: listed.ingredientId }, { now: at });
+  setCheckEvery(rare.ingredientId, 4, at);
+  const lastWeek = "2027-05-02";
+  setHave(lastWeek, rest[0].ingredientId, true);
+  haveAllUnticked(before.week, at);
+  assert.equal(usualWeek(at).toAdd, 0);
+  assert.ok(startWeekOver(before.week, at) >= rest.length);
+  const after = usualWeek(at);
+  const items = after.groups.flatMap((g) => g.items);
+  assert.ok(!items.some((i) => i.have), "every tick of the week is gone");
+  assert.equal(items.find((i) => i.ingredientId === listed.ingredientId)?.onList, true, "what's on To buy stays on it");
+  assert.equal(after.toAdd, before.toAdd! - 2, "the one on To buy and the one now waiting as Rarely stay out");
+  assert.ok(
+    after.rarely?.some((i) => i.ingredientId === rare.ingredientId),
+    "a waiting Rarely item stays in its fold",
+  );
+  assert.equal(getDb().prepare("SELECT check_every_weeks AS n FROM ingredients WHERE id = ?").get(rare.ingredientId)?.n, 4, "Rarely unchanged");
+  assert.ok(getDb().prepare("SELECT 1 FROM usual_have WHERE week = ? AND ingredient_id = ?").get(lastWeek, rest[0].ingredientId), "last week's tick stays");
+  assert.throws(() => startWeekOver("2027-01-03", at), /week has changed/);
+  setCheckEvery(rare.ingredientId, 1);
+  removeItem(item.id);
 });

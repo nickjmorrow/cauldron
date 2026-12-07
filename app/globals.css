@@ -731,6 +731,8 @@ input.box:checked { background: var(--good) url("data:image/svg+xml,%3Csvg xmlns
 .check-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 .check-bar p { margin: 0; flex: 1 1 260px; }
 .check-bar.finished { padding: 14px 16px; border: 1px solid var(--sun); border-radius: 12px; }
+.check-bar .start-over-row { flex: 1 0 100%; margin: -4px 0 0; }
+.check-bar .start-over { font-size: 0.85em; }
 a.button.primary { background: var(--sun); color: var(--sun-ink); border-color: var(--sun); font-weight: 600; }
 .usual-week .shop-list li.usual-row.checked { min-height: 40px; padding: 6px 12px; gap: 10px; }
 .usual-week li.usual-row.checked .shop-name { flex: 1; color: var(--muted); }

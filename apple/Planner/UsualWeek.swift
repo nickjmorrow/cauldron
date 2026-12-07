@@ -64,14 +64,37 @@ struct CheckedRow: View {
 
 /// The top of the weekly check, pinned: what the pass is, how many are left, and the one finishing action, which puts
 /// everything still unmarked on the list; once none are left, what the week came to and the way to the list, with
-/// Undo for the finishing action.
+/// Undo for the finishing action. "Start over", quiet and on its own line, takes back the week's at-home marks after
+/// a confirm (with Undo).
 struct CheckBar: View {
     var usual: UsualWeek
     var planner: Planner
     var afterward: () async -> Void
     var seeList: () -> Void
+    @State private var confirming = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            bar
+            if usual.atHomeCount > 0, planner.lastBulk == nil || usual.left == 0 { startOver }
+        }
+        .confirmationDialog("Start this week's check over?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Start Over") { Task { await planner.startWeekOver(); await afterward() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The \(usual.atHomeCount) marked at home open again. To buy and Rarely stay as they are.")
+        }
+    }
+
+    private var startOver: some View {
+        Button { confirming = true } label: {
+            Text("Start over").textRole(.footnote).foregroundStyle(ThemeColor.dim).underline()
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Takes back this week's at-home marks so the check runs fresh")
+    }
+
+    @ViewBuilder private var bar: some View {
         if usual.left == 0 {
             HStack(spacing: Space.m) {
                 VStack(alignment: .leading, spacing: Space.xxs) {
