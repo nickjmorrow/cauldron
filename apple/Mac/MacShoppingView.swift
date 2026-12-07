@@ -217,9 +217,7 @@ struct MacShoppingView: View {
     }
 
     private func usualRow(_ item: UsualItem) -> some View {
-        UsualRow(item: item) { Task { await planner.setHave(item, true) } } onNeed: {
-            Task { await planner.addToList(item); await store.sync() }
-        } onRarely: { rarely in
+        UsualRow(item: item) { Task { await planner.setHave(item, true) } } onRarely: { rarely in
             Task { await planner.setRarely(item, rarely) }
         }
     }

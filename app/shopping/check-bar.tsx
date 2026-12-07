@@ -1,20 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import type { Ticked } from "../../lib/usual-week.ts";
-import { addAllUsualAction, haveAllUsualAction, undoAction } from "../actions.ts";
+import { addAllUsualAction, undoAction } from "../actions.ts";
 import { UNDO_NOTE } from "../undo-keys.tsx";
 
-type Done = ({ kind: "need"; ids: number[] } | { kind: "have"; ticked: Ticked }) & { key: string | null };
-
-// The top of the weekly check, pinned while it scrolls: how far along it is, and the two ways to answer every row
-// still open at once ("Need the other N" puts them on the list, "Have the other N" ticks them as at home), each with
-// Undo. Once nothing is left: the week's answer in one line, and the way back to the list.
+// The top of the weekly check, pinned while it scrolls: how many are left, and the one finishing action, which puts
+// everything still unmarked on the list (with Undo). Once nothing is left: what the week came to, and the way to the list.
 export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string; weekOf: string; left: number; atHome: number; onList: number }) {
-  const [last, setLast] = useState<Done | null>(null);
+  const [last, setLast] = useState<{ count: number; key: string | null } | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const total = left + atHome + onList;
 
   const undo = last?.key && (
     <button
@@ -32,55 +27,41 @@ export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string;
       Undo
     </button>
   );
-  const said = last && (last.kind === "need" ? `Put ${last.ids.length} on the list.` : `Ticked ${last.ticked.ingredientIds.length + last.ticked.stapleIds.length} as at home.`);
 
   if (left === 0)
     return (
       <div className="check-bar finished" role="status">
         <p>
-          <strong>Week of {weekOf} checked.</strong> {onList} on your list, {atHome} at home. {said}
+          <strong>Week of {weekOf} done:</strong> {last ? `added ${last.count} to To buy` : `${onList} on To buy`}, {atHome} at home.
           {undo}
         </p>
         <Link className="button primary" href="/shopping">
-          See the list
+          See To buy
         </Link>
       </div>
     );
   return (
     <div className="check-bar">
       <p>
-        <strong>{left} left to check</strong>{" "}
+        <strong>{left} left</strong>{" "}
         <span className="muted">
-          · {total - left} of {total} done
-        </span>{" "}
-        {said}
-        {undo}
+          · {atHome} at home{onList > 0 && ` · ${onList} already on To buy`}
+        </span>
       </p>
       <button
         type="button"
+        className="primary"
         disabled={pending}
+        title="Everything not marked as at home goes on To buy, for its meals"
         onClick={() =>
           start(async () => {
             const result = await addAllUsualAction(week);
             if ("error" in result) setError(result.error);
-            else setLast({ kind: "need", ids: result.ids, key: result.undo });
+            else setLast({ count: result.ids.length, key: result.undo });
           })
         }
       >
-        Need the other {left}
-      </button>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            const result = await haveAllUsualAction(week);
-            if ("error" in result) setError(result.error);
-            else setLast({ kind: "have", ticked: result.ticked, key: result.undo });
-          })
-        }
-      >
-        Have the other {left}
+        Add the other {left} to To buy
       </button>
       {error && <span className="bad">{error}</span>}
     </div>

@@ -1,13 +1,13 @@
 import SharedUI
 import SwiftUI
 
-/// One open row of the weekly check: its name and a week's amount and meals (a staple: what to buy), then the two
-/// answers, Have (at home) and Need (on the list for its meals), then the quiet "Rarely runs out" switch (touch and
-/// hold or right-click does it too). Answering moves it into "Checked this week".
+/// One open row of the weekly check: its name and a week's amount and meals (a staple: what to buy), then its two
+/// choices: "Have it" (at home this week; it moves into "Checked this week") and the "Rarely runs out" switch (touch
+/// and hold or right-click does it too). Nothing is put on the list from a row: whatever is left unmarked goes on in
+/// one go from the bar on top.
 struct UsualRow: View {
     var item: UsualItem
     var onHave: () -> Void
-    var onNeed: () -> Void
     var onRarely: (Bool) -> Void
 
     private var detail: String {
@@ -24,12 +24,10 @@ struct UsualRow: View {
             }
             .padding(.vertical, Space.s)
             Spacer(minLength: Space.s)
-            Button("Have", action: onHave)
+            Button("Have it", action: onHave)
                 .buttonStyle(.secondary(fills: false))
+                .fixedSize()
                 .accessibilityLabel("Have \(item.name): it's at home")
-            Button("Need", action: onNeed)
-                .buttonStyle(.secondary(fills: false))
-                .accessibilityLabel("Need \(item.name): put it on the list")
             RarelyToggle(name: item.name, isOn: item.rarelyRunsOut, compact: true) { onRarely(!item.rarelyRunsOut) }
         }
         .contextMenu {
@@ -64,8 +62,9 @@ struct CheckedRow: View {
     }
 }
 
-/// The top of the weekly check, pinned: how many are left, and the two ways to answer every open row at once, or,
-/// once none are left, the week's answer and the way to the list. Undo after a bulk answer takes its place.
+/// The top of the weekly check, pinned: what the pass is, how many are left, and the one finishing action, which puts
+/// everything still unmarked on the list; once none are left, what the week came to and the way to the list, with
+/// Undo for the finishing action.
 struct CheckBar: View {
     var usual: UsualWeek
     var planner: Planner
@@ -76,7 +75,7 @@ struct CheckBar: View {
         if usual.left == 0 {
             HStack(spacing: Space.m) {
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text("Week of \(weekOf) checked").textRole(.callout).foregroundStyle(ThemeColor.text)
+                    Text("Week of \(weekOf) done").textRole(.callout).foregroundStyle(ThemeColor.text)
                     Text(finishedDetail).textRole(.footnote).foregroundStyle(ThemeColor.dim)
                 }
                 Spacer(minLength: Space.s)
@@ -84,7 +83,7 @@ struct CheckBar: View {
                     Button("Undo") { planner.undoBulk(); Task { try? await Task.sleep(for: .seconds(1)); await afterward() } }
                         .buttonStyle(.secondary(fills: false))
                 }
-                Button("See the list", action: seeList).buttonStyle(.primary(compact: true))
+                Button("See To buy", action: seeList).buttonStyle(.primary(compact: true))
             }
         } else if let last = planner.lastBulk {
             UndoToast("\(last.message) · Undo", systemImage: "arrow.uturn.backward") {
@@ -98,24 +97,31 @@ struct CheckBar: View {
         }
     }
 
-    /// "5 on your list, 9 at home", and what the last answer-for-all did while it can be taken back.
+    /// "Added 5 to To buy, 9 at home."
     private var finishedDetail: String {
-        let line = "\(usual.onListCount) on your list, \(usual.atHomeCount) at home"
-        return planner.lastBulk.map { "\(line) · \($0.message)" } ?? line
+        if case let .need(ids, _) = planner.lastBulk { return "Added \(ids.count) to To buy, \(usual.atHomeCount) at home." }
+        return "\(usual.onListCount) on To buy, \(usual.atHomeCount) at home."
     }
 
     private var count: some View {
-        Text("\(usual.left) left to check · \(usual.checked.count) of \(usual.items.count) done")
-            .textRole(.footnote).foregroundStyle(ThemeColor.dim).lineLimit(1)
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            Text("Mark what's at home. The rest goes on To buy.").textRole(.footnote).foregroundStyle(ThemeColor.text).lineLimit(2)
+            Text(progress).textRole(.footnote).foregroundStyle(ThemeColor.dim).lineLimit(1)
+        }
     }
 
-    @ViewBuilder private var buttons: some View {
-        Button("Need the other \(usual.left)") { Task { await planner.addAllUnticked(); await afterward() } }
-            .buttonStyle(.secondary)
+    /// "13 left · 2 at home · 1 already on To buy".
+    private var progress: String {
+        var parts = ["\(usual.left) left", "\(usual.atHomeCount) at home"]
+        if usual.onListCount > 0 { parts.append("\(usual.onListCount) already on To buy") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var buttons: some View {
+        Button("Add the other \(usual.left) to To buy") { Task { await planner.addAllUnticked(); await afterward() } }
+            .buttonStyle(.primary(compact: true))
             .fixedSize()
-        Button("Have the other \(usual.left)") { Task { await planner.haveAllUnticked(); await afterward() } }
-            .buttonStyle(.secondary)
-            .fixedSize()
+            .accessibilityHint("Everything not marked as at home goes on To buy, for its meals")
     }
 
     /// "Dec 6", the week's Sunday.
@@ -165,10 +171,13 @@ struct RarelyToggle: View {
             }
         #else
             if compact {
-                // Quiet: the symbol alone, dim until on, with a full-size target.
+                // The symbol with a short word, so it says what it does, with a full-size target.
                 Button(action: toggle) {
-                    RarelySymbol(isOn: isOn)
-                        .foregroundStyle(isOn ? AnyShapeStyle(ThemeColor.accent.onField) : AnyShapeStyle(ThemeColor.faint))
+                    Label { Text("Rarely") } icon: { RarelySymbol(isOn: isOn) }
+                        .labelStyle(.titleAndIcon)
+                        .textRole(.footnote)
+                        .lineLimit(1)
+                        .foregroundStyle(isOn ? AnyShapeStyle(ThemeColor.accent.onField) : AnyShapeStyle(ThemeColor.dim))
                         .frame(minWidth: Target.minimum, minHeight: Target.minimum)
                         .contentShape(Rectangle())
                 }

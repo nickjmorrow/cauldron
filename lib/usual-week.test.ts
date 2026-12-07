@@ -265,3 +265,22 @@ test("have the rest ticks every undecided item as at home, once, and can be take
   assert.equal(usualWeek(later).toAdd, undecided.length - 1);
   removeItem(needed.id);
 });
+
+test("an item typed into To buy by name counts as on the list, so putting the rest on skips it", () => {
+  const week = "2026-12-13";
+  const at = new Date(2026, 11, 14);
+  const before = addAllUnticked(week, { now: at });
+  undoAdded(before.map((i) => i.id));
+  const typed = addItem({ name: "olive oil" });
+  assert.equal(
+    usualWeek(at)
+      .groups.flatMap((g) => g.items)
+      .find((i) => i.name === "Olive oil")!.onList,
+    true,
+  );
+  const added = addAllUnticked(week, { now: at });
+  assert.ok(!added.some((i) => i.name.toLowerCase() === "olive oil"), "not put on twice");
+  assert.equal(added.length, before.length - 1);
+  undoAdded(added.map((i) => i.id));
+  removeItem(typed.id);
+});

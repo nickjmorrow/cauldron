@@ -1,38 +1,18 @@
 import { STAPLE_GROUPS, type Staple } from "../../lib/staples.ts";
 import type { UsualItem, UsualWeek } from "../../lib/usual-week.ts";
-import {
-  addStapleAction,
-  addStapleToListAction,
-  addUsualToList,
-  removeStapleAction,
-  saveStapleAction,
-  setHaveAction,
-  setStapleHaveAction,
-  setStapleStatusAction,
-  settleSuggestionsAction,
-} from "../actions.ts";
+import { addStapleAction, removeStapleAction, saveStapleAction, setHaveAction, setStapleHaveAction, setStapleStatusAction, settleSuggestionsAction } from "../actions.ts";
 import { CheckBar } from "./check-bar.tsx";
 import { RarelyToggle } from "./rarely.tsx";
 
 const shortDate = (sunday: string) => new Date(`${sunday}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-// One open row of the weekly check: its name and a week's amount (a staple: what to buy) and meals, then the two
-// answers, Have (at home: ticked) and Need (on the list for its meals), then the quiet "Rarely runs out" switch.
-// Answering moves it into "Checked this week".
+// One open row of the weekly check: its name and a week's amount (a staple: what to buy) and meals, then its two
+// choices: "Have it" (at home this week; it moves into "Checked this week") and the "Rarely runs out" switch. Nothing
+// goes on the list from a row: whatever is left unmarked goes on in one go from the bar on top.
 function OpenRow({ week, item: i }: { week: string; item: UsualItem }) {
   const rarely = (i.checkEvery ?? 1) > 1;
   const staple = i.stapleId;
   const detail = staple !== undefined ? [i.amount || "Staple"] : [`${i.amount} a week`, i.meals.map((m) => m.name).join(", ")];
-  const need =
-    staple !== undefined
-      ? addStapleToListAction.bind(null, staple)
-      : addUsualToList.bind(
-          null,
-          i.ingredientId,
-          i.name,
-          i.amount,
-          i.meals.map((m) => m.id),
-        );
   return (
     <li className="usual-row">
       <div className="shop-text">
@@ -43,10 +23,7 @@ function OpenRow({ week, item: i }: { week: string; item: UsualItem }) {
         </span>
       </div>
       <form action={staple !== undefined ? setStapleHaveAction.bind(null, week, staple, true) : setHaveAction.bind(null, week, i.ingredientId, true)}>
-        <button aria-label={`Have ${i.name}: it's at home`}>Have</button>
-      </form>
-      <form action={need}>
-        <button aria-label={`Need ${i.name}: put it on the list`}>Need</button>
+        <button aria-label={`Have ${i.name}: it's at home`}>Have it</button>
       </form>
       <RarelyToggle target={staple !== undefined ? { stapleId: staple } : { ingredientId: i.ingredientId }} name={i.name} on={rarely} />
     </li>
@@ -162,8 +139,8 @@ function EditStaples({ staples, suggested }: { staples: Staple[]; suggested: Sta
   );
 }
 
-// The weekly check: everything the usual meals use in a week and the staples he keeps, by aisle, each to answer
-// Have or Need. Open rows first; answered ones fold into "Checked this week", so what's left is all that shows. The
+// The weekly check: everything the usual meals use in a week and the staples he keeps, by aisle, each to mark as at
+// home or rarely running out; the rest goes on the list at once from the bar. Open rows first; answered ones fold into "Checked this week", so what's left is all that shows. The
 // bar on top counts down and answers the rest at once; at zero it says the week is done. Ticks are per week (its
 // Sunday), so each week starts fresh. Staples are kept and suggested in a fold of their own, out of the way.
 export function WeeklyCheck({ usual, staples }: { usual: UsualWeek; staples: Staple[] }) {
@@ -175,7 +152,7 @@ export function WeeklyCheck({ usual, staples }: { usual: UsualWeek; staples: Sta
   const key = (i: UsualItem) => (i.stapleId ? `s${i.stapleId}` : String(i.ingredientId));
   return (
     <section className="usual-week">
-      <p className="muted">For each thing your usual meals and staples need this week: Have it at home, or Need it on the list.</p>
+      <p className="muted">Everything your usual meals and staples need this week. Mark what you have at home, and what rarely runs out; then add the rest to To buy in one go.</p>
       <CheckBar
         week={usual.week}
         weekOf={shortDate(usual.week)}
@@ -213,7 +190,7 @@ export function WeeklyCheck({ usual, staples }: { usual: UsualWeek; staples: Sta
           <summary>
             Rarely runs out <span className="muted">· {rarely.length} not due this week</span>
           </summary>
-          <p className="muted">Checked every 4 weeks. Answer one to check it this week.</p>
+          <p className="muted">Checked every 4 weeks: each comes back with the rest in the week it's due. Mark one as at home now if you like.</p>
           <ul className="shop-list">
             {rarely.map((i) => (
               <OpenRow key={key(i)} week={usual.week} item={i} />

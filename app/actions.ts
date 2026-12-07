@@ -16,12 +16,12 @@ import { setTolerance } from "../lib/tolerances.ts";
 import { proposeIngredients, proposeLikes, proposeMeal, proposePlacements } from "../lib/ai.ts";
 import { approveLike, likeFood, rejectLike, renameLikedSlot, unlikeFood } from "../lib/likes.ts";
 import { cleanAisle, clearDone, getHidden, parseChange, removeItem, setHidden, updateItem, type ItemChange } from "../lib/shopping.ts";
-import { addAllAndLookUp, addAndLookUp, addStapleAndLookUp } from "../lib/aisles.ts";
+import { addAllAndLookUp, addAndLookUp } from "../lib/aisles.ts";
 import { addStaple, parseStaple, removeStaple, setStapleCheckEvery, setStapleHave, settleSuggestions, updateStaple, type StapleStatus } from "../lib/staples.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
-import { RARELY_WEEKS, type Ticked, haveAllUnticked, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, undoAdded, undoHave } from "../lib/usual-week.ts";
+import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
@@ -625,28 +625,6 @@ async function addAllUsualAction_(week: string): Promise<{ ids: number[]; undo: 
   }
 }
 
-export async function undoAddAllAction(ids: number[]) {
-  undoAdded(ids.filter((id) => Number.isInteger(id) && id > 0));
-  refresh();
-}
-
-// "Have the rest": ticks every undecided item of the weekly check as at home, with what it ticked for Undo.
-async function haveAllUsualAction_(week: string): Promise<{ ticked: Ticked; undo: string | null } | { error: string }> {
-  try {
-    const ticked = haveAllUnticked(week);
-    refresh();
-    return { ticked, undo: currentUndoKey() };
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-}
-
-export async function undoHaveAllAction(week: string, ticked: Ticked) {
-  const ok = (ids: unknown) => (Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id) && id > 0) : []);
-  undoHave(week, { ingredientIds: ok(ticked?.ingredientIds), stapleIds: ok(ticked?.stapleIds) });
-  refresh();
-}
-
 // "Rarely runs out": checked every RARELY_WEEKS weeks instead of every week, or back to every week.
 async function setRarelyAction_(ingredientId: number, rarely: boolean) {
   try {
@@ -658,27 +636,11 @@ async function setRarelyAction_(ingredientId: number, rarely: boolean) {
   return currentUndoKey();
 }
 
-async function addUsualToList_(ingredientId: number, name: string, qty: string, mealIds: number[]) {
-  const change = parseChange({ name, qty, mealIds, ingredientId }, { needsName: true });
-  if ("error" in change) return;
-  addAndLookUp({ ...change, name: change.name! });
-  refresh();
-}
-
 // Staples (lib/staples.ts) on the shopping page's usual week: tick, add, "rarely runs out", and keeping the list.
 async function setStapleHaveAction_(week: string, id: number, have: boolean) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
   try {
     setStapleHave(week, id, have);
-  } catch {
-    return;
-  }
-  refresh();
-}
-
-async function addStapleToListAction_(id: number) {
-  try {
-    addStapleAndLookUp(id);
   } catch {
     return;
   }
@@ -805,11 +767,8 @@ export const removeComponentAction = journaled(removeComponentAction_);
 export const setTimesAction = journaled(setTimesAction_);
 export const setHaveAction = journaled(setHaveAction_);
 export const addAllUsualAction = journaled(addAllUsualAction_);
-export const haveAllUsualAction = journaled(haveAllUsualAction_);
 export const setRarelyAction = journaled(setRarelyAction_);
-export const addUsualToList = journaled(addUsualToList_);
 export const setStapleHaveAction = journaled(setStapleHaveAction_);
-export const addStapleToListAction = journaled(addStapleToListAction_);
 export const setStapleRarelyAction = journaled(setStapleRarelyAction_);
 export const setItemRarelyAction = journaled(setItemRarelyAction_);
 export const addStapleAction = journaled(addStapleAction_);

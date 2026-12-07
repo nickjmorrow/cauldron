@@ -112,7 +112,7 @@ enum BulkAnswer: Equatable {
     /// "Put 5 on the list", "Ticked 9 as at home".
     var message: String {
         switch self {
-        case let .need(ids, _): "Put \(ids.count) on the list"
+        case let .need(ids, _): "Added \(ids.count) to To buy"
         case let .have(t, _, _): "Ticked \(t.count) as at home"
         }
     }
@@ -303,23 +303,6 @@ final class Planner {
         }
     }
 
-    /// Puts an ingredient of the usual week on the shopping list, with a week's amount, for its meals.
-    func addToList(_ item: UsualItem) async {
-        guard let api else { return }
-        setUsual(item.id) { $0.onList = true }
-        let fields: [String: Any] = ["name": item.name, "qty": item.amount, "mealIds": item.meals.map(\.id), "ingredientId": item.ingredientId]
-        let (path, sent): (String, [String: Any]) = item.stapleId.map { ("/api/shopping/usual", ["action": "add", "stapleId": $0]) } ?? ("/api/shopping", fields)
-        let write = Write(method: "POST", path: path, body: try? JSONSerialization.data(withJSONObject: sent)).undoable()
-        do {
-            _ = try await api.call(write)
-            offer(write, "Need \(item.name)")
-            await loadUsual()
-        } catch {
-            setUsual(item.id) { $0.onList = false }
-            self.error = Failure.message(error, unreachable: "Can't reach the server, so \(item.name) wasn't added.")
-        }
-    }
-
     /// Puts every unticked item due this week on the list in one go (one server call, all or none). Its ids are kept
     /// in `lastBulk` so it can be taken back.
     func addAllUnticked() async {
@@ -333,22 +316,6 @@ final class Planner {
             offer(write, "Need the Other \(answer.added.count)")
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was added.")
-        }
-    }
-
-    /// Ticks every item of the weekly check still open as at home, in one go (one server call, all or none), kept in
-    /// `lastBulk` so it can be taken back.
-    func haveAllUnticked() async {
-        guard let api, let week = usual?.week else { return }
-        struct Answer: Decodable { var ticked: Ticked; var usual: UsualWeek }
-        let write = Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: ["action": "haveAll", "week": week])).undoable()
-        do {
-            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(write))
-            usual = answer.usual
-            lastBulk = .have(answer.ticked, week: week, key: write.undo)
-            offer(write, "Have the Other \(answer.ticked.count)")
-        } catch {
-            self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was ticked.")
         }
     }
 

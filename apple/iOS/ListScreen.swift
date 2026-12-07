@@ -228,7 +228,7 @@ struct ListScreen: View {
                 .enters(from: .top)
             } else if pane == .usual, let usual = planner.usual, !usual.items.isEmpty {
                 CheckBar(usual: usual, planner: planner) { await store.sync() } seeList: { pane = .list }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.horizontal, Space.l).padding(.bottom, Space.s)
@@ -284,9 +284,7 @@ struct ListScreen: View {
     }
 
     private func usualRow(_ item: UsualItem) -> some View {
-        UsualRow(item: item) { Task { await planner.setHave(item, true) } } onNeed: {
-            Task { await planner.addToList(item); await store.sync() }
-        } onRarely: { rarely in
+        UsualRow(item: item) { Task { await planner.setHave(item, true) } } onRarely: { rarely in
             Task { await planner.setRarely(item, rarely) }
         }
         .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.m))
