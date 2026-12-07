@@ -91,7 +91,7 @@ struct MainView: View {
     var store: Store
     var planner: Planner
     @SceneStorage("place") private var place: Place = .shopping
-    private var update = AppUpdate.shared
+    var update = AppUpdate.shared
 
     var body: some View {
         NavigationSplitView {
