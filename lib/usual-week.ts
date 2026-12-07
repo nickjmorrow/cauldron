@@ -15,6 +15,7 @@ import {
   staplesHad,
   staplesLastChecked,
   staplesOnList,
+  staplesCheckNow,
   staplesRarelyFrom,
   type Staple,
 } from "./staples.ts";
@@ -51,9 +52,12 @@ export type UsualWeek = { week: string; groups: UsualGroup[]; rarely?: UsualItem
 // Whether an item checked every `every` weeks, last checked in week `last`, waits this week: only while fewer weeks
 // than that have passed, and never in the week it was checked or while it's on the list. `from`: the week it was
 // marked "Rarely runs out", which holds it back from that week on (so marking it moves it into the fold at once)
-// until it's ticked or added again.
-const waits = (week: string, every: number, last: string | undefined, onList: boolean, from: string | null = null) =>
-  every > 1 && !onList && ((last !== undefined && last !== week && weeksBetween(last, week) < every) || (from !== null && from <= week && weeksBetween(from, week) < every));
+// until it's ticked or added again. `now`: the week "Check rarely items now" made it due (check_now), which it is.
+const waits = (week: string, every: number, last: string | undefined, onList: boolean, from: string | null = null, now: string | null = null) =>
+  every > 1 &&
+  !onList &&
+  now !== week &&
+  ((last !== undefined && last !== week && weeksBetween(last, week) < every) || (from !== null && from <= week && weeksBetween(from, week) < every));
 
 // The week a waiting item is next checked: its interval after the later of its last check and when it was marked.
 const nextCheck = (every: number, last: string | undefined, from: string | null) =>
@@ -78,6 +82,7 @@ type Ingredient = {
   bought: number;
   check_every_weeks: number;
   rarely_from: string | null;
+  check_now: string | null;
 };
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -157,7 +162,7 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
   const rarely: UsualItem[] = [];
   for (const [ingredientId, { qty, meals }] of weeklyIngredients(times)) {
     const ingredient = db
-      .prepare("SELECT id, name, shop_name, serving, aisle, raw_per_cooked, bought, check_every_weeks, rarely_from FROM ingredients WHERE id = ?")
+      .prepare("SELECT id, name, shop_name, serving, aisle, raw_per_cooked, bought, check_every_weeks, rarely_from, check_now FROM ingredients WHERE id = ?")
       .get(ingredientId) as unknown as Ingredient;
     if (!ingredient.bought) continue;
     const name = ingredient.shop_name || ingredient.name;
@@ -175,7 +180,7 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
     };
     // Not due: it rarely runs out and was checked fewer weeks ago than its interval (this week's check keeps it shown).
     const last = checked.get(ingredientId);
-    if (waits(week, ingredient.check_every_weeks, last, item.onList, ingredient.rarely_from)) {
+    if (waits(week, ingredient.check_every_weeks, last, item.onList, ingredient.rarely_from, ingredient.check_now)) {
       rarely.push({ ...item, nextCheck: nextCheck(ingredient.check_every_weeks, last, ingredient.rarely_from) });
       continue;
     }
@@ -192,6 +197,7 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
   const had = staplesHad(week);
   const stapleOnList = staplesOnList();
   const stapleFrom = staplesRarelyFrom();
+  const stapleNow = staplesCheckNow();
   const byGroup = new Map<string, UsualItem[]>();
   for (const s of listStaples("kept")) {
     const item: UsualItem = {
@@ -208,7 +214,7 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
     };
     const last = stapleChecked.get(s.id);
     const from = stapleFrom.get(s.id) ?? null;
-    if (waits(week, s.checkEvery, last, item.onList, from)) rarely.push({ ...item, nextCheck: nextCheck(s.checkEvery, last, from) });
+    if (waits(week, s.checkEvery, last, item.onList, from, stapleNow.get(s.id) ?? null)) rarely.push({ ...item, nextCheck: nextCheck(s.checkEvery, last, from) });
     else byGroup.set(s.group, [...(byGroup.get(s.group) ?? []), item]);
   }
   groups.push(...[...byGroup].sort(([a], [b]) => groupOrder(a) - groupOrder(b) || a.localeCompare(b)).map(([title, items]) => ({ title, holds: "Staples", items })));
@@ -278,17 +284,38 @@ export function haveAllUnticked(week: string, now = new Date()): Ticked {
   }
 }
 
-// Starts this week's check over by hand: takes back every "at home" tick of the week (ingredients and staples), so
-// each item due is open again. What's on To buy stays there (and so stays out of the check), and which items rarely
-// run out is unchanged. week must be the week the caller was shown. Returns how many ticks were taken back.
-export function startWeekOver(week: string, now = new Date()): number {
+// The Weekly check's Reset menu, by hand (the calendar starts each week fresh on its own). "have": takes back this
+// week's at-home ticks, so those items are open again. "rarelyNow": brings every waiting "Rarely runs out" item into
+// this week's check, keeping its mark (check_now). "unmarkRarely": takes the mark off every item in the usual week
+// that has it, so each is checked every week again. "startOver": "have" and "rarelyNow" together. None touches To
+// buy; what's on it stays out of the check. week must be the week the caller was shown. Returns how many changed.
+export type ResetWhat = "have" | "rarelyNow" | "unmarkRarely" | "startOver";
+export const RESETS: ResetWhat[] = ["have", "rarelyNow", "unmarkRarely", "startOver"];
+export type Reset = { have: number; rarelyNow: number; unmarked: number };
+
+export function resetWeek(week: string, what: ResetWhat, now = new Date()): Reset {
   const db = getDb();
   db.exec("BEGIN IMMEDIATE");
   try {
-    if (dayString(sundayOf(now)) !== week) throw new Error("The week has changed since this was shown: reload and try again.");
-    const n = Number(db.prepare("DELETE FROM usual_have WHERE week = ?").run(week).changes) + Number(db.prepare("DELETE FROM staple_have WHERE week = ?").run(week).changes);
+    const usual = usualWeek(now);
+    if (usual.week !== week) throw new Error("The week has changed since this was shown: reload and try again.");
+    const done: Reset = { have: 0, rarelyNow: 0, unmarked: 0 };
+    if (what === "have" || what === "startOver")
+      done.have = Number(db.prepare("DELETE FROM usual_have WHERE week = ?").run(week).changes) + Number(db.prepare("DELETE FROM staple_have WHERE week = ?").run(week).changes);
+    if (what === "rarelyNow" || what === "startOver")
+      for (const i of usual.rarely ?? []) {
+        if (i.stapleId !== undefined) db.prepare("UPDATE staples SET check_now = ? WHERE id = ?").run(week, i.stapleId);
+        else db.prepare("UPDATE ingredients SET check_now = ? WHERE id = ?").run(week, i.ingredientId);
+        done.rarelyNow++;
+      }
+    if (what === "unmarkRarely")
+      for (const i of [...usual.groups.flatMap((g) => g.items), ...(usual.rarely ?? [])].filter((i) => (i.checkEvery ?? 1) > 1)) {
+        if (i.stapleId !== undefined) db.prepare("UPDATE staples SET check_every_weeks = 1, rarely_from = NULL, check_now = NULL WHERE id = ?").run(i.stapleId);
+        else db.prepare("UPDATE ingredients SET check_every_weeks = 1, rarely_from = NULL, check_now = NULL WHERE id = ?").run(i.ingredientId);
+        done.unmarked++;
+      }
     db.exec("COMMIT");
-    return n;
+    return done;
   } catch (e) {
     db.exec("ROLLBACK");
     throw e;

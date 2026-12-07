@@ -159,6 +159,7 @@ export function WeeklyCheck({ usual, staples }: { usual: UsualWeek; staples: Sta
         left={items.length - checked.length}
         atHome={checked.filter((i) => !i.onList).length}
         onList={checked.filter((i) => i.onList).length}
+        resets={{ have: items.filter((i) => i.have).length, waiting: rarely.length, marked: [...items, ...rarely].filter((i) => (i.checkEvery ?? 1) > 1).length }}
       />
       {open.map((g) => (
         <section key={g.title} className="shop-group">

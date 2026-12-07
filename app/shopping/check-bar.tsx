@@ -1,15 +1,47 @@
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { addAllUsualAction, startWeekOverAction, undoAction } from "../actions.ts";
+import { addAllUsualAction, resetWeekAction, undoAction } from "../actions.ts";
 import { UNDO_NOTE } from "../undo-keys.tsx";
 
 // The top of the weekly check, pinned while it scrolls: how many are left, and the one finishing action, which puts
 // everything still unmarked on the list (with Undo). Once nothing is left: what the week came to, and the way to the list.
-// "Start over", a quiet link away from the main button, takes back the week's at-home marks (after a confirm, with Undo).
-export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string; weekOf: string; left: number; atHome: number; onList: number }) {
+// "Reset", a quiet menu on its own line away from the main button: each choice says how many it changes, asks once and
+// has Undo; one with nothing to change is disabled. None touches To buy.
+type Resets = { have: number; waiting: number; marked: number };
+type Choice = { what: "have" | "rarelyNow" | "unmarkRarely" | "startOver"; label: string; count: number; ask: string; done: string };
+
+// The Reset menu's choices, smallest first; "Unmark all rarely" changes the setting itself, so it sits apart, last.
+function choices({ have, waiting, marked }: Resets): Choice[] {
+  return [
+    { what: "have", label: `Reset "Have it" (${have})`, count: have, ask: `Open the ${have} marked at home this week again?`, done: "open again" },
+    {
+      what: "rarelyNow",
+      label: `Check rarely items now (${waiting})`,
+      count: waiting,
+      ask: `Bring the ${waiting} waiting rarely items into this week's check? They stay marked Rarely.`,
+      done: "brought into this week",
+    },
+    {
+      what: "startOver",
+      label: `Start the week over (${have + waiting})`,
+      count: have + waiting,
+      ask: `Start this week's check over? The ${have} marked at home open again and the ${waiting} waiting rarely items come in. To buy stays as it is.`,
+      done: "open again",
+    },
+    {
+      what: "unmarkRarely",
+      label: `Unmark all rarely (${marked})`,
+      count: marked,
+      ask: `Take "Rarely runs out" off all ${marked}? Each is checked every week again.`,
+      done: "unmarked as rarely",
+    },
+  ];
+}
+
+export function CheckBar({ week, weekOf, left, atHome, onList, resets }: { week: string; weekOf: string; left: number; atHome: number; onList: number; resets: Resets }) {
   const [last, setLast] = useState<{ count: number; key: string | null } | null>(null);
-  const [reset, setReset] = useState<{ count: number; key: string | null } | null>(null);
+  const [reset, setReset] = useState<{ count: number; key: string | null; done: string } | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
@@ -30,31 +62,39 @@ export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string;
     </button>
   );
 
-  const startOver = atHome > 0 && (
-    <button
-      type="button"
-      className="link muted start-over"
-      disabled={pending}
-      title="Takes back this week's at-home marks so the check runs fresh. To buy and Rarely stay as they are."
-      onClick={() => {
-        if (!window.confirm(`Start this week's check over? The ${atHome} marked at home open again. To buy and Rarely stay as they are.`)) return;
-        start(async () => {
-          const result = await startWeekOverAction(week);
-          if ("error" in result) setError(result.error);
-          else {
-            setLast(null);
-            setReset({ count: result.cleared, key: result.undo });
-          }
-        });
-      }}
-    >
-      Start over
-    </button>
+  const startOver = (
+    <details className="reset-menu">
+      <summary>Reset</summary>
+      <div className="reset-choices">
+        {choices(resets).map((c) => (
+          <button
+            key={c.what}
+            type="button"
+            className={c.what === "unmarkRarely" ? "link apart" : "link"}
+            disabled={pending || c.count === 0}
+            onClick={(e) => {
+              if (!window.confirm(c.ask)) return;
+              (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
+              start(async () => {
+                const result = await resetWeekAction(week, c.what);
+                if ("error" in result) setError(result.error);
+                else {
+                  setLast(null);
+                  setReset({ count: result.count, key: result.undo, done: c.done });
+                }
+              });
+            }}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    </details>
   );
   const undoReset = reset?.key && (
     <span className="muted">
       {" "}
-      · Started over: {reset.count} open again.{" "}
+      · Reset: {reset.count} {reset.done}.{" "}
       <button
         type="button"
         className="link"
@@ -78,6 +118,7 @@ export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string;
         <p>
           <strong>Week of {weekOf} done:</strong> {last ? `added ${last.count} to To buy` : `${onList} on To buy`}, {atHome} at home.
           {undo}
+          {undoReset}
         </p>
         {startOver}
         <Link className="button primary" href="/shopping">
@@ -110,7 +151,7 @@ export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string;
         Add the other {left} to To buy
       </button>
       {error && <span className="bad">{error}</span>}
-      {startOver && <p className="start-over-row">{startOver}</p>}
+      <div className="start-over-row">{startOver}</div>
     </div>
   );
 }

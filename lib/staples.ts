@@ -133,6 +133,12 @@ export function staplesRarelyFrom(): Map<number, string> {
   return new Map(rows.map((r) => [r.id, r.rarely_from]));
 }
 
+// The week "Check rarely items now" made each staple due, where it did.
+export function staplesCheckNow(): Map<number, string> {
+  const rows = getDb().prepare("SELECT id, check_now FROM staples WHERE check_now IS NOT NULL").all() as { id: number; check_now: string }[];
+  return new Map(rows.map((r) => [r.id, r.check_now]));
+}
+
 // The last week each staple was checked (ticked as at home, or put on the list from the usual week).
 export function staplesLastChecked(upTo: string): Map<number, string> {
   const rows = getDb()

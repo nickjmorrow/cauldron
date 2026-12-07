@@ -21,7 +21,7 @@ import { addStaple, parseStaple, removeStaple, setStapleCheckEvery, setStapleHav
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
-import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, startWeekOver } from "../lib/usual-week.ts";
+import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, resetWeek, type ResetWhat } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
@@ -625,12 +625,12 @@ async function addAllUsualAction_(week: string): Promise<{ ids: number[]; undo: 
   }
 }
 
-// The weekly check's "Start over": this week's at-home ticks taken back (To buy and Rarely untouched).
-async function startWeekOverAction_(week: string): Promise<{ cleared: number; undo: string | null } | { error: string }> {
+// The weekly check's Reset menu (lib/usual-week.ts resetWeek): To buy is never touched.
+async function resetWeekAction_(week: string, what: ResetWhat): Promise<{ count: number; undo: string | null } | { error: string }> {
   try {
-    const cleared = startWeekOver(week);
+    const r = resetWeek(week, what);
     refresh();
-    return { cleared, undo: currentUndoKey() };
+    return { count: r.have + r.rarelyNow + r.unmarked, undo: currentUndoKey() };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -778,7 +778,7 @@ export const removeComponentAction = journaled(removeComponentAction_);
 export const setTimesAction = journaled(setTimesAction_);
 export const setHaveAction = journaled(setHaveAction_);
 export const addAllUsualAction = journaled(addAllUsualAction_);
-export const startWeekOverAction = journaled(startWeekOverAction_);
+export const resetWeekAction = journaled(resetWeekAction_);
 export const setRarelyAction = journaled(setRarelyAction_);
 export const setStapleHaveAction = journaled(setStapleHaveAction_);
 export const setStapleRarelyAction = journaled(setStapleRarelyAction_);

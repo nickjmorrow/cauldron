@@ -101,13 +101,13 @@ struct Ticked: Codable, Equatable {
 enum BulkAnswer: Equatable {
     case need([Int], key: String?)
     case have(Ticked, week: String, key: String?)
-    /// "Start over": the week's at-home ticks taken back (how many).
-    case startOver(Int, key: String?)
+    /// A choice of the Reset menu: how many it changed and what happened to them ("open again").
+    case reset(Int, done: String, key: String?)
 
     /// What the server recorded it under, to undo it (Undo.swift).
     var key: String? {
         switch self {
-        case let .need(_, key), let .have(_, _, key), let .startOver(_, key): key
+        case let .need(_, key), let .have(_, _, key), let .reset(_, _, key): key
         }
     }
 
@@ -116,7 +116,7 @@ enum BulkAnswer: Equatable {
         switch self {
         case let .need(ids, _): "Added \(ids.count) to To buy"
         case let .have(t, _, _): "Ticked \(t.count) as at home"
-        case let .startOver(n, _): "Started over: \(n) open again"
+        case let .reset(n, done, _): "Reset: \(n) \(done)"
         }
     }
 }
@@ -322,18 +322,19 @@ final class Planner {
         }
     }
 
-    /// "Start over": takes back this week's at-home ticks so the check runs fresh (To buy and Rarely are untouched).
-    func startWeekOver() async {
+    /// One choice of the weekly check's Reset menu (ResetChoice in UsualWeek.swift); To buy is never touched.
+    func reset(_ choice: ResetChoice) async {
         guard let api, let week = usual?.week else { return }
-        struct Answer: Decodable { var cleared: Int; var usual: UsualWeek }
-        let write = Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: ["action": "startOver", "week": week])).undoable()
+        struct Counts: Decodable { var have: Int; var rarelyNow: Int; var unmarked: Int }
+        struct Answer: Decodable { var reset: Counts; var usual: UsualWeek }
+        let write = Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: ["action": "reset", "week": week, "what": choice.rawValue])).undoable()
         do {
             let answer = try JSONDecoder().decode(Answer.self, from: await api.call(write))
             usual = answer.usual
-            lastBulk = .startOver(answer.cleared, key: write.undo)
-            offer(write, "Start Over")
+            lastBulk = .reset(answer.reset.have + answer.reset.rarelyNow + answer.reset.unmarked, done: choice.done, key: write.undo)
+            offer(write, choice.undoName)
         } catch {
-            self.error = Failure.message(error, unreachable: "Can't reach the server, so the check wasn't started over.")
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was reset.")
         }
     }
 

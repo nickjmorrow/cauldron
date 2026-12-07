@@ -64,34 +64,45 @@ struct CheckedRow: View {
 
 /// The top of the weekly check, pinned: what the pass is, how many are left, and the one finishing action, which puts
 /// everything still unmarked on the list; once none are left, what the week came to and the way to the list, with
-/// Undo for the finishing action. "Start over", quiet and on its own line, takes back the week's at-home marks after
-/// a confirm (with Undo).
+/// Undo for the finishing action. "Reset", a quiet menu on its own line, has choices that each say how many they
+/// change, ask once and have Undo; one with nothing to change is disabled. None touches To buy.
 struct CheckBar: View {
     var usual: UsualWeek
     var planner: Planner
     var afterward: () async -> Void
     var seeList: () -> Void
-    @State private var confirming = false
+    @State private var asking: ResetChoice?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
+        VStack(alignment: .leading, spacing: Space.m) {
             bar
-            if usual.atHomeCount > 0, planner.lastBulk == nil || usual.left == 0 { startOver }
+            if planner.lastBulk == nil || usual.left == 0 { resetMenu }
         }
-        .confirmationDialog("Start this week's check over?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Start Over") { Task { await planner.startWeekOver(); await afterward() } }
+        .confirmationDialog(asking?.title ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { choice in
+            Button(choice.title.replacingOccurrences(of: "?", with: ""), role: choice == .unmarkRarely ? .destructive : nil) {
+                Task { await planner.reset(choice); await afterward() }
+            }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The \(usual.atHomeCount) marked at home open again. To buy and Rarely stay as they are.")
+        } message: { choice in
+            Text(choice.message(usual))
         }
     }
 
-    private var startOver: some View {
-        Button { confirming = true } label: {
-            Text("Start over").textRole(.footnote).foregroundStyle(ThemeColor.dim).underline()
+    private var resetMenu: some View {
+        Menu {
+            ForEach([ResetChoice.have, .rarelyNow, .startOver], id: \.self) { choice in
+                Button("\(choice.label) (\(choice.count(usual)))") { asking = choice }.disabled(choice.count(usual) == 0)
+            }
+            Divider()
+            Button("\(ResetChoice.unmarkRarely.label) (\(ResetChoice.unmarkRarely.count(usual)))", role: .destructive) { asking = .unmarkRarely }
+                .disabled(ResetChoice.unmarkRarely.count(usual) == 0)
+        } label: {
+            Text("Reset").textRole(.footnote).foregroundStyle(ThemeColor.dim).underline()
         }
+        .menuStyle(.button)
         .buttonStyle(.plain)
-        .accessibilityHint("Takes back this week's at-home marks so the check runs fresh")
+        .fixedSize()
+        .accessibilityHint("Open this week's marks again, bring rarely items into the check, or unmark them")
     }
 
     @ViewBuilder private var bar: some View {
@@ -225,4 +236,70 @@ struct RarelySymbol: View {
 func staplesLabel(_ usual: UsualWeek) -> String {
     let waiting = usual.suggested?.count ?? 0
     return waiting > 0 ? "Your staples · \(waiting) suggested" : "Your staples"
+}
+
+/// A choice of the weekly check's Reset menu (POST /api/shopping/usual {action: "reset", what}).
+enum ResetChoice: String, Identifiable {
+    case have, rarelyNow, startOver, unmarkRarely
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .have: "Reset \u{201C}Have it\u{201D}"
+        case .rarelyNow: "Check Rarely Items Now"
+        case .startOver: "Start the Week Over"
+        case .unmarkRarely: "Unmark All Rarely"
+        }
+    }
+
+    /// How many it would change in this week as shown.
+    func count(_ usual: UsualWeek) -> Int {
+        let items = usual.groups.flatMap(\.items)
+        let have = items.filter(\.have).count
+        let waiting = usual.rarely?.count ?? 0
+        switch self {
+        case .have: return have
+        case .rarelyNow: return waiting
+        case .startOver: return have + waiting
+        case .unmarkRarely: return (items + (usual.rarely ?? [])).filter { ($0.checkEvery ?? 1) > 1 }.count
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .have: "Open the at-home items again?"
+        case .rarelyNow: "Check rarely items now?"
+        case .startOver: "Start this week's check over?"
+        case .unmarkRarely: "Unmark all rarely?"
+        }
+    }
+
+    func message(_ usual: UsualWeek) -> String {
+        let n = count(usual)
+        switch self {
+        case .have: return "The \(n) marked at home this week open again. To buy stays as it is."
+        case .rarelyNow: return "The \(n) waiting rarely items come into this week's check. They stay marked Rarely."
+        case .startOver:
+            return "The \(ResetChoice.have.count(usual)) marked at home open again and the \(ResetChoice.rarelyNow.count(usual)) waiting rarely items come in. To buy stays as it is."
+        case .unmarkRarely: return "\u{201C}Rarely runs out\u{201D} comes off all \(n); each is checked every week again."
+        }
+    }
+
+    /// What happened, for the Undo toast: "Reset: 3 open again".
+    var done: String {
+        switch self {
+        case .have, .startOver: "open again"
+        case .rarelyNow: "brought into this week"
+        case .unmarkRarely: "unmarked as rarely"
+        }
+    }
+
+    var undoName: String {
+        switch self {
+        case .have: "Reset Have It"
+        case .rarelyNow: "Check Rarely Items Now"
+        case .startOver: "Start the Week Over"
+        case .unmarkRarely: "Unmark All Rarely"
+        }
+    }
 }

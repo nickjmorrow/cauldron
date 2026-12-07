@@ -732,7 +732,14 @@ input.box:checked { background: var(--good) url("data:image/svg+xml,%3Csvg xmlns
 .check-bar p { margin: 0; flex: 1 1 260px; }
 .check-bar.finished { padding: 14px 16px; border: 1px solid var(--sun); border-radius: 12px; }
 .check-bar .start-over-row { flex: 1 0 100%; margin: -4px 0 0; }
-.check-bar .start-over { font-size: 0.85em; }
+.reset-menu { position: relative; font-size: 0.85em; }
+.reset-menu summary { cursor: pointer; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; list-style: none; display: inline; padding: 2px 6px; }
+.reset-menu summary::-webkit-details-marker { display: none; }
+.reset-menu summary::after { content: " ▾"; text-decoration: none; }
+.reset-choices { position: absolute; z-index: 4; top: 100%; left: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); white-space: nowrap; }
+.reset-choices button.link { text-decoration: none; padding: 6px 8px; color: var(--fg); }
+.reset-choices button.link:disabled { color: var(--muted); opacity: 0.6; }
+.reset-choices button.apart { border-top: 1px solid var(--line); border-radius: 0; margin-top: 4px; padding-top: 8px; align-self: stretch; text-align: left; }
 a.button.primary { background: var(--sun); color: var(--sun-ink); border-color: var(--sun); font-weight: 600; }
 .usual-week .shop-list li.usual-row.checked { min-height: 40px; padding: 6px 12px; gap: 10px; }
 .usual-week li.usual-row.checked .shop-name { flex: 1; color: var(--muted); }

@@ -19,7 +19,7 @@ const {
   setHave,
   setItemRarely,
   setShopping,
-  startWeekOver,
+  resetWeek,
   undoAdded,
   undoHave,
   usualWeek,
@@ -286,7 +286,7 @@ test("an item typed into To buy by name counts as on the list, so putting the re
   removeItem(typed.id);
 });
 
-test("starting the week over takes back its at-home ticks only: To buy, Rarely and other weeks stay", () => {
+test("the Reset menu: have takes back the week's ticks only; To buy, Rarely and other weeks stay", () => {
   const at = new Date(2027, 4, 12);
   const before = usualWeek(at);
   const open = before.groups.flatMap((g) => g.items).filter((i) => !i.have && !i.onList && i.stapleId === undefined);
@@ -298,7 +298,7 @@ test("starting the week over takes back its at-home ticks only: To buy, Rarely a
   setHave(lastWeek, rest[0].ingredientId, true);
   haveAllUnticked(before.week, at);
   assert.equal(usualWeek(at).toAdd, 0);
-  assert.ok(startWeekOver(before.week, at) >= rest.length);
+  assert.ok(resetWeek(before.week, "have", at).have >= rest.length);
   const after = usualWeek(at);
   const items = after.groups.flatMap((g) => g.items);
   assert.ok(!items.some((i) => i.have), "every tick of the week is gone");
@@ -308,9 +308,35 @@ test("starting the week over takes back its at-home ticks only: To buy, Rarely a
     after.rarely?.some((i) => i.ingredientId === rare.ingredientId),
     "a waiting Rarely item stays in its fold",
   );
-  assert.equal(getDb().prepare("SELECT check_every_weeks AS n FROM ingredients WHERE id = ?").get(rare.ingredientId)?.n, 4, "Rarely unchanged");
   assert.ok(getDb().prepare("SELECT 1 FROM usual_have WHERE week = ? AND ingredient_id = ?").get(lastWeek, rest[0].ingredientId), "last week's tick stays");
-  assert.throws(() => startWeekOver("2027-01-03", at), /week has changed/);
-  setCheckEvery(rare.ingredientId, 1);
+  assert.throws(() => resetWeek("2027-01-03", "have", at), /week has changed/);
+
+  // Check rarely items now: due this week, mark kept; next week it waits again from this week's check.
+  const now = resetWeek(before.week, "rarelyNow", at);
+  assert.equal(now.rarelyNow, after.rarely!.length);
+  const due = usualWeek(at);
+  assert.equal(due.rarely!.length, 0);
+  const back = due.groups.flatMap((g) => g.items).find((i) => i.ingredientId === rare.ingredientId)!;
+  assert.equal(back.checkEvery, 4, "still marked Rarely");
+  setHave(before.week, rare.ingredientId, true);
+  assert.ok(
+    usualWeek(new Date(2027, 4, 19)).rarely?.some((i) => i.ingredientId === rare.ingredientId),
+    "waits again the next week",
+  );
+  setHave(before.week, rare.ingredientId, false);
+
+  // Start over: ticks and waiting Rarely items together.
+  setCheckEvery(rare.ingredientId, 4, at);
+  getDb().prepare("UPDATE ingredients SET check_now = NULL WHERE id = ?").run(rare.ingredientId);
+  setHave(before.week, rest[0].ingredientId, true);
+  const all = resetWeek(before.week, "startOver", at);
+  assert.equal(all.have, 1);
+  assert.equal(all.rarelyNow, 1);
+  assert.equal(all.unmarked, 0);
+
+  // Unmark all rarely: the mark comes off.
+  assert.equal(resetWeek(before.week, "unmarkRarely", at).unmarked, 1);
+  assert.equal(getDb().prepare("SELECT check_every_weeks AS n FROM ingredients WHERE id = ?").get(rare.ingredientId)?.n, 1);
+  assert.equal(resetWeek(before.week, "unmarkRarely", at).unmarked, 0, "nothing left to unmark");
   removeItem(item.id);
 });

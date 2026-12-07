@@ -509,6 +509,13 @@ function migrate(db: DatabaseSync) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN rarely_from TEXT CHECK (rarely_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]');`);
     }
   }
+  // check_now: the week "Check rarely items now" brought a waiting "Rarely runs out" item back into the weekly check;
+  // it's due that week only, keeping its mark (lib/usual-week.ts).
+  for (const table of ["ingredients", "staples"]) {
+    if (!(db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "check_now")) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN check_now TEXT CHECK (check_now GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]');`);
+    }
+  }
   // recipe_meal_id: the meal whose recipe says how a component is made, so a prep step can open it (lib/components.ts).
   if (!(db.prepare("PRAGMA table_info(components)").all() as { name: string }[]).some((c) => c.name === "recipe_meal_id")) {
     db.exec("ALTER TABLE components ADD COLUMN recipe_meal_id INTEGER REFERENCES meals(id) ON DELETE SET NULL;");

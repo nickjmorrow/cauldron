@@ -7,14 +7,16 @@
 // returns {added: [ids], count, usual}; POST {"action": "undoAdd", "ids": [...]} takes those back ({removed, usual}).
 // POST {"action": "haveAll", "week"} ticks every one of them as at home instead and returns {ticked: {ingredientIds,
 // stapleIds}, usual}; POST {"action": "undoHave", "week", "ticked": {...}} takes those ticks back ({removed, usual}).
-// POST {"action": "startOver", "week"} takes back every "at home" tick of that week (the check starts fresh; To buy
-// and "Rarely runs out" are untouched) and returns {cleared, usual}.
+// POST {"action": "reset", "week", "what"}: the Reset menu (lib/usual-week.ts resetWeek). what is "have" (this week's
+// at-home ticks taken back), "rarelyNow" (waiting "Rarely runs out" items due this week, mark kept), "unmarkRarely"
+// (the mark taken off) or "startOver" (have and rarelyNow); To buy is never touched. Returns {reset: {have,
+// rarelyNow, unmarked}, usual}. {"action": "startOver", "week"} is the same as what "startOver".
 // Staples (lib/staples.ts) are rows with a stapleId: PUT {"week", "stapleId", "have"} or {"stapleId", "checkEvery"},
 // and POST {"action": "add", "stapleId"} puts one on the list. Keeping, editing and suggesting them: /api/staples.
 // To put one on the list, POST /api/shopping with its name, qty, mealIds and ingredientId.
 import { addAllAndLookUp, addStapleAndLookUp } from "../../../../lib/aisles.ts";
 import { parseStapleTick, setStapleCheckEvery, setStapleHave } from "../../../../lib/staples.ts";
-import { haveAllUnticked, parseHave, startWeekOver, setCheckEvery, setHave, undoAdded, undoHave, usualWeek } from "../../../../lib/usual-week.ts";
+import { haveAllUnticked, RESETS, parseHave, resetWeek, type ResetWhat, setCheckEvery, setHave, undoAdded, undoHave, usualWeek } from "../../../../lib/usual-week.ts";
 import { undoableRoute } from "../../../../lib/undo.ts";
 
 export const dynamic = "force-dynamic";
@@ -74,10 +76,12 @@ export const POST = undoableRoute(async (request: Request) => {
     const removed = undoAdded(ids as number[]);
     return Response.json({ removed, usual: usualWeek() });
   }
-  if (body?.action === "startOver") {
+  if (body?.action === "reset" || body?.action === "startOver") {
     if (typeof body.week !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.week)) return Response.json({ error: "week must be the week's Sunday, as YYYY-MM-DD." }, { status: 400 });
+    const what = body.action === "startOver" ? "startOver" : body.what;
+    if (!RESETS.includes(what as ResetWhat)) return Response.json({ error: `what must be one of ${RESETS.join(", ")}.` }, { status: 400 });
     try {
-      return Response.json({ cleared: startWeekOver(body.week), usual: usualWeek() });
+      return Response.json({ reset: resetWeek(body.week, what as ResetWhat), usual: usualWeek() });
     } catch (e) {
       return Response.json({ error: (e as Error).message }, { status: 409 });
     }
@@ -97,5 +101,5 @@ export const POST = undoableRoute(async (request: Request) => {
     const removed = undoHave(body.week, { ingredientIds: t.ingredientIds as number[], stapleIds: t.stapleIds as number[] });
     return Response.json({ removed, usual: usualWeek() });
   }
-  return Response.json({ error: 'action must be "addAll", "add", "undoAdd", "haveAll", "undoHave" or "startOver".' }, { status: 400 });
+  return Response.json({ error: 'action must be "addAll", "add", "undoAdd", "haveAll", "undoHave" or "reset".' }, { status: 400 });
 });
