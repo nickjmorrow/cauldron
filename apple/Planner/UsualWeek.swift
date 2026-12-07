@@ -3,17 +3,12 @@ import SwiftUI
 
 /// One ingredient of the usual week: a tick for "at home", its name with a week's amount and the meals it's for,
 /// then Add (puts it on the list for those meals) or "On the list", then the "Rarely runs out" switch (one tap; touch
-/// and hold or right-click does it too). `marking`: the "Mark rarely" pass, where a tap anywhere on the row flips
-/// `rarely` (the pass's choice, sent on Done) and the rest of the row is quiet.
+/// and hold or right-click does it too).
 struct UsualRow: View {
     var item: UsualItem
-    var marking = false
-    var rarely: Bool?
     var onHave: (Bool) -> Void
     var onAdd: () -> Void
     var onRarely: (Bool) -> Void
-
-    private var isRarely: Bool { rarely ?? item.rarelyRunsOut }
 
     private var detail: String {
         var parts = item.stapleId == nil ? ["\(item.amount) a week", item.forMeals] : [item.amount.isEmpty ? "Staple" : item.amount]
@@ -21,24 +16,7 @@ struct UsualRow: View {
         return parts.joined(separator: " · ")
     }
 
-    var body: some View {
-        if marking {
-            Button { onRarely(!isRarely) } label: {
-                ListRowFrame {
-                    nameAndDetail.padding(.leading, Space.m)
-                    Spacer(minLength: Space.s)
-                    RarelyMark(isOn: isRarely)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
-            .accessibilityLabel(item.name)
-            .accessibilityValue(isRarely ? "rarely runs out" : "checked every week")
-            .accessibilityAddTraits(isRarely ? .isSelected : [])
-        } else {
-            row
-        }
-    }
+    var body: some View { row }
 
     private var nameAndDetail: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
@@ -98,48 +76,46 @@ struct AddAllUnticked: View {
     }
 }
 
-/// The "Rarely runs out" switch at a row's trailing edge, one tap: drawn filled with a tick when on (checked every 4
-/// weeks), plain when off.
+/// The "Rarely runs out" switch at a row's trailing edge, one tap. On the Mac it says so in words beside the symbol
+/// ("Rarely runs out", "Rarely runs out ✓" when on); on iPhone, where rows are narrow, it's the symbol on a square,
+/// filled with a tick when on, with the words for VoiceOver. `compact`: a Mac one-line row (To buy), drawn quieter.
 struct RarelyToggle: View {
     var name: String
     var isOn: Bool
     var compact = false
     var toggle: () -> Void
 
+    private var words: String { isOn ? "Rarely runs out ✓" : "Rarely runs out" }
+
     var body: some View {
-        Group {
+        control
+            .help(isOn ? "Rarely runs out: checked every 4 weeks. Click to check it every week" : "Rarely runs out? Click to check it only every 4 weeks")
+            .accessibilityLabel("\(name) rarely runs out")
+            .accessibilityValue(isOn ? "on, checked every 4 weeks" : "off, checked every week")
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    @ViewBuilder private var control: some View {
+        #if os(macOS)
             if compact {
-                // A one-line Mac row: the symbol alone, in the accent when on.
                 Button(action: toggle) {
-                    RarelySymbol(isOn: isOn)
+                    Label { Text(words) } icon: { RarelySymbol(isOn: isOn) }
+                        .textRole(.footnote)
                         .foregroundStyle(isOn ? AnyShapeStyle(ThemeColor.accent.onField) : AnyShapeStyle(ThemeColor.dim))
-                        .frame(width: 28, height: 28)
+                        .lineLimit(1)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
+                .fixedSize()
             } else {
-                Button(action: toggle) { RarelySymbol(isOn: isOn) }
-                    .buttonStyle(.icon(prominent: isOn))
+                Button(action: toggle) { Label { Text(words) } icon: { RarelySymbol(isOn: isOn) } }
+                    .buttonStyle(.secondary(fills: isOn))
+                    .fixedSize()
             }
-        }
-        .help(isOn ? "Rarely runs out: checked every 4 weeks. Click to check it every week" : "Rarely runs out? Click to check it only every 4 weeks")
-        .accessibilityLabel("\(name) rarely runs out")
-        .accessibilityValue(isOn ? "on, checked every 4 weeks" : "off, checked every week")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// The pass's mark for one row: the same symbol, filled when chosen.
-struct RarelyMark: View {
-    var isOn: Bool
-    var body: some View {
-        RarelySymbol(isOn: isOn)
-            .textRole(.callout, weight: .semibold)
-            .foregroundStyle(isOn ? AnyShapeStyle(ThemeColor.onAccent) : AnyShapeStyle(ThemeColor.dim))
-            .frame(width: Target.minimum, height: Target.minimum)
-            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(isOn ? ThemeColor.accent : ThemeColor.field))
-            .overlay { RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(ThemeColor.line, lineWidth: 1) }
-            .accessibilityHidden(true)
+        #else
+            Button(action: toggle) { RarelySymbol(isOn: isOn) }
+                .buttonStyle(.icon(prominent: isOn))
+        #endif
     }
 }
 
@@ -148,22 +124,5 @@ struct RarelySymbol: View {
     var isOn: Bool
     var body: some View {
         Image(systemName: isOn ? "calendar.badge.checkmark" : "calendar.badge.clock").accessibilityHidden(true)
-    }
-}
-
-/// The "Mark rarely" pass, pinned at the top: what to do, and Done (sends every change, with one Undo).
-struct RarelyPassBar: View {
-    var changed: Int
-    var done: () -> Void
-    var cancel: () -> Void
-
-    var body: some View {
-        HStack(spacing: Space.m) {
-            Text(changed == 0 ? "Tap each item that rarely runs out." : "\(changed) to change. Tap more, then Done.")
-                .textRole(.footnote).foregroundStyle(ThemeColor.dim)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Cancel", action: cancel).buttonStyle(.secondary(fills: false))
-            Button("Done", action: done).buttonStyle(.primary(compact: true))
-        }
     }
 }

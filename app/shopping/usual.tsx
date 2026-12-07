@@ -146,8 +146,8 @@ export function UsualWeekSection({ usual, staples }: { usual: UsualWeek; staples
         Usual week <span className="muted">· {left === 0 ? "all checked" : `${left} to check`}</span>
       </summary>
       <p className="muted">
-        What your usual meals use in a week, from how often you eat each one (set on the Day page). Tick what you have; add the rest. “Rarely” marks one that rarely runs out: it’s
-        checked only every 4 weeks.
+        What your usual meals use in a week, from how often you eat each one (set on the Day page). Tick what you have; add the rest. “Rarely runs out” on a row marks one you don’t
+        need every week: it’s checked only every 4 weeks.
       </p>
       <AddAllButton week={usual.week} count={left} />
       {usual.groups.map((g) => (

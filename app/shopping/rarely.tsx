@@ -32,7 +32,7 @@ export function RarelyToggle({ target, name, on }: { target: RarelyTarget; name:
         })
       }
     >
-      <span aria-hidden="true">{shown ? "✓" : "↻"}</span> Rarely
+      {shown ? "Rarely runs out ✓" : "Rarely runs out"}
     </button>
   );
 }

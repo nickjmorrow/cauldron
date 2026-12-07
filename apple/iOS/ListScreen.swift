@@ -12,8 +12,6 @@ struct ListScreen: View {
     @State private var showRarely = false
     @State private var showSuggested = false
     @State private var editingStaples = false
-    @State private var markingRarely = false            // the "Mark rarely" pass
-    @State private var rarelyMarks: [Int: Bool] = [:]   // the pass's choices, by usual item id
     @State private var reasonsFor: Item?        // the item whose reasons are being picked
     @State private var grace = Grace()
     @State private var layout: Layout?          // where items sat when the list last settled: check-offs stay put till then
@@ -40,12 +38,11 @@ struct ListScreen: View {
                     EmptyList(list: store.list, focus: focus, hint: "Add an item below.")
                 }
             }
-            // Pinned under the title: the switch, then on the usual week Add all and "Mark rarely" (or that pass's
-            // Done), and any Undo, in view however far down the list is scrolled.
+            // Pinned under the title: the switch, then on the usual week Add all, and any Undo, in view however far
+            // down the list is scrolled.
             .pinnedBar { pinnedTop }
             .animate(Motion.standard, value: planner.lastAdded)
             .animate(Motion.standard, value: planner.lastRarely)
-            .animate(Motion.standard, value: markingRarely)
             .refreshable { await store.sync(); settle(); await planner.loadUsual() }
             .navigationTitle("Shopping")
             .toolbarBackground(Theme.bg, for: .navigationBar)
@@ -138,20 +135,6 @@ struct ListScreen: View {
 
     /// `inPlace`: the row is in its aisle, even if it's been checked off (it keeps its tag, so nothing shifts).
     /// One line: the checkbox, the name with what it's for beside it, then its photo.
-    private func startMarking() {
-        rarelyMarks = [:]
-        markingRarely = true
-    }
-
-    /// Sends the "Mark rarely" pass's choices (one Undo for them all) and leaves the pass.
-    private func finishMarking() {
-        let all = (planner.usual?.items ?? []) + (planner.usual?.notDue ?? [])
-        let changes = all.compactMap { item in rarelyMarks[item.id].map { (item, $0) } }
-        markingRarely = false
-        rarelyMarks = [:]
-        if !changes.isEmpty { Task { await planner.setRarely(changes) } }
-    }
-
     private func row(_ stored: Item, inPlace: Bool = false) -> some View {
         let item = grace.shown(stored)
         let underDone = stored.done && !inPlace
@@ -234,10 +217,7 @@ struct ListScreen: View {
     private var pinnedTop: some View {
         VStack(spacing: Space.s) {
             SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
-                .disabled(markingRarely)
-            if markingRarely {
-                RarelyPassBar(changed: rarelyMarks.count) { finishMarking() } cancel: { markingRarely = false; rarelyMarks = [:] }
-            } else if let change = planner.lastRarely {
+            if let change = planner.lastRarely {
                 UndoToast("\(change.message) · Undo", systemImage: "arrow.uturn.backward") {
                     Task { await planner.undoRarely(); await store.sync() }
                 } onDismiss: { planner.dismissRarely() }
@@ -249,21 +229,8 @@ struct ListScreen: View {
                     } onDismiss: { planner.dismissAdded() }
                     .enters(from: .top)
                 } else {
-                    HStack(spacing: Space.s) {
-                        AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
-                            .frame(maxWidth: .infinity)
-                        // Marks several in one pass: each tap flips a row, Done sends them all. The symbol alone when
-                        // the words don't fit beside Add all.
-                        ViewThatFits(in: .horizontal) {
-                            Button { startMarking() } label: { Label("Mark rarely", systemImage: "calendar.badge.clock") }
-                                .buttonStyle(.secondary)
-                                .fixedSize()
-                            Button { startMarking() } label: { RarelySymbol(isOn: false) }
-                                .buttonStyle(.icon)
-                        }
-                        .accessibilityLabel("Mark several as rarely runs out")
-                        .accessibilityHint("Then tap each item that rarely runs out, and Done")
-                    }
+                    AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
+                        .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -325,15 +292,10 @@ struct ListScreen: View {
     }
 
     private func usualRow(_ item: UsualItem) -> some View {
-        UsualRow(item: item, marking: markingRarely, rarely: rarelyMarks[item.id]) { have in Task { await planner.setHave(item, have) } } onAdd: {
+        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
             Task { await planner.addToList(item); await store.sync() }
         } onRarely: { rarely in
-            if markingRarely {
-                // The pass only remembers the choice (rows stay put); Done sends it.
-                rarelyMarks[item.id] = rarely == item.rarelyRunsOut ? nil : rarely
-            } else {
-                Task { await planner.setRarely(item, rarely) }
-            }
+            Task { await planner.setRarely(item, rarely) }
         }
         .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.m))
         .listRowBackground(ThemeColor.card.view)
