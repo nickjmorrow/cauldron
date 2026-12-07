@@ -12,6 +12,8 @@ struct MacShoppingView: View {
     @State private var showRarely = false
     @State private var showSuggested = false
     @State private var editingStaples = false
+    @State private var markingRarely = false            // the "Mark rarely" pass
+    @State private var rarelyMarks: [Int: Bool] = [:]   // the pass's choices, by usual item id
     @State private var reasonsFor: Item?
     @State private var viewing: Item?
     @State private var grace = Grace()
@@ -81,9 +83,16 @@ struct MacShoppingView: View {
         return VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.m) {
                 SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
+                    .disabled(markingRarely)
                 // On the usual week, Add all (or Undo, once it's done) sits beside the switch, in view however far
                 // down the week is scrolled.
-                if pane == .usual, let usual = planner.usual {
+                if markingRarely {
+                    RarelyPassBar(changed: rarelyMarks.count) { finishMarking() } cancel: { markingRarely = false; rarelyMarks = [:] }
+                } else if let change = planner.lastRarely {
+                    UndoToast("\(change.message) · Undo", systemImage: "arrow.uturn.backward") {
+                        Task { await planner.undoRarely(); await store.sync() }
+                    } onDismiss: { planner.dismissRarely() }
+                } else if pane == .usual, let usual = planner.usual {
                     if let added = planner.lastAdded, !added.isEmpty {
                         UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
                             Task { await planner.undoAddAll(); await store.sync() }
@@ -91,10 +100,19 @@ struct MacShoppingView: View {
                     } else {
                         AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
                             .fixedSize()
+                        // Marks several in one pass: each click flips a row, Done sends them all.
+                        Button { rarelyMarks = [:]; markingRarely = true } label: {
+                            Label("Mark rarely runs out", systemImage: "calendar.badge.clock")
+                        }
+                        .buttonStyle(.secondary)
+                        .fixedSize()
+                        .help("Then click each item that rarely runs out, and Done")
                     }
                 }
             }
             .animate(Motion.standard, value: planner.lastAdded)
+            .animate(Motion.standard, value: planner.lastRarely)
+            .animate(Motion.standard, value: markingRarely)
             MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             if pane == .list && (!store.list.chips.isEmpty || focus != nil) {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
@@ -135,7 +153,7 @@ struct MacShoppingView: View {
     /// what's at home; Add puts the rest on the list for its meals.
     @ViewBuilder private var usualSections: some View {
         if let usual = planner.usual, !usual.items.isEmpty || !usual.notDue.isEmpty || !(usual.suggested ?? []).isEmpty {
-            Text("What your usual meals use in a week, then the staples you keep. Tick what's at home; Add puts the rest on the list. Right-click an item that rarely runs out to check it only every 4 weeks.")
+            Text("What your usual meals use in a week, then the staples you keep. Tick what's at home; Add puts the rest on the list. The calendar button marks an item that rarely runs out: it's checked only every 4 weeks.")
                 .textRole(.footnote).foregroundStyle(ThemeColor.dim)
                 .padding(.top, Space.m).padding(.horizontal, Space.xs)
             ForEach(usual.groups) { group in
@@ -189,11 +207,25 @@ struct MacShoppingView: View {
     }
 
     private func usualRow(_ item: UsualItem) -> some View {
-        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+        UsualRow(item: item, marking: markingRarely, rarely: rarelyMarks[item.id]) { have in Task { await planner.setHave(item, have) } } onAdd: {
             Task { await planner.addToList(item); await store.sync() }
         } onRarely: { rarely in
-            Task { await planner.setRarely(item, rarely) }
+            if markingRarely {
+                // The pass only remembers the choice (rows stay put); Done sends it.
+                rarelyMarks[item.id] = rarely == item.rarelyRunsOut ? nil : rarely
+            } else {
+                Task { await planner.setRarely(item, rarely) }
+            }
         }
+    }
+
+    /// Sends the "Mark rarely" pass's choices (one Undo for them all) and leaves the pass.
+    private func finishMarking() {
+        let all = (planner.usual?.items ?? []) + (planner.usual?.notDue ?? [])
+        let changes = all.compactMap { item in rarelyMarks[item.id].map { (item, $0) } }
+        markingRarely = false
+        rarelyMarks = [:]
+        if !changes.isEmpty { Task { await planner.setRarely(changes) } }
     }
 
     /// "Done 12", folded; open, the checked-off items and a way to clear them.
@@ -253,6 +285,12 @@ struct MacShoppingView: View {
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel("Photo of \(item.name)")
+            }
+            // Added for an ingredient or a staple: its "Rarely runs out" switch, the same setting as in the usual week.
+            if let rarely = stored.rarely, !stored.done || inPlace {
+                RarelyToggle(name: item.name, isOn: rarely, compact: true) {
+                    Task { await planner.setRarely(item: stored.id, name: stored.name, !rarely); await store.sync() }
+                }
             }
             // Shows only under the pointer; it keeps its place when hidden, so the row doesn't shift.
             Button { ShoppingUndo.delete(stored, store: store, undo: undoManager) } label: {

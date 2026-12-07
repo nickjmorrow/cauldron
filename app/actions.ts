@@ -15,11 +15,11 @@ import { proposeIngredients, proposeLikes, proposeMeal, proposePlacements } from
 import { approveLike, likeFood, rejectLike, renameLikedSlot, unlikeFood } from "../lib/likes.ts";
 import { cleanAisle, clearDone, getHidden, parseChange, removeItem, setHidden, updateItem, type ItemChange } from "../lib/shopping.ts";
 import { addAllAndLookUp, addAndLookUp, addStapleAndLookUp } from "../lib/aisles.ts";
-import { addStaple, parseStaple, removeStaple, setStapleHave, settleSuggestions, updateStaple, type StapleStatus } from "../lib/staples.ts";
+import { addStaple, parseStaple, removeStaple, setStapleCheckEvery, setStapleHave, settleSuggestions, updateStaple, type StapleStatus } from "../lib/staples.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
-import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setShopping, undoAdded } from "../lib/usual-week.ts";
+import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, undoAdded } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
@@ -647,7 +647,21 @@ export async function addStapleToListAction(id: number) {
 }
 
 export async function setStapleRarelyAction(id: number, rarely: boolean) {
-  updateStaple(id, { checkEvery: rarely ? RARELY_WEEKS : 1 });
+  try {
+    setStapleCheckEvery(id, rarely ? RARELY_WEEKS : 1);
+  } catch {
+    return;
+  }
+  refresh();
+}
+
+// From the To buy list: what the item was added for (its ingredient or kept staple).
+export async function setItemRarelyAction(itemId: number, rarely: boolean) {
+  try {
+    setItemRarely(itemId, rarely);
+  } catch {
+    return;
+  }
   refresh();
 }
 

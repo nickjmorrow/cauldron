@@ -687,8 +687,11 @@ p.error { color: var(--bad); }
 .usual-week .shop-list li.usual-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-height: 52px; }
 .usual-week .shop-list li.usual-row + li { border-top: 1px solid var(--line); }
 .usual-week li.usual-row.done .shop-name { color: var(--faint); text-decoration: line-through; }
-.usual-week button.usual-rarely { font-size: 13px; padding: 2px 0; align-self: flex-start; }
-.usual-week button.usual-rarely[aria-pressed="true"] { color: var(--fg); text-decoration: none; }
+/* The "Rarely runs out" switch at a row's end: outlined when off, filled with a tick when on. */
+button.rarely-toggle { flex: none; font-size: 13px; padding: 4px 9px; min-height: 34px; color: var(--muted); white-space: nowrap; }
+button.rarely-toggle[aria-pressed="true"] { background: var(--sun); border-color: var(--sun); color: var(--sun-ink); }
+.rarely-undo { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; gap: 12px; align-items: center;
+  margin: 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
 .usual-week li.usual-row.proposed { background: var(--proposed); }
 .staple-edit li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
 .staple-edit li + li { border-top: 1px solid var(--line); }

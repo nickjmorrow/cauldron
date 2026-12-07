@@ -9,7 +9,7 @@
 // and POST {"action": "add", "stapleId"} puts one on the list. Keeping, editing and suggesting them: /api/staples.
 // To put one on the list, POST /api/shopping with its name, qty, mealIds and ingredientId.
 import { addAllAndLookUp, addStapleAndLookUp } from "../../../../lib/aisles.ts";
-import { parseStapleTick, setStapleHave, updateStaple } from "../../../../lib/staples.ts";
+import { parseStapleTick, setStapleCheckEvery, setStapleHave } from "../../../../lib/staples.ts";
 import { parseHave, setCheckEvery, setHave, undoAdded, usualWeek } from "../../../../lib/usual-week.ts";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function PUT(request: Request) {
     if ("error" in tick) return Response.json(tick, { status: 400 });
     try {
       if ("checkEvery" in tick) {
-        if (!updateStaple(tick.stapleId, { checkEvery: tick.checkEvery })) throw new Error("No staple with that id.");
+        setStapleCheckEvery(tick.stapleId, tick.checkEvery);
       } else setStapleHave(tick.week, tick.stapleId, tick.have);
     } catch (e) {
       return Response.json({ error: (e as Error).message }, { status: 404 });

@@ -114,8 +114,23 @@ export function settleSuggestions(to: "kept" | "dropped"): number {
 export function setStapleHave(week: string, id: number, have: boolean): void {
   const db = getDb();
   if (!db.prepare("SELECT 1 FROM staples WHERE id = ?").get(id)) throw new Error("No staple with that id.");
-  if (have) db.prepare("INSERT OR IGNORE INTO staple_have (week, staple_id) VALUES (?, ?)").run(week, id);
-  else db.prepare("DELETE FROM staple_have WHERE week = ? AND staple_id = ?").run(week, id);
+  if (have) {
+    db.prepare("INSERT OR IGNORE INTO staple_have (week, staple_id) VALUES (?, ?)").run(week, id);
+    db.prepare("UPDATE staples SET rarely_from = NULL WHERE id = ?").run(id); // ticking brings it back
+  } else db.prepare("DELETE FROM staple_have WHERE week = ? AND staple_id = ?").run(week, id);
+}
+
+// How many weeks apart a staple is checked; marking it (more than 1) holds it back from this week, as for ingredients.
+export function setStapleCheckEvery(id: number, weeks: number, now = new Date()): void {
+  const from = weeks > 1 ? dayString(sundayOf(now)) : null;
+  const changed = getDb().prepare("UPDATE staples SET check_every_weeks = ?, rarely_from = ? WHERE id = ?").run(weeks, from, id);
+  if (changed.changes === 0) throw new Error("No staple with that id.");
+}
+
+// The week each staple was marked "Rarely runs out", while it's held back from then.
+export function staplesRarelyFrom(): Map<number, string> {
+  const rows = getDb().prepare("SELECT id, rarely_from FROM staples WHERE rarely_from IS NOT NULL").all() as { id: number; rarely_from: string }[];
+  return new Map(rows.map((r) => [r.id, r.rarely_from]));
 }
 
 // The last week each staple was checked (ticked as at home, or put on the list from the usual week).
@@ -157,6 +172,7 @@ export function addStapleToList(id: number, { now = new Date(), lookUp = false }
   getDb()
     .prepare("INSERT INTO staple_added (item_id, staple_id, week) VALUES (?, ?, ?)")
     .run(item.id, id, dayString(sundayOf(now)));
+  getDb().prepare("UPDATE staples SET rarely_from = NULL WHERE id = ?").run(id);
   return item;
 }
 

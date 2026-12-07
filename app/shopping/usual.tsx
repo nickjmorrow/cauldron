@@ -1,23 +1,14 @@
 import { STAPLE_GROUPS, type Staple } from "../../lib/staples.ts";
 import type { UsualItem, UsualWeek } from "../../lib/usual-week.ts";
-import {
-  addStapleAction,
-  addStapleToListAction,
-  addUsualToList,
-  removeStapleAction,
-  saveStapleAction,
-  setRarelyAction,
-  setStapleRarelyAction,
-  setStapleStatusAction,
-  settleSuggestionsAction,
-} from "../actions.ts";
+import { addStapleAction, addStapleToListAction, addUsualToList, removeStapleAction, saveStapleAction, setStapleStatusAction, settleSuggestionsAction } from "../actions.ts";
 import { AddAllButton } from "./add-all.tsx";
 import { HaveBox } from "./have-box.tsx";
+import { RarelyToggle } from "./rarely.tsx";
 
 const shortDate = (sunday: string) => new Date(`${sunday}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 // One ingredient or staple: the at-home tick, its amount and meals (a staple: what to buy), Add (or "on the list"),
-// and the "rarely runs out" switch.
+// and the "Rarely runs out" switch (marking it moves the row into the fold below, with Undo at the bottom).
 function UsualRow({ week, item: i }: { week: string; item: UsualItem }) {
   const rarely = (i.checkEvery ?? 1) > 1;
   const staple = i.stapleId;
@@ -31,11 +22,6 @@ function UsualRow({ week, item: i }: { week: string; item: UsualItem }) {
           {detail.join(" · ")}
           {i.nextCheck && ` · next check ${shortDate(i.nextCheck)}`}
         </span>
-        <form action={staple !== undefined ? setStapleRarelyAction.bind(null, staple, !rarely) : setRarelyAction.bind(null, i.ingredientId, !rarely)}>
-          <button className="link usual-rarely" aria-pressed={rarely} title={rarely ? "Checked every week again" : "Checked every 4 weeks instead of every week"}>
-            {rarely ? "Rarely runs out ✓" : "Rarely runs out?"}
-          </button>
-        </form>
       </div>
       {i.onList ? (
         <span className="tag">on the list</span>
@@ -58,6 +44,7 @@ function UsualRow({ week, item: i }: { week: string; item: UsualItem }) {
           </form>
         )
       )}
+      <RarelyToggle target={staple !== undefined ? { stapleId: staple } : { ingredientId: i.ingredientId }} name={i.name} on={rarely} />
     </li>
   );
 }
@@ -158,7 +145,10 @@ export function UsualWeekSection({ usual, staples }: { usual: UsualWeek; staples
       <summary>
         Usual week <span className="muted">· {left === 0 ? "all checked" : `${left} to check`}</span>
       </summary>
-      <p className="muted">What your usual meals use in a week, from how often you eat each one (set on the Day page). Tick what you have; add the rest.</p>
+      <p className="muted">
+        What your usual meals use in a week, from how often you eat each one (set on the Day page). Tick what you have; add the rest. “Rarely” marks one that rarely runs out: it’s
+        checked only every 4 weeks.
+      </p>
       <AddAllButton week={usual.week} count={left} />
       {usual.groups.map((g) => (
         <section key={g.title} className="shop-group">

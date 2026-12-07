@@ -490,6 +490,13 @@ function migrate(db: DatabaseSync) {
   if (!(db.prepare("PRAGMA table_info(ingredients)").all() as { name: string }[]).some((c) => c.name === "check_every_weeks")) {
     db.exec("ALTER TABLE ingredients ADD COLUMN check_every_weeks INTEGER NOT NULL DEFAULT 1 CHECK (check_every_weeks BETWEEN 1 AND 52);");
   }
+  // rarely_from: the week an ingredient or staple was marked "Rarely runs out", so it waits from then (in the
+  // usual week's fold) even with no check yet; cleared when it's ticked as at home or added again (lib/usual-week.ts).
+  for (const table of ["ingredients", "staples"]) {
+    if (!(db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "rarely_from")) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN rarely_from TEXT CHECK (rarely_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]');`);
+    }
+  }
   // recipe_meal_id: the meal whose recipe says how a component is made, so a prep step can open it (lib/components.ts).
   if (!(db.prepare("PRAGMA table_info(components)").all() as { name: string }[]).some((c) => c.name === "recipe_meal_id")) {
     db.exec("ALTER TABLE components ADD COLUMN recipe_meal_id INTEGER REFERENCES meals(id) ON DELETE SET NULL;");

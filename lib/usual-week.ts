@@ -6,7 +6,7 @@ import { getDb } from "./db.ts";
 import { addItem, aisleTitle, removeItem, type ShoppingItem } from "./shopping.ts";
 import { dayString, sundayOf } from "./prep-week.ts";
 import { compareAisles, guessSection } from "./sections.ts";
-import { addStapleToList, groupOrder, listStaples, staplesHad, staplesLastChecked, staplesOnList, type Staple } from "./staples.ts";
+import { addStapleToList, groupOrder, listStaples, setStapleCheckEvery, staplesHad, staplesLastChecked, staplesOnList, staplesRarelyFrom, type Staple } from "./staples.ts";
 import { getAisleContents } from "./store-map.ts";
 import { formatAmount, parseServing } from "./units.ts";
 import { getOnlyDay } from "./queries.ts";
@@ -38,9 +38,21 @@ export type UsualGroup = { title: string; holds: string; items: UsualItem[] };
 export type UsualWeek = { week: string; groups: UsualGroup[]; rarely?: UsualItem[]; toAdd?: number; suggested?: Staple[] };
 
 // Whether an item checked every `every` weeks, last checked in week `last`, waits this week: only while fewer weeks
-// than that have passed, and never in the week it was checked or while it's on the list.
-const waits = (week: string, every: number, last: string | undefined, onList: boolean) =>
-  every > 1 && last !== undefined && last !== week && weeksBetween(last, week) < every && !onList;
+// than that have passed, and never in the week it was checked or while it's on the list. `from`: the week it was
+// marked "Rarely runs out", which holds it back from that week on (so marking it moves it into the fold at once)
+// until it's ticked or added again.
+const waits = (week: string, every: number, last: string | undefined, onList: boolean, from: string | null = null) =>
+  every > 1 && !onList && ((last !== undefined && last !== week && weeksBetween(last, week) < every) || (from !== null && from <= week && weeksBetween(from, week) < every));
+
+// The week a waiting item is next checked: its interval after the later of its last check and when it was marked.
+const nextCheck = (every: number, last: string | undefined, from: string | null) =>
+  addWeeks(
+    [last, from]
+      .filter((w): w is string => !!w)
+      .sort()
+      .at(-1)!,
+    every,
+  );
 
 // How many weeks apart "Rarely runs out" checks an item (the setting's other value is 1, every week).
 export const RARELY_WEEKS = 4;
@@ -54,6 +66,7 @@ type Ingredient = {
   raw_per_cooked: number | null;
   bought: number;
   check_every_weeks: number;
+  rarely_from: string | null;
 };
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -133,7 +146,7 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
   const rarely: UsualItem[] = [];
   for (const [ingredientId, { qty, meals }] of weeklyIngredients(times)) {
     const ingredient = db
-      .prepare("SELECT id, name, shop_name, serving, aisle, raw_per_cooked, bought, check_every_weeks FROM ingredients WHERE id = ?")
+      .prepare("SELECT id, name, shop_name, serving, aisle, raw_per_cooked, bought, check_every_weeks, rarely_from FROM ingredients WHERE id = ?")
       .get(ingredientId) as unknown as Ingredient;
     if (!ingredient.bought) continue;
     const name = ingredient.shop_name || ingredient.name;
@@ -151,8 +164,8 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
     };
     // Not due: it rarely runs out and was checked fewer weeks ago than its interval (this week's check keeps it shown).
     const last = checked.get(ingredientId);
-    if (waits(week, ingredient.check_every_weeks, last, item.onList)) {
-      rarely.push({ ...item, nextCheck: addWeeks(last!, ingredient.check_every_weeks) });
+    if (waits(week, ingredient.check_every_weeks, last, item.onList, ingredient.rarely_from)) {
+      rarely.push({ ...item, nextCheck: nextCheck(ingredient.check_every_weeks, last, ingredient.rarely_from) });
       continue;
     }
     byAisle.set(aisle, [...(byAisle.get(aisle) ?? []), item]);
@@ -167,6 +180,7 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
   const stapleChecked = staplesLastChecked(week);
   const had = staplesHad(week);
   const stapleOnList = staplesOnList();
+  const stapleFrom = staplesRarelyFrom();
   const byGroup = new Map<string, UsualItem[]>();
   for (const s of listStaples("kept")) {
     const item: UsualItem = {
@@ -182,7 +196,8 @@ export function usualWeek(now = new Date(), times: Map<number, number> = timesBy
       checkEvery: s.checkEvery,
     };
     const last = stapleChecked.get(s.id);
-    if (waits(week, s.checkEvery, last, item.onList)) rarely.push({ ...item, nextCheck: addWeeks(last!, s.checkEvery) });
+    const from = stapleFrom.get(s.id) ?? null;
+    if (waits(week, s.checkEvery, last, item.onList, from)) rarely.push({ ...item, nextCheck: nextCheck(s.checkEvery, last, from) });
     else byGroup.set(s.group, [...(byGroup.get(s.group) ?? []), item]);
   }
   groups.push(...[...byGroup].sort(([a], [b]) => groupOrder(a) - groupOrder(b) || a.localeCompare(b)).map(([title, items]) => ({ title, holds: "Staples", items })));
@@ -238,9 +253,34 @@ export function undoAdded(ids: number[]): number {
 }
 
 // How many weeks apart an ingredient is checked: 1, every week, or RARELY_WEEKS for what rarely runs out.
-export function setCheckEvery(ingredientId: number, weeks: number): void {
-  const changed = getDb().prepare("UPDATE ingredients SET check_every_weeks = ? WHERE id = ?").run(weeks, ingredientId);
+// Marking it (more than 1) also holds it back from this week, so it moves into the "Rarely runs out" fold at once.
+export function setCheckEvery(ingredientId: number, weeks: number, now = new Date()): void {
+  const from = weeks > 1 ? dayString(sundayOf(now)) : null;
+  const changed = getDb().prepare("UPDATE ingredients SET check_every_weeks = ?, rarely_from = ? WHERE id = ?").run(weeks, from, ingredientId);
   if (changed.changes === 0) throw new Error("No ingredient with that id.");
+}
+
+// What a shopping item traces to, by stored relation only: the ingredient it was added for, else the kept staple it
+// was added for. Null for anything typed in by hand.
+export function itemSource(itemId: number): { ingredientId: number } | { stapleId: number } | null {
+  const db = getDb();
+  const row = db.prepare("SELECT ingredient_id FROM shopping_items WHERE id = ?").get(itemId) as { ingredient_id: number | null } | undefined;
+  if (!row) throw new Error("No item with that id.");
+  if (row.ingredient_id !== null) return { ingredientId: row.ingredient_id };
+  const staple = db.prepare("SELECT s.id FROM staple_added a JOIN staples s ON s.id = a.staple_id WHERE a.item_id = ? AND s.status = 'kept'").get(itemId) as
+    | { id: number }
+    | undefined;
+  return staple ? { stapleId: staple.id } : null;
+}
+
+// Marks what a shopping item traces to as rarely running out (checked every RARELY_WEEKS) or back to every week.
+// Throws when the item traces to nothing.
+export function setItemRarely(itemId: number, rarely: boolean, now = new Date()): void {
+  const source = itemSource(itemId);
+  if (!source) throw new Error("That item wasn't added for an ingredient or a staple, so there's nothing to mark.");
+  const weeks = rarely ? RARELY_WEEKS : 1;
+  if ("ingredientId" in source) setCheckEvery(source.ingredientId, weeks, now);
+  else setStapleCheckEvery(source.stapleId, weeks, now);
 }
 
 // What the usual week and prep steps need to know about buying an ingredient: the name it has on a shopping list,
@@ -268,8 +308,10 @@ export function setShopping(ingredientId: number, { shopName, rawPerCooked, boug
 export function setHave(week: string, ingredientId: number, have: boolean): void {
   const db = getDb();
   if (!db.prepare("SELECT 1 FROM ingredients WHERE id = ?").get(ingredientId)) throw new Error("No ingredient with that id.");
-  if (have) db.prepare("INSERT OR IGNORE INTO usual_have (week, ingredient_id) VALUES (?, ?)").run(week, ingredientId);
-  else db.prepare("DELETE FROM usual_have WHERE week = ? AND ingredient_id = ?").run(week, ingredientId);
+  if (have) {
+    db.prepare("INSERT OR IGNORE INTO usual_have (week, ingredient_id) VALUES (?, ?)").run(week, ingredientId);
+    db.prepare("UPDATE ingredients SET rarely_from = NULL WHERE id = ?").run(ingredientId); // ticking brings it back
+  } else db.prepare("DELETE FROM usual_have WHERE week = ? AND ingredient_id = ?").run(week, ingredientId);
 }
 
 // Checks a PUT from outside: {"week": "YYYY-MM-DD", "ingredientId": 3, "have": true} ticks it, and

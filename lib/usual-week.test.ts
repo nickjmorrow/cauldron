@@ -9,7 +9,9 @@ const { getDb, migrateShoppingMealIds } = await import("./db.ts");
 const { parseComponent, saveComponent } = await import("./components.ts");
 const { getOnlyDay } = await import("./queries.ts");
 const { addItem, getItem, removeItem, updateItem } = await import("./shopping.ts");
-const { addAllUnticked, parseHave, parseShopping, setCheckEvery, setHave, setShopping, undoAdded, usualWeek, weeklyIngredients } = await import("./usual-week.ts");
+const { addAllUnticked, itemSource, parseHave, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, undoAdded, usualWeek, weeklyIngredients } = await import(
+  "./usual-week.ts"
+);
 const { timesByMeal } = await import("./week.ts");
 
 test.after(() => {
@@ -145,11 +147,14 @@ test("an ingredient marked as not bought (water) stays off the usual week, and t
 test("what rarely runs out is left out until it's due again, counting from when it was last checked", () => {
   const items = (d: Date) => usualWeek(d).groups.flatMap((g) => g.items);
   const rarely = (d: Date) => usualWeek(d).rarely!.map((i) => i.name);
-  setCheckEvery(oil, 4);
-  assert.equal(find("Olive oil").checkEvery, 4);
-  assert.ok(find("Olive oil"), "never checked: due");
+  // Marking it holds it back from this week at once, so it moves into the fold.
+  setCheckEvery(oil, 4, now);
+  assert.equal(find("Olive oil"), undefined);
+  assert.deepEqual(rarely(now), ["Olive oil"]);
+  assert.equal(usualWeek(now).rarely![0].checkEvery, 4);
+  assert.equal(usualWeek(now).rarely![0].nextCheck, "2026-12-27");
   setHave("2026-11-29", oil, true);
-  assert.ok(find("Olive oil"), "checked this week: stays in the week");
+  assert.ok(find("Olive oil"), "ticked in the fold: back in the week, and stays there this week");
   const next = new Date(2026, 11, 8);
   assert.equal(
     items(next).find((i) => i.name === "Olive oil"),
@@ -180,6 +185,29 @@ test("what rarely runs out is left out until it's due again, counting from when 
   assert.deepEqual(parseHave({ ingredientId: oil, checkEvery: 4 }), { ingredientId: oil, checkEvery: 4 });
   assert.throws(() => setCheckEvery(99999, 4), /No ingredient/);
   assert.throws(() => db.prepare("UPDATE ingredients SET check_every_weeks = 0 WHERE id = ?").run(oil), /CHECK/);
+});
+
+test("an item on the list marks what it was added for as rarely running out; one typed in has nothing to mark", () => {
+  const forEgg = addItem({ name: "Eggs", qty: "12", ingredientId: egg }, { now });
+  const typed = addItem({ name: "Birthday candles", qty: "" }, { now });
+  assert.equal(getItem(forEgg.id)!.rarely, false);
+  assert.equal("rarely" in getItem(typed.id)!, false, "no relation: no flag");
+  assert.equal(itemSource(typed.id), null);
+  assert.throws(() => setItemRarely(typed.id, true, now), /nothing to mark/);
+  setItemRarely(forEgg.id, true, now);
+  assert.equal(getItem(forEgg.id)!.rarely, true);
+  assert.equal(usualWeek(now).rarely!.length, 0, "still on the list: shown in the week");
+  updateItem(forEgg.id, { done: true });
+  assert.deepEqual(
+    usualWeek(now).rarely!.map((i) => i.name),
+    ["Egg"],
+    "bought: waits in the fold",
+  );
+  setItemRarely(forEgg.id, false, now);
+  assert.equal(getItem(forEgg.id)!.rarely, false);
+  assert.equal(usualWeek(now).rarely!.length, 0);
+  removeItem(forEgg.id);
+  removeItem(typed.id);
 });
 
 test("add all puts every unticked item on the list once, in one go, and can be taken back", () => {

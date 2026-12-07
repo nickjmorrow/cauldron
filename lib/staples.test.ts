@@ -8,7 +8,7 @@ process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { getItem, updateItem } = await import("./shopping.ts");
 const { addStaple, addStapleToList, listStaples, parseStaple, parseStapleTick, removeStaple, setStapleHave, settleSuggestions, updateStaple } = await import("./staples.ts");
-const { addAllUnticked, undoAdded, usualWeek } = await import("./usual-week.ts");
+const { addAllUnticked, setItemRarely, undoAdded, usualWeek } = await import("./usual-week.ts");
 
 test.after(() => {
   for (const ext of ["", "-wal", "-shm"]) rmSync(FILE + ext, { force: true });
@@ -94,9 +94,13 @@ test("ticks, add, add all, undo and 'rarely runs out' work for staples as for in
     usualWeek(next, new Map()).rarely!.map((i) => [i.name, i.nextCheck]),
     [["Smoked paprika", "2026-12-27"]],
   );
+  // Marked from its list item: the staple it was added for waits in the fold once the item is bought.
+  setItemRarely(item.id, true, now);
+  assert.equal(getItem(item.id)!.rarely, true);
   // Bought sparkling water (checked off) on its own list item; removing the staple takes its ticks and adds with it.
   updateItem(item.id, { done: true });
   assert.ok(getItem(item.id));
+  assert.ok(usualWeek(now, new Map()).rarely!.some((i) => i.name === "Sparkling water"));
   assert.ok(removeStaple(water.stapleId!));
   assert.equal(getDb().prepare("SELECT COUNT(*) AS n FROM staple_added WHERE staple_id = ?").get(water.stapleId!)!.n, 0);
 });

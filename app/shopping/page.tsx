@@ -8,6 +8,7 @@ import { RefreshWhile } from "./refresh-while.tsx";
 import { ReasonChips } from "./reason-chips.tsx";
 import { ReasonEditor } from "./reason-editor.tsx";
 import { ShopRow } from "./shop-row.tsx";
+import { RarelyToggle, RarelyUndo } from "./rarely.tsx";
 import { Tidy } from "./kept.tsx";
 import { UsualWeekSection } from "./usual.tsx";
 import { listStaples } from "../../lib/staples.ts";
@@ -57,6 +58,7 @@ function Item({ item, reasons, inPlace = false }: { item: ShoppingItem; reasons:
           <img src={`/api/shopping/${item.id}/photo?v=${encodeURIComponent(item.photo)}`} alt="" loading="lazy" />
         </a>
       )}
+      {item.rarely !== undefined && !underDone && <RarelyToggle target={{ itemId: item.id }} name={item.name} on={item.rarely} />}
       {!underDone && (
         <details className="shop-edit">
           <summary aria-label={`Change ${item.name}`}>Change</summary>
@@ -152,6 +154,7 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
         </section>
       ))}
       <UsualWeekSection usual={usualWeek()} staples={listStaples()} />
+      <RarelyUndo />
       {done.length > 0 && (
         <details className="fold-card shop-done">
           <summary>

@@ -13,7 +13,8 @@ import { getAisleContents } from "./store-map.ts";
 // aisleFrom: where the aisle came from ('you', 'remembered', 'store' when looked up, 'guess' from the name, or '').
 // looking: the store's aisle is being looked up right now. meals: what it's bought for, in words: the names of the
 // meals it's linked to (mealIds), then any other reason. ingredientId: the ingredient it was added for from the
-// usual week, or null.
+// usual week, or null. rarely: whether what it was added for (its ingredient, or the kept staple it was added for)
+// rarely runs out; left out for an item that traces to neither, which has nothing to mark.
 export type ShoppingItem = {
   id: number;
   name: string;
@@ -27,13 +28,14 @@ export type ShoppingItem = {
   meals: string[];
   mealIds: number[];
   ingredientId: number | null;
+  rarely?: boolean;
 };
 // holds: what the aisle holds, when known ("" otherwise).
 export type ShoppingGroup = { title: string; holds: string; items: ShoppingItem[] };
 // reasons: every reason an item can be given, the ones on the list first. hidden: the reasons switched off for this
 // trip (NO_REASON stands for items with no reason).
 export type ShoppingList = { groups: ShoppingGroup[]; done: ShoppingItem[]; reasons: string[]; hidden: string[] };
-export type ItemChange = Partial<Omit<ShoppingItem, "id" | "photo" | "aisleFrom" | "looking">>;
+export type ItemChange = Partial<Omit<ShoppingItem, "id" | "photo" | "aisleFrom" | "looking" | "rarely">>;
 const MAX_ID = 2 ** 31;
 
 export const NO_AISLE = "No aisle yet";
@@ -66,6 +68,8 @@ type Row = {
   lookup: number;
   reasons: string;
   ingredient_id: number | null;
+  ing_every: number | null;
+  staple_every: number | null;
 };
 type Link = { id: number; name: string };
 // The meals each item is linked to, A to Z, by item id.
@@ -93,8 +97,11 @@ const toItem = (r: Row, links: Link[] = []): ShoppingItem => ({
   meals: [...links.map((l) => l.name), ...(JSON.parse(r.reasons) as string[])],
   mealIds: links.map((l) => l.id),
   ingredientId: r.ingredient_id,
+  ...(r.ing_every !== null ? { rarely: r.ing_every > 1 } : r.staple_every !== null ? { rarely: r.staple_every > 1 } : {}),
 });
-const COLUMNS = "id, name, qty, aisle, note, done_at, photo_type, photo_at, aisle_from, lookup, reasons, ingredient_id";
+const COLUMNS = `id, name, qty, aisle, note, done_at, photo_type, photo_at, aisle_from, lookup, reasons, ingredient_id,
+  (SELECT g.check_every_weeks FROM ingredients g WHERE g.id = shopping_items.ingredient_id) AS ing_every,
+  (SELECT s.check_every_weeks FROM staple_added a JOIN staples s ON s.id = a.staple_id WHERE a.item_id = shopping_items.id AND s.status = 'kept') AS staple_every`;
 
 // "4" reads as "Aisle 4"; a named area such as "Produce" is shown as written.
 export function aisleTitle(aisle: string): string {
@@ -287,10 +294,12 @@ export function addItem(change: ItemChange & { name: string }, { lookUp = false,
   setMealLinks(id, mealIds);
   // Added for a known ingredient: that counts as confirming it this week (lib/usual-week.ts, usual_added).
   const ingredientId = knownIngredient(change.ingredientId);
-  if (ingredientId !== null)
+  if (ingredientId !== null) {
     getDb()
       .prepare("INSERT INTO usual_added (item_id, ingredient_id, week) VALUES (?, ?, ?)")
       .run(id, ingredientId, dayString(sundayOf(now)));
+    getDb().prepare("UPDATE ingredients SET rarely_from = NULL WHERE id = ?").run(ingredientId);
+  }
   if (photo && existsSync(photoPath(photo.id))) {
     copyFileSync(photoPath(photo.id), photoPath(id));
     getDb().prepare("UPDATE shopping_items SET photo_type = ?, photo_at = ? WHERE id = ?").run(photo.photo_type, new Date().toISOString(), id);

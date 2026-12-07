@@ -17,6 +17,9 @@ struct Item: Codable, Identifiable, Hashable {
     var looking: Bool? = nil
     /// What it's bought for: meals or any other reason.
     var meals: [String]? = nil
+    /// Whether what it was added for (an ingredient of the usual week, or a kept staple) rarely runs out; nil for an
+    /// item typed in by hand, which has nothing to mark, and from an older server.
+    var rarely: Bool? = nil
 
     var isLooking: Bool { looking ?? false }
     var forMeals: String? {

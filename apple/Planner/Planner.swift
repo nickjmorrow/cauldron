@@ -90,6 +90,23 @@ struct UsualItem: Codable, Identifiable, Hashable {
     }()
 }
 
+/// A "Rarely runs out" change that can still be taken back: one row, a pass of several, or a To buy item's.
+struct RarelyChange: Equatable {
+    struct Mark: Equatable { var item: UsualItem; var rarely: Bool }
+    enum Target: Equatable { case usual([UsualItem]), pass([Mark]), item(Int) }
+    var names: [String]
+    /// The new setting (for a pass, true only when every row was marked on).
+    var rarely: Bool
+    var target: Target
+
+    /// "Olive oil: rarely runs out", "3 changed".
+    var message: String {
+        if names.count == 1 { return rarely ? "\(names[0]): rarely runs out" : "\(names[0]): every week" }
+        if case let .pass(marks) = target, !marks.allSatisfy(\.rarely) { return "\(names.count) changed" }
+        return rarely ? "\(names.count) rarely run out" : "\(names.count) every week"
+    }
+}
+
 struct UsualGroup: Codable, Identifiable, Hashable {
     var title: String
     var holds: String
@@ -171,7 +188,9 @@ final class Planner {
     /// Every staple he keeps or is offered (GET /api/staples), for the staples editor.
     var staples: [Staple] = []
     /// The items the last "Add all unticked" put on the list, while it can still be taken back.
-    private(set) var lastAdded: [Int]?
+    private(set) var lastAdded: [Int]? { didSet { if lastAdded != nil { lastRarely = nil } } }
+    /// The last "Rarely runs out" change, while it can still be taken back.
+    private(set) var lastRarely: RarelyChange? { didSet { if lastRarely != nil { lastAdded = nil } } }
     private(set) var error: String?
     private(set) var loading = false
     @ObservationIgnored private let server: () -> URL?
@@ -307,16 +326,61 @@ final class Planner {
         return true
     }
 
-    /// Marks an ingredient as rarely running out (checked every 4 weeks) or back to every week.
+    /// Marks an ingredient or staple as rarely running out (checked every 4 weeks; it moves into the "Rarely runs out"
+    /// fold at once) or back to every week, and keeps the change so it can be taken back.
     func setRarely(_ item: UsualItem, _ rarely: Bool) async {
+        if await sendRarely(item, rarely) { lastRarely = RarelyChange(names: [item.name], rarely: rarely, target: .usual([item])) }
+    }
+
+    /// Several at once (the "Mark rarely" pass): each item to its new setting, then one Undo for all of them.
+    func setRarely(_ changes: [(UsualItem, Bool)]) async {
+        var done: [UsualItem] = []
+        for (item, rarely) in changes where await sendRarely(item, rarely) {
+            done.append(item)
+        }
+        guard !done.isEmpty else { return }
+        let marked = changes.filter { pair in done.contains { $0.id == pair.0.id } }
+        // One Undo puts each back the way it was; mixed passes (some on, some off) are recorded per item.
+        lastRarely = RarelyChange(names: done.map(\.name), rarely: marked.allSatisfy(\.1), target: .pass(marked.map { RarelyChange.Mark(item: $0.0, rarely: $0.1) }))
+    }
+
+    /// Marks what a shopping-list item was added for (its ingredient or staple) from the To buy list.
+    func setRarely(item id: Int, name: String, _ rarely: Bool) async {
         guard let api else { return }
+        let body = try? JSONSerialization.data(withJSONObject: ["rarely": rarely])
+        do {
+            _ = try await api.call(Write(method: "PUT", path: "/api/shopping/\(id)/rarely", body: body))
+            lastRarely = RarelyChange(names: [name], rarely: rarely, target: .item(id))
+            await loadUsual()
+        } catch {
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so that wasn't saved.")
+        }
+    }
+
+    /// Takes the last "Rarely runs out" change back.
+    func undoRarely() async {
+        guard let change = lastRarely else { return }
+        lastRarely = nil
+        switch change.target {
+        case let .usual(items): for item in items { _ = await sendRarely(item, !change.rarely) }
+        case let .pass(marks): for mark in marks { _ = await sendRarely(mark.item, !mark.rarely) }
+        case let .item(id): await setRarely(item: id, name: change.names.first ?? "", !change.rarely); lastRarely = nil
+        }
+    }
+
+    func dismissRarely() { lastRarely = nil }
+
+    private func sendRarely(_ item: UsualItem, _ rarely: Bool) async -> Bool {
+        guard let api else { return false }
         let weeks = rarely ? 4 : 1
         let fields: [String: Any] = item.stapleId.map { ["stapleId": $0, "checkEvery": weeks] } ?? ["ingredientId": item.ingredientId, "checkEvery": weeks]
         let body = try? JSONSerialization.data(withJSONObject: fields)
         do {
             usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
+            return true
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so that wasn't saved.")
+            return false
         }
     }
 
