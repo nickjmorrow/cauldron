@@ -18,6 +18,8 @@ struct MacShoppingView: View {
     @State private var focus: String?           // the one reason shown for now (shift-click a chip); never saved
     @State private var hoveredID: Int?
     @State private var layout: Layout?          // where items sat when the list last settled: check-offs stay put till then
+    @State private var scroll = ScrollPosition(edge: .top)
+    @State private var scrollBack: Double?      // after a restart onto a new build: how far down to put the list back
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -43,6 +45,12 @@ struct MacShoppingView: View {
                 }
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
+            .scrollPosition($scroll)
+            .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentOffset.y, $0.contentSize.height - $0.containerSize.height] } action: { _, now in
+                AppUpdate.shared.now.shoppingScrollY = now[0]
+                // Put back once the list is long enough to reach it (the usual week loads from the server).
+                if let y = scrollBack, now[1] >= y { scrollBack = nil; scroll.scrollTo(y: y) }
+            }
             .overlay {
                 if pane == .list && groups.isEmpty && doneItems.isEmpty {
                     EmptyList(list: store.list, focus: focus, hint: "Add an item above.")
@@ -57,6 +65,16 @@ struct MacShoppingView: View {
             Task { await store.sync(); await planner.loadUsual() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in grace.applyAll() }
+        .onAppear(perform: resume)
+        // For the restart onto a new build: what to bring back, and a check-off in its grace holds the restart.
+        .onChange(of: pane, initial: true) { _, p in AppUpdate.shared.now.pane = p == .usual ? "usual" : "list" }
+        .onChange(of: [showDone, showRarely, showSuggested], initial: true) { _, open in
+            let now = AppUpdate.shared.now
+            (now.showDone, now.showRarely, now.showSuggested) = (open[0], open[1], open[2])
+        }
+        .onChange(of: grace.marks.isEmpty, initial: true) { _, empty in
+            if empty { AppUpdate.shared.holds.remove("grace") } else { AppUpdate.shared.holds.insert("grace") }
+        }
         .toolbar {
             if !store.list.keptIDs(layout).isEmpty {
                 Button("Tidy up") { settle() }.help("Move the crossed-out items to Done")
@@ -72,6 +90,14 @@ struct MacShoppingView: View {
             .padding(Space.l)
             .sharedTheme(.cauldron)
         }
+    }
+
+    /// After a restart onto a new build: the view, the folds and the scroll it had (once).
+    private func resume() {
+        guard let saved = Resume.takeShopping() else { return }
+        pane = saved.pane == "usual" ? .usual : .list
+        (showDone, showRarely, showSuggested) = (saved.showDone, saved.showRarely, saved.showSuggested)
+        if saved.shoppingScrollY > 0 { scrollBack = saved.shoppingScrollY }
     }
 
     /// Pinned above the list, so it's in reach however far down you are: adding an item, and the reasons shown this

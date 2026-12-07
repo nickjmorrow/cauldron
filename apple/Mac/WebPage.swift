@@ -23,7 +23,10 @@ struct WebPage: NSViewRepresentable {
         view.setValue(false, forKey: "drawsBackground")   // no white flash before the dark page paints
         view.allowsBackForwardNavigationGestures = true
         context.coordinator.view = view
-        view.load(URLRequest(url: url))
+        view.navigationDelegate = context.coordinator
+        AppUpdate.shared.web = view
+        context.coordinator.requested = url
+        view.load(URLRequest(url: context.coordinator.resumed(from: url) ?? url))
         return view
     }
 
@@ -34,12 +37,35 @@ struct WebPage: NSViewRepresentable {
         view.load(URLRequest(url: url))
     }
 
-    final class Coordinator {
+    static func dismantleNSView(_ view: WKWebView, coordinator _: Coordinator) {
+        if AppUpdate.shared.web === view { AppUpdate.shared.web = nil }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
         weak var view: WKWebView?
         var requested: URL?
         private var observer: NSObjectProtocol?
+        /// After a restart onto a new build: the scroll to put back once the page it was on has loaded.
+        private var scrollBack: Double?
+        @MainActor private static var resumeTaken = false
 
-        init() {
+        /// The page he was on before a restart onto a new build, if it's within this sidebar place; taken once.
+        @MainActor func resumed(from url: URL) -> URL? {
+            guard !Self.resumeTaken, let saved = Resume.atLaunch, let address = saved.webURL, let page = URL(string: address),
+                  page.host == url.host, page.path.hasPrefix(url.path) else { return nil }
+            Self.resumeTaken = true
+            scrollBack = saved.webScrollY
+            return page
+        }
+
+        func webView(_ webView: WKWebView, didFinish _: WKNavigation!) {
+            guard let y = scrollBack else { return }
+            scrollBack = nil
+            webView.evaluateJavaScript("window.scrollTo(0, \(y))")
+        }
+
+        override init() {
+            super.init()
             observer = NotificationCenter.default.addObserver(forName: .reload, object: nil, queue: .main) { [weak self] _ in
                 self?.view?.reload()
             }

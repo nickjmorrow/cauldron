@@ -12,7 +12,7 @@ final class Store {
     @ObservationIgnored var onChange: (ShoppingList, Date) -> Void = { _, _ in }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
-    @ObservationIgnored private var syncing = false
+    @ObservationIgnored private(set) var syncing = false
     @ObservationIgnored private var syncAgain = false
 
     init() {

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A change to send to the server. Codable so unsent ones can wait in UserDefaults.
 struct Write: Codable, Hashable {
@@ -85,6 +86,8 @@ struct API {
             request.httpBody = body
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
+        InFlight.begin()
+        defer { InFlight.end() }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
@@ -93,4 +96,12 @@ struct API {
         }
         return data
     }
+}
+
+/// How many requests to the server are out right now: the Mac app doesn't restart onto a new build while one is.
+enum InFlight {
+    private static let count = OSAllocatedUnfairLock(initialState: 0)
+    static var any: Bool { count.withLock { $0 > 0 } }
+    static func begin() { count.withLock { $0 += 1 } }
+    static func end() { count.withLock { $0 -= 1 } }
 }

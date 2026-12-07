@@ -7,11 +7,15 @@ struct CauldronMacApp: App {
     @State private var planner: Planner
 
     init() {
+        // A new build staged beside this copy goes in before any window opens, and starts in its place.
+        if AppUpdate.takeStagedAtLaunch() { exit(0) }
         // Drawn wherever no .sharedTheme reaches (a new window, the Settings window's popovers).
         SharedTheme.appDefault = .cauldron
         let store = Store()
         _store = State(initialValue: store)
         _planner = State(initialValue: Planner { store.serverURL })
+        AppUpdate.shared.isBusy = { !store.pending.isEmpty || store.syncing }
+        AppUpdate.shared.start()
     }
 
     var body: some Scene {
@@ -87,6 +91,7 @@ struct MainView: View {
     var store: Store
     var planner: Planner
     @SceneStorage("place") private var place: Place = .shopping
+    private var update = AppUpdate.shared
 
     var body: some View {
         NavigationSplitView {
@@ -113,7 +118,21 @@ struct MainView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .screenSurface()
             .navigationTitle(place.title)
+            .toolbar {
+                if update.ready {
+                    // Unobtrusive: it restarts on its own once he stops; this is for now.
+                    Button { update.restartNow() } label: {
+                        Label(update.waitingToRestart ? "Saving, then restarting…" : "Update ready", systemImage: "arrow.down.circle")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .help("A new version is installed. Restarts Cauldron onto it, back where you are.")
+                    .disabled(update.waitingToRestart)
+                }
+            }
         }
+        .background(WindowKeeper())
+        .onAppear { if let saved = Resume.atLaunch?.place.flatMap(Place.init(rawValue:)) { place = saved } }
+        .onChange(of: place, initial: true) { _, p in update.now.place = p.rawValue }
     }
 
     private func row(_ p: Place) -> some View {
@@ -138,5 +157,37 @@ struct MacSettings: View {
         .padding(Space.xl)
         .frame(width: 420)
         .onAppear { url = store.serverOverride }
+    }
+}
+
+/// Keeps the window's frame for the restart onto a new build, and puts it back where it was after one.
+private struct WindowKeeper: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            if let frame = Resume.atLaunch?.frame { window.setFrame(NSRectFromString(frame), display: true) }
+            context.coordinator.watch(window)
+        }
+        return view
+    }
+
+    func updateNSView(_: NSView, context _: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        private var observers: [NSObjectProtocol] = []
+
+        func watch(_ window: NSWindow) {
+            let keep = { [weak window] in
+                guard let window else { return }
+                MainActor.assumeIsolated { AppUpdate.shared.now.frame = NSStringFromRect(window.frame) }
+            }
+            keep()
+            for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in keep() })
+            }
+        }
     }
 }
