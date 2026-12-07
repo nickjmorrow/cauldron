@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { getDb } from "../../lib/db.ts";
 import { getStoreMap } from "../../lib/store-map.ts";
@@ -10,7 +11,7 @@ import { ReasonEditor } from "./reason-editor.tsx";
 import { ShopRow } from "./shop-row.tsx";
 import { RarelyToggle, RarelyUndo } from "./rarely.tsx";
 import { Tidy } from "./kept.tsx";
-import { UsualWeekSection } from "./usual.tsx";
+import { WeeklyCheck } from "./usual.tsx";
 import { listStaples } from "../../lib/staples.ts";
 import { usualWeek } from "../../lib/usual-week.ts";
 import { addShoppingItem, clearShoppingDone, removeShoppingItem, setShoppingAisle } from "../actions.ts";
@@ -78,7 +79,21 @@ function Item({ item, reasons, inPlace = false }: { item: ShoppingItem; reasons:
   );
 }
 
-export default async function Shopping({ searchParams }: { searchParams: Promise<{ focus?: string }> }) {
+// The two views, as on the phone and the Mac: the list to buy, and the weekly check. Each says how much is in it.
+function ViewSwitch({ week, open, left }: { week: boolean; open: number; left: number }) {
+  return (
+    <nav className="shop-switch" aria-label="Shopping">
+      <Link href="/shopping" aria-current={week ? undefined : "page"}>
+        To buy <span className="muted">{open}</span>
+      </Link>
+      <Link href="/shopping?view=week" aria-current={week ? "page" : undefined}>
+        Weekly check <span className="muted">{left === 0 ? "✓" : `${left} left`}</span>
+      </Link>
+    </nav>
+  );
+}
+
+export default async function Shopping({ searchParams }: { searchParams: Promise<{ focus?: string; view?: string }> }) {
   // Checked off since the list was last tidied: these stay in their aisle, crossed out (app/shopping/kept.tsx).
   const kept = new Set(
     ((await cookies()).get("shop_kept")?.value ?? "")
@@ -88,7 +103,19 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
   );
   const { groups, done, reasons, hidden } = shoppingList(kept);
   // The one reason this browser is focused on for now ("" = no reason); never saved.
-  const focus = (await searchParams).focus ?? null;
+  const params = await searchParams;
+  const focus = params.focus ?? null;
+  const usual = usualWeek();
+  const left = usual.groups.flatMap((g) => g.items).filter((i) => !i.have && !i.onList).length;
+  if (params.view === "week")
+    return (
+      <>
+        <h1>Shopping</h1>
+        <ViewSwitch week open={groups.flatMap((g) => g.items).filter((i) => !i.done).length} left={left} />
+        <WeeklyCheck usual={usual} staples={listStaples()} />
+        <RarelyUndo />
+      </>
+    );
   const meals = getDb().prepare("SELECT id, name FROM meals ORDER BY name").all() as { id: number; name: string }[];
 
   const open = groups.flatMap((g) => g.items).filter((i) => !i.done);
@@ -106,10 +133,8 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
     <>
       <RefreshWhile active={looking} />
       <h1>Shopping</h1>
-      <p className="lede">
-        Everything grouped by aisle. Each item can say what it's for; switch a reason off to leave its items out of this trip, or shift+click one to see only its items for a
-        moment. Tap an item's reasons to change them.
-      </p>
+      <ViewSwitch week={false} open={open.length} left={left} />
+      <p className="lede">Grouped by aisle. Switch a reason off to leave its items out of this trip; shift+click one to see only its items.</p>
 
       <div className="shop-bar">
         <form action={addShoppingItem} className="shop-add">
@@ -153,7 +178,6 @@ export default async function Shopping({ searchParams }: { searchParams: Promise
           </ul>
         </section>
       ))}
-      <UsualWeekSection usual={usualWeek()} staples={listStaples()} />
       <RarelyUndo />
       {done.length > 0 && (
         <details className="fold-card shop-done">

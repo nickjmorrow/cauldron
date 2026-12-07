@@ -10,7 +10,7 @@ struct ListScreen: View {
     @State private var showDone = false
     @State private var pane = ShoppingPane.list
     @State private var showRarely = false
-    @State private var showSuggested = false
+    @State private var showChecked = false
     @State private var editingStaples = false
     @State private var reasonsFor: Item?        // the item whose reasons are being picked
     @State private var grace = Grace()
@@ -41,7 +41,7 @@ struct ListScreen: View {
             // Pinned under the title: the switch, then on the usual week Add all, and any Undo, in view however far
             // down the list is scrolled.
             .pinnedBar { pinnedTop }
-            .animate(Motion.standard, value: planner.lastAdded)
+            .animate(Motion.standard, value: planner.lastBulk)
             .animate(Motion.standard, value: planner.lastRarely)
             .refreshable { await store.sync(); settle(); await planner.loadUsual() }
             .navigationTitle("Shopping")
@@ -61,7 +61,10 @@ struct ListScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: Space.s) {
                     status
-                    AddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
+                    // Adding an item belongs to the list; the weekly check is answered row by row.
+                    if pane == .list {
+                        AddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
+                    }
                 }
                 .padding(.horizontal, Space.l).padding(.vertical, Space.s)
                 .bottomBarSurface()
@@ -216,37 +219,31 @@ struct ListScreen: View {
 
     private var pinnedTop: some View {
         VStack(spacing: Space.s) {
-            SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
+            SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { paneLabel($0) }
             if let change = planner.lastRarely {
                 UndoToast("\(change.message) · Undo", systemImage: "arrow.uturn.backward") {
                     Task { await planner.undoRarely(); await store.sync() }
                 } onDismiss: { planner.dismissRarely() }
                 .enters(from: .top)
-            } else if pane == .usual, let usual = planner.usual {
-                if let added = planner.lastAdded, !added.isEmpty {
-                    UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
-                        Task { await planner.undoAddAll(); await store.sync() }
-                    } onDismiss: { planner.dismissAdded() }
-                    .enters(from: .top)
-                } else {
-                    AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
-                        .frame(maxWidth: .infinity)
-                }
+            } else if pane == .usual, let usual = planner.usual, !usual.items.isEmpty {
+                CheckBar(usual: usual, planner: planner) { await store.sync() } seeList: { pane = .list }
+                    .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, Space.l).padding(.bottom, Space.s)
     }
 
-    /// The usual week: what the usual meals use in a week, by aisle, to check the fridge against before a trip. Tick
-    /// what's at home; Add puts the rest on the list for its meals.
+    /// The switch's words: the weekly check says how many are left to answer.
+    private func paneLabel(_ p: ShoppingPane) -> String {
+        guard p == .usual, let left = planner.usual?.left, left > 0 else { return p.label }
+        return "\(p.label) · \(left)"
+    }
+
+    /// The weekly check: the rows still to answer, by aisle and then the staples' groups, each with Have and Need;
+    /// the answered ones folded under "Checked this week". Keeping and suggesting staples is in its own sheet.
     @ViewBuilder private var usualSections: some View {
         if let usual = planner.usual, !usual.items.isEmpty || !usual.notDue.isEmpty || !(usual.suggested ?? []).isEmpty {
-            Text("What your usual meals use in a week, then the staples you keep. Tick what's at home; Add puts the rest on the list. The calendar button marks an item that rarely runs out: it's checked only every 4 weeks.")
-                .textRole(.footnote).foregroundStyle(ThemeColor.dim)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: Space.xs, bottom: 0, trailing: Space.xs))
-                .listRowSeparator(.hidden)
-            ForEach(usual.groups) { group in
+            ForEach(usual.openGroups) { group in
                 Section {
                     ForEach(group.items) { item in
                         usualRow(item)
@@ -260,27 +257,21 @@ struct ListScreen: View {
                     }
                 }
             }
+            if !usual.checked.isEmpty {
+                DisclosureSection("Checked this week", count: usual.checked.count, isExpanded: $showChecked) {
+                    ForEach(usual.checked) { item in
+                        CheckedRow(item: item) { Task { await planner.setHave(item, false) } }
+                            .listRowInsets(EdgeInsets(top: 0, leading: Space.m, bottom: 0, trailing: Space.m))
+                            .listRowBackground(ThemeColor.card.view)
+                    }
+                }
+            }
             if !usual.notDue.isEmpty {
                 DisclosureSection("Rarely runs out", count: usual.notDue.count, isExpanded: $showRarely) {
                     ForEach(usual.notDue) { item in usualRow(item) }
                 }
             }
-            if let suggested = usual.suggested, !suggested.isEmpty {
-                DisclosureSection("Suggested staples", count: suggested.count, isExpanded: $showSuggested) {
-                    ForEach(suggested) { staple in
-                        SuggestedStapleRow(staple: staple) {
-                            Task { await planner.setStapleStatus(staple.id, "kept") }
-                        } onDrop: {
-                            Task { await planner.setStapleStatus(staple.id, "dropped") }
-                        }
-                        .listRowInsets(EdgeInsets(top: 0, leading: Space.m, bottom: 0, trailing: Space.m))
-                        .listRowBackground(ThemeColor.card.view)
-                    }
-                    SettleSuggestions(count: suggested.count, planner: planner)
-                        .listRowBackground(Color.clear)
-                }
-            }
-            Button("Edit staples") { editingStaples = true }
+            Button(staplesLabel(usual)) { editingStaples = true }
                 .buttonStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
@@ -292,7 +283,7 @@ struct ListScreen: View {
     }
 
     private func usualRow(_ item: UsualItem) -> some View {
-        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+        UsualRow(item: item) { Task { await planner.setHave(item, true) } } onNeed: {
             Task { await planner.addToList(item); await store.sync() }
         } onRarely: { rarely in
             Task { await planner.setRarely(item, rarely) }

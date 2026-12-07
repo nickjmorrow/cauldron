@@ -10,7 +10,7 @@ struct MacShoppingView: View {
     @State private var showDone = false
     @State private var pane = ShoppingPane.list
     @State private var showRarely = false
-    @State private var showSuggested = false
+    @State private var showChecked = false
     @State private var editingStaples = false
     @State private var reasonsFor: Item?
     @State private var viewing: Item?
@@ -68,9 +68,9 @@ struct MacShoppingView: View {
         .onAppear(perform: resume)
         // For the restart onto a new build: what to bring back, and a check-off in its grace holds the restart.
         .onChange(of: pane, initial: true) { _, p in AppUpdate.shared.now.pane = p == .usual ? "usual" : "list" }
-        .onChange(of: [showDone, showRarely, showSuggested], initial: true) { _, open in
+        .onChange(of: [showDone, showRarely, showChecked], initial: true) { _, open in
             let now = AppUpdate.shared.now
-            (now.showDone, now.showRarely, now.showSuggested) = (open[0], open[1], open[2])
+            (now.showDone, now.showRarely, now.showChecked) = (open[0], open[1], open[2])
         }
         .onChange(of: grace.marks.isEmpty, initial: true) { _, empty in
             if empty { AppUpdate.shared.holds.remove("grace") } else { AppUpdate.shared.holds.insert("grace") }
@@ -96,8 +96,20 @@ struct MacShoppingView: View {
     private func resume() {
         guard let saved = Resume.takeShopping() else { return }
         pane = saved.pane == "usual" ? .usual : .list
-        (showDone, showRarely, showSuggested) = (saved.showDone, saved.showRarely, saved.showSuggested)
+        (showDone, showRarely, showChecked) = (saved.showDone, saved.showRarely, saved.showChecked)
         if saved.shoppingScrollY > 0 { scrollBack = saved.shoppingScrollY }
+    }
+
+    /// Under the switch: an Undo for "Rarely runs out", or on the weekly check how many are left and the answers for
+    /// all of them, or the week's answer.
+    @ViewBuilder private var checkArea: some View {
+        if let change = planner.lastRarely {
+            UndoToast("\(change.message) · Undo", systemImage: "arrow.uturn.backward") {
+                Task { await planner.undoRarely(); await store.sync() }
+            } onDismiss: { planner.dismissRarely() }
+        } else if pane == .usual, let usual = planner.usual, !usual.items.isEmpty {
+            CheckBar(usual: usual, planner: planner) { await store.sync() } seeList: { pane = .list }
+        }
     }
 
     /// Pinned above the list, so it's in reach however far down you are: adding an item, and the reasons shown this
@@ -105,38 +117,26 @@ struct MacShoppingView: View {
     private var topBar: some View {
         let open = groups.reduce(0) { $0 + $1.items.filter { !$0.done }.count }
         return VStack(alignment: .leading, spacing: Space.s) {
-            HStack(spacing: Space.m) {
-                SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { $0.label }
-                // On the usual week, Add all (or Undo, once it's done) sits beside the switch, in view however far
-                // down the week is scrolled.
-                if let change = planner.lastRarely {
-                    UndoToast("\(change.message) · Undo", systemImage: "arrow.uturn.backward") {
-                        Task { await planner.undoRarely(); await store.sync() }
-                    } onDismiss: { planner.dismissRarely() }
-                } else if pane == .usual, let usual = planner.usual {
-                    if let added = planner.lastAdded, !added.isEmpty {
-                        UndoToast("Added \(added.count) · Undo", systemImage: "arrow.uturn.backward") {
-                            Task { await planner.undoAddAll(); await store.sync() }
-                        } onDismiss: { planner.dismissAdded() }
-                    } else {
-                        AddAllUnticked(count: usual.left) { Task { await planner.addAllUnticked(); await store.sync() } }
-                            .fixedSize()
-                    }
-                }
+            SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { paneLabel($0) }
+                .fixedSize()
+            checkArea
+            if pane == .list {
+                MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             }
-            .animate(Motion.standard, value: planner.lastAdded)
-            .animate(Motion.standard, value: planner.lastRarely)
-            MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
             if pane == .list && (!store.list.chips.isEmpty || focus != nil) {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
                     // This pane already pads its content, so the bar adds no gutter of its own.
                     .filterBarGutter(0)
             }
             HStack {
-                Text(open == 1 ? "1 item this trip" : "\(open) items this trip").textRole(.caption).foregroundStyle(ThemeColor.dim)
+                if pane == .list {
+                    Text(open == 1 ? "1 item this trip" : "\(open) items this trip").textRole(.caption).foregroundStyle(ThemeColor.dim)
+                }
                 status
             }
         }
+        .animate(Motion.standard, value: planner.lastBulk)
+        .animate(Motion.standard, value: planner.lastRarely)
         .padding(.horizontal, Space.l).padding(.vertical, Space.m)
     }
 
@@ -162,14 +162,17 @@ struct MacShoppingView: View {
         }
     }
 
-    /// The usual week: what the usual meals use in a week, by aisle, to check the fridge against before a trip. Tick
-    /// what's at home; Add puts the rest on the list for its meals.
+    /// The switch's words: the weekly check says how many are left to answer.
+    private func paneLabel(_ p: ShoppingPane) -> String {
+        guard p == .usual, let left = planner.usual?.left, left > 0 else { return p.label }
+        return "\(p.label) · \(left)"
+    }
+
+    /// The weekly check: the rows still to answer, by aisle and then the staples' groups, each with Have and Need;
+    /// the answered ones folded under "Checked this week". Keeping and suggesting staples is in its own sheet.
     @ViewBuilder private var usualSections: some View {
         if let usual = planner.usual, !usual.items.isEmpty || !usual.notDue.isEmpty || !(usual.suggested ?? []).isEmpty {
-            Text("What your usual meals use in a week, then the staples you keep. Tick what's at home; Add puts the rest on the list. “Rarely runs out” on a row marks an item you don't need every week: it's checked only every 4 weeks.")
-                .textRole(.footnote).foregroundStyle(ThemeColor.dim)
-                .padding(.top, Space.m).padding(.horizontal, Space.xs)
-            ForEach(usual.groups) { group in
+            ForEach(usual.openGroups) { group in
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     SectionLabel(group.title)
                     if !group.holds.isEmpty {
@@ -181,6 +184,17 @@ struct MacShoppingView: View {
                     ForEach(group.items) { item in usualRow(item) }
                 }
             }
+            if !usual.checked.isEmpty {
+                CollapsibleSectionLabel("Checked this week", count: usual.checked.count, isExpanded: $showChecked)
+                    .padding(.top, Space.l).padding(.horizontal, Space.xs)
+                if showChecked {
+                    RowGroup {
+                        ForEach(usual.checked) { item in
+                            CheckedRow(item: item) { Task { await planner.setHave(item, false) } }
+                        }
+                    }
+                }
+            }
             if !usual.notDue.isEmpty {
                 CollapsibleSectionLabel("Rarely runs out", count: usual.notDue.count, isExpanded: $showRarely)
                     .padding(.top, Space.l).padding(.horizontal, Space.xs)
@@ -190,24 +204,7 @@ struct MacShoppingView: View {
                     }
                 }
             }
-            if let suggested = usual.suggested, !suggested.isEmpty {
-                CollapsibleSectionLabel("Suggested staples", count: suggested.count, isExpanded: $showSuggested)
-                    .padding(.top, Space.l).padding(.horizontal, Space.xs)
-                if showSuggested {
-                    RowGroup {
-                        ForEach(suggested) { staple in
-                            SuggestedStapleRow(staple: staple) {
-                                Task { await planner.setStapleStatus(staple.id, "kept") }
-                            } onDrop: {
-                                Task { await planner.setStapleStatus(staple.id, "dropped") }
-                            }
-                        }
-                    }
-                    SettleSuggestions(count: suggested.count, planner: planner)
-                        .padding(.top, Space.s).padding(.horizontal, Space.xs)
-                }
-            }
-            Button("Edit staples") { editingStaples = true }
+            Button(staplesLabel(usual)) { editingStaples = true }
                 .buttonStyle(.secondary)
                 .padding(.top, Space.l).padding(.horizontal, Space.xs)
                 .sheet(isPresented: $editingStaples) {
@@ -220,7 +217,7 @@ struct MacShoppingView: View {
     }
 
     private func usualRow(_ item: UsualItem) -> some View {
-        UsualRow(item: item) { have in Task { await planner.setHave(item, have) } } onAdd: {
+        UsualRow(item: item) { Task { await planner.setHave(item, true) } } onNeed: {
             Task { await planner.addToList(item); await store.sync() }
         } onRarely: { rarely in
             Task { await planner.setRarely(item, rarely) }

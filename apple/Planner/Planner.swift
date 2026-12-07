@@ -90,6 +90,27 @@ struct UsualItem: Codable, Identifiable, Hashable {
     }()
 }
 
+/// What a "Have the other N" ticked, so it can be taken back.
+struct Ticked: Codable, Equatable {
+    var ingredientIds: [Int]
+    var stapleIds: [Int]
+    var count: Int { ingredientIds.count + stapleIds.count }
+}
+
+/// The last answer given to every open row of the weekly check at once, while it can be taken back.
+enum BulkAnswer: Equatable {
+    case need([Int])
+    case have(Ticked, week: String)
+
+    /// "Put 5 on the list", "Ticked 9 as at home".
+    var message: String {
+        switch self {
+        case let .need(ids): "Put \(ids.count) on the list"
+        case let .have(t, _): "Ticked \(t.count) as at home"
+        }
+    }
+}
+
 /// A "Rarely runs out" change that can still be taken back: a usual-week row's or a To buy item's.
 struct RarelyChange: Equatable {
     enum Target: Equatable { case usual(UsualItem), item(Int) }
@@ -119,6 +140,18 @@ struct UsualWeek: Codable, Hashable {
     var suggested: [Staple]?
     var items: [UsualItem] { groups.flatMap(\.items) }
     var left: Int { items.filter { !$0.have && !$0.onList }.count }
+    /// The weekly check's rows still to answer, by group (groups with none left drop out).
+    var openGroups: [UsualGroup] {
+        groups.compactMap { g in
+            let open = g.items.filter { !$0.have && !$0.onList }
+            return open.isEmpty ? nil : UsualGroup(title: g.title, holds: g.holds, items: open)
+        }
+    }
+
+    /// The rows answered this week: at home, or on the list.
+    var checked: [UsualItem] { items.filter { $0.have || $0.onList } }
+    var onListCount: Int { items.filter(\.onList).count }
+    var atHomeCount: Int { checked.count - onListCount }
     var notDue: [UsualItem] { rarely ?? [] }
 }
 
@@ -131,7 +164,7 @@ enum ShoppingPane: Hashable, CaseIterable {
     var label: String {
         switch self {
         case .list: "To buy"
-        case .usual: "Usual week"
+        case .usual: "Weekly check"
         }
     }
 }
@@ -182,10 +215,10 @@ final class Planner {
     private(set) var usual: UsualWeek?
     /// Every staple he keeps or is offered (GET /api/staples), for the staples editor.
     var staples: [Staple] = []
-    /// The items the last "Add all unticked" put on the list, while it can still be taken back.
-    private(set) var lastAdded: [Int]? { didSet { if lastAdded != nil { lastRarely = nil } } }
+    /// The last "Need the other N" or "Have the other N" in the weekly check, while it can still be taken back.
+    private(set) var lastBulk: BulkAnswer? { didSet { if lastBulk != nil { lastRarely = nil } } }
     /// The last "Rarely runs out" change, while it can still be taken back.
-    private(set) var lastRarely: RarelyChange? { didSet { if lastRarely != nil { lastAdded = nil } } }
+    private(set) var lastRarely: RarelyChange? { didSet { if lastRarely != nil { lastBulk = nil } } }
     private(set) var error: String?
     private(set) var loading = false
     @ObservationIgnored private let server: () -> URL?
@@ -274,7 +307,7 @@ final class Planner {
     }
 
     /// Puts every unticked item due this week on the list in one go (one server call, all or none). Its ids are kept
-    /// in `lastAdded` so it can be taken back.
+    /// in `lastBulk` so it can be taken back.
     func addAllUnticked() async {
         guard let api, let week = usual?.week else { return }
         struct Answer: Decodable { var added: [Int]; var usual: UsualWeek }
@@ -282,27 +315,45 @@ final class Planner {
         do {
             let answer = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: body)))
             usual = answer.usual
-            lastAdded = answer.added
+            lastBulk = .need(answer.added)
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was added.")
         }
     }
 
-    /// Takes back the last "Add all unticked" (items already checked off stay).
-    func undoAddAll() async {
-        guard let api, let ids = lastAdded else { return }
-        lastAdded = nil
-        struct Answer: Decodable { var usual: UsualWeek }
-        let body = try? JSONSerialization.data(withJSONObject: ["action": "undoAdd", "ids": ids] as [String: Any])
+    /// Ticks every item of the weekly check still open as at home, in one go (one server call, all or none), kept in
+    /// `lastBulk` so it can be taken back.
+    func haveAllUnticked() async {
+        guard let api, let week = usual?.week else { return }
+        struct Answer: Decodable { var ticked: Ticked; var usual: UsualWeek }
+        let body = try? JSONSerialization.data(withJSONObject: ["action": "haveAll", "week": week])
         do {
-            usual = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: body))).usual
+            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: body)))
+            usual = answer.usual
+            lastBulk = .have(answer.ticked, week: week)
         } catch {
-            lastAdded = ids
-            self.error = Failure.message(error, unreachable: "Can't reach the server, so the items are still on the list.")
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was ticked.")
         }
     }
 
-    func dismissAdded() { lastAdded = nil }
+    /// Takes back the last "Need the other N" (items already checked off stay) or "Have the other N".
+    func undoBulk() async {
+        guard let api, let last = lastBulk else { return }
+        lastBulk = nil
+        struct Answer: Decodable { var usual: UsualWeek }
+        let fields: [String: Any] = switch last {
+        case let .need(ids): ["action": "undoAdd", "ids": ids]
+        case let .have(t, week): ["action": "undoHave", "week": week, "ticked": ["ingredientIds": t.ingredientIds, "stapleIds": t.stapleIds]]
+        }
+        do {
+            usual = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: fields)))).usual
+        } catch {
+            lastBulk = last
+            self.error = Failure.message(error, unreachable: "Can't reach the server, so that wasn't taken back.")
+        }
+    }
+
+    func dismissBulk() { lastBulk = nil }
 
     /// Sends one change to the staples (Staples.swift says which), then reloads them and the usual week. False if refused.
     @discardableResult

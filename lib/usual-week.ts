@@ -6,7 +6,18 @@ import { getDb } from "./db.ts";
 import { addItem, aisleTitle, removeItem, type ShoppingItem } from "./shopping.ts";
 import { dayString, sundayOf } from "./prep-week.ts";
 import { compareAisles, guessSection } from "./sections.ts";
-import { addStapleToList, groupOrder, listStaples, setStapleCheckEvery, staplesHad, staplesLastChecked, staplesOnList, staplesRarelyFrom, type Staple } from "./staples.ts";
+import {
+  addStapleToList,
+  groupOrder,
+  listStaples,
+  setStapleCheckEvery,
+  setStapleHave,
+  staplesHad,
+  staplesLastChecked,
+  staplesOnList,
+  staplesRarelyFrom,
+  type Staple,
+} from "./staples.ts";
 import { getAisleContents } from "./store-map.ts";
 import { formatAmount, parseServing } from "./units.ts";
 import { getOnlyDay } from "./queries.ts";
@@ -231,6 +242,52 @@ export function addAllUnticked(week: string, { now = new Date(), lookUp = false 
       );
     db.exec("COMMIT");
     return added;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+// The ticks one "Have the rest" made, so it can be taken back.
+export type Ticked = { ingredientIds: number[]; stapleIds: number[] };
+
+// Ticks every item due this week that's neither ticked nor on the list as at home: the other half of a weekly check
+// where only what's needed was added. One transaction; week must be the week the caller was shown, as for Add all.
+export function haveAllUnticked(week: string, now = new Date()): Ticked {
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const usual = usualWeek(now);
+    if (usual.week !== week) throw new Error("The week has changed since this was shown: reload and try again.");
+    const left = usual.groups.flatMap((g) => g.items).filter((i) => !i.have && !i.onList);
+    const ticked: Ticked = { ingredientIds: [], stapleIds: [] };
+    for (const i of left) {
+      if (i.stapleId !== undefined) {
+        setStapleHave(week, i.stapleId, true);
+        ticked.stapleIds.push(i.stapleId);
+      } else {
+        setHave(week, i.ingredientId, true);
+        ticked.ingredientIds.push(i.ingredientId);
+      }
+    }
+    db.exec("COMMIT");
+    return ticked;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+// Takes back a "Have the rest": removes those ticks for that week. Returns how many were still there.
+export function undoHave(week: string, { ingredientIds, stapleIds }: Ticked): number {
+  const db = getDb();
+  const ing = db.prepare("DELETE FROM usual_have WHERE week = ? AND ingredient_id = ?");
+  const st = db.prepare("DELETE FROM staple_have WHERE week = ? AND staple_id = ?");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const n = ingredientIds.reduce((c, id) => c + Number(ing.run(week, id).changes), 0) + stapleIds.reduce((c, id) => c + Number(st.run(week, id).changes), 0);
+    db.exec("COMMIT");
+    return n;
   } catch (e) {
     db.exec("ROLLBACK");
     throw e;

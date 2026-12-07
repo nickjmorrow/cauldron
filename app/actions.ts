@@ -19,7 +19,7 @@ import { addStaple, parseStaple, removeStaple, setStapleCheckEvery, setStapleHav
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } from "../lib/supplements.ts";
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
-import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, undoAdded } from "../lib/usual-week.ts";
+import { RARELY_WEEKS, type Ticked, haveAllUnticked, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, undoAdded, undoHave } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
@@ -606,6 +606,23 @@ export async function addAllUsualAction(week: string): Promise<{ ids: number[] }
 
 export async function undoAddAllAction(ids: number[]) {
   undoAdded(ids.filter((id) => Number.isInteger(id) && id > 0));
+  refresh();
+}
+
+// "Have the rest": ticks every undecided item of the weekly check as at home, with what it ticked for Undo.
+export async function haveAllUsualAction(week: string): Promise<{ ticked: Ticked } | { error: string }> {
+  try {
+    const ticked = haveAllUnticked(week);
+    refresh();
+    return { ticked };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function undoHaveAllAction(week: string, ticked: Ticked) {
+  const ok = (ids: unknown) => (Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id) && id > 0) : []);
+  undoHave(week, { ingredientIds: ok(ticked?.ingredientIds), stapleIds: ok(ticked?.stapleIds) });
   refresh();
 }
 

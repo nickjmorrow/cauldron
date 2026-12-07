@@ -688,8 +688,9 @@ p.error { color: var(--bad); }
 .usual-week .shop-list li.usual-row + li { border-top: 1px solid var(--line); }
 .usual-week li.usual-row.done .shop-name { color: var(--faint); text-decoration: line-through; }
 /* The "Rarely runs out" switch at a row's end: outlined when off, filled with a tick when on. */
-button.rarely-toggle { flex: none; font-size: 13px; padding: 4px 9px; min-height: 34px; color: var(--muted); white-space: nowrap; }
-button.rarely-toggle[aria-pressed="true"] { background: var(--sun); border-color: var(--sun); color: var(--sun-ink); }
+button.rarely-toggle { flex: none; font-size: 12px; padding: 4px 6px; min-height: 34px; color: var(--faint); white-space: nowrap; border-color: transparent; background: none; }
+button.rarely-toggle:hover { color: var(--fg); background: none; border-color: transparent; }
+button.rarely-toggle[aria-pressed="true"] { color: var(--sun); }
 .rarely-undo { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; gap: 12px; align-items: center;
   margin: 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
 .usual-week li.usual-row.proposed { background: var(--proposed); }
@@ -722,3 +723,15 @@ input.box:checked { background: var(--good) url("data:image/svg+xml,%3Csvg xmlns
 .fold-card[open] > summary::after { transform: rotate(90deg); }
 .fold-card > summary:hover { background: var(--raised); }
 .fold-card[open] > summary { margin-bottom: 12px; }
+
+/* Shopping: the To buy | Weekly check switch, and the weekly check's pinned bar and rows. */
+.shop-switch { display: flex; gap: 4px; padding: 4px; margin: 4px 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); width: fit-content; }
+.shop-switch a { padding: 6px 16px; border-radius: 999px; color: var(--muted); text-decoration: none; }
+.shop-switch a[aria-current="page"] { background: var(--raised); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--sun); }
+.check-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.check-bar p { margin: 0; flex: 1 1 260px; }
+.check-bar.finished { padding: 14px 16px; border: 1px solid var(--sun); border-radius: 12px; }
+a.button.primary { background: var(--sun); color: var(--sun-ink); border-color: var(--sun); font-weight: 600; }
+.usual-week .shop-list li.usual-row.checked { min-height: 40px; padding: 6px 12px; gap: 10px; }
+.usual-week li.usual-row.checked .shop-name { flex: 1; color: var(--muted); }
+.staples-fold h3 { margin: 16px 0 6px; font-size: 15px; }

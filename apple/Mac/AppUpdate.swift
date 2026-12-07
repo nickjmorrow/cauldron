@@ -199,7 +199,7 @@ final class Resume: Codable {
     var shoppingScrollY: Double = 0
     var showDone = false
     var showRarely = false
-    var showSuggested = false
+    var showChecked = false
     var webURL: String?
     var webScrollY: Double = 0
     var at = Date()

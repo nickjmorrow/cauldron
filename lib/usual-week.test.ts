@@ -9,9 +9,21 @@ const { getDb, migrateShoppingMealIds } = await import("./db.ts");
 const { parseComponent, saveComponent } = await import("./components.ts");
 const { getOnlyDay } = await import("./queries.ts");
 const { addItem, getItem, removeItem, updateItem } = await import("./shopping.ts");
-const { addAllUnticked, itemSource, parseHave, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, undoAdded, usualWeek, weeklyIngredients } = await import(
-  "./usual-week.ts"
-);
+const {
+  addAllUnticked,
+  haveAllUnticked,
+  itemSource,
+  parseHave,
+  parseShopping,
+  setCheckEvery,
+  setHave,
+  setItemRarely,
+  setShopping,
+  undoAdded,
+  undoHave,
+  usualWeek,
+  weeklyIngredients,
+} = await import("./usual-week.ts");
 const { timesByMeal } = await import("./week.ts");
 
 test.after(() => {
@@ -231,4 +243,25 @@ test("add all puts every unticked item on the list once, in one go, and can be t
   const again = addAllUnticked(before.week, { now: later });
   updateItem(again[0].id, { done: true });
   assert.equal(undoAdded(again.map((i) => i.id)), again.length - 1);
+});
+
+test("have the rest ticks every undecided item as at home, once, and can be taken back", () => {
+  const later = new Date(2027, 2, 10);
+  const before = usualWeek(later);
+  const undecided = before.groups.flatMap((g) => g.items).filter((i) => !i.have && !i.onList);
+  assert.ok(undecided.length >= 2);
+  const needed = addItem({ name: undecided[0].name, qty: undecided[0].amount, ingredientId: undecided[0].ingredientId }, { now: later });
+  const ticked = haveAllUnticked(before.week, later);
+  assert.equal(ticked.ingredientIds.length + ticked.stapleIds.length, undecided.length - 1, "what's on the list isn't ticked");
+  const after = usualWeek(later).groups.flatMap((g) => g.items);
+  assert.ok(
+    after.every((i) => i.have || i.onList),
+    "nothing left to decide",
+  );
+  assert.equal(usualWeek(later).toAdd, 0);
+  assert.deepEqual(haveAllUnticked(before.week, later), { ingredientIds: [], stapleIds: [] }, "a second press ticks nothing");
+  assert.throws(() => haveAllUnticked("2027-01-03", later), /week has changed/);
+  assert.equal(undoHave(before.week, ticked), undecided.length - 1);
+  assert.equal(usualWeek(later).toAdd, undecided.length - 1);
+  removeItem(needed.id);
 });

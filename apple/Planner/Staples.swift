@@ -84,7 +84,7 @@ struct SettleSuggestions: View {
     }
 }
 
-/// The staples he keeps, by group: tap one to change it, swipe (or right-click) to remove it, + to add one.
+/// The staples he keeps, by group, under any suggested ones to keep or drop: tap one to change it, swipe (or right-click) to remove it, + to add one.
 struct StaplesSheet: View {
     var planner: Planner
     @Environment(\.dismiss) private var dismiss
@@ -99,6 +99,7 @@ struct StaplesSheet: View {
     }
 
     private var kept: [Staple] { planner.staples.filter { $0.status == "kept" } }
+    private var suggested: [Staple] { planner.staples.filter { $0.status == "suggested" } }
     private var groups: [String] {
         let used = Set(kept.map(\.group))
         return Staple.groups.filter(used.contains) + used.subtracting(Staple.groups).sorted()
@@ -107,6 +108,25 @@ struct StaplesSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if !suggested.isEmpty {
+                    Section {
+                        ForEach(suggested) { staple in
+                            SuggestedStapleRow(staple: staple) {
+                                Task { await planner.setStapleStatus(staple.id, "kept") }
+                            } onDrop: {
+                                Task { await planner.setStapleStatus(staple.id, "dropped") }
+                            }
+                            .listRowBackground(ThemeColor.card.view)
+                        }
+                        SettleSuggestions(count: suggested.count, planner: planner)
+                            .listRowBackground(Color.clear)
+                    } header: {
+                        SectionLabel("Suggested").textCase(nil)
+                    } footer: {
+                        Text("Things a well-stocked kitchen keeps that your usual meals don't cover. Nothing here counts until you keep it.")
+                            .textRole(.footnote).foregroundStyle(ThemeColor.dim)
+                    }
+                }
                 if kept.isEmpty {
                     EmptyState("No staples yet", systemImage: "cabinet",
                                message: "Add things you always keep in the house that your usual meals don't account for.")
