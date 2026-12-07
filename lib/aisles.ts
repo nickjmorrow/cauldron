@@ -7,6 +7,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { productPhotosEnabled, queueProductPhoto } from "./product-photos.ts";
+import { outsideUndo } from "./undo.ts";
 import { SECTIONS } from "./sections.ts";
 import { storeMapText } from "./store-map.ts";
 import { addStapleToList } from "./staples.ts";
@@ -130,7 +131,10 @@ export function addStapleAndLookUp(id: number): ShoppingItem {
 }
 
 function followUp(item: ShoppingItem): ShoppingItem {
-  if (item.looking) void lookUp(item.id, item.name);
-  if (!item.photo && productPhotosEnabled()) void queueProductPhoto(item.id, item.name);
+  // Not part of the change that added it, so undo doesn't wait for or count them.
+  outsideUndo(() => {
+    if (item.looking) void lookUp(item.id, item.name);
+    if (!item.photo && productPhotosEnabled()) void queueProductPhoto(item.id, item.name);
+  });
   return item;
 }

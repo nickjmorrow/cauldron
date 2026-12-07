@@ -85,14 +85,18 @@ final class Store {
 
     // MARK: Changes (shown at once, then sent)
 
-    func setDone(_ id: Int, _ done: Bool) {
+    // Each returns the key its change is recorded under on the server, so it can be undone (Undo.swift).
+
+    @discardableResult
+    func setDone(_ id: Int, _ done: Bool) -> String? {
         list.update(id) { $0.done = done }
-        submit(.patch(id, ["done": done]))
+        return submit(Write.patch(id, ["done": done]).undoable())
     }
 
-    func setReasons(_ id: Int, _ reasons: [String]) {
+    @discardableResult
+    func setReasons(_ id: Int, _ reasons: [String]) -> String? {
         list.update(id) { $0.meals = reasons }
-        submit(.patch(id, ["meals": reasons]))
+        return submit(Write.patch(id, ["meals": reasons]).undoable())
     }
 
     /// Switches a reason's items off for this trip, or back on. Shared with every other client through the server.
@@ -103,30 +107,31 @@ final class Store {
         submit(.setHidden(hidden))
     }
 
-    func delete(_ id: Int) {
+    @discardableResult
+    func delete(_ id: Int) -> String? {
         list.remove(id)
-        submit(.delete(id))
+        return submit(Write.delete(id).undoable())
     }
 
-    func add(name: String, aisle: String, reasons: [String]) {
-        submit(.add(name: name, aisle: aisle, meals: reasons))
+    @discardableResult
+    func add(name: String, aisle: String, reasons: [String]) -> String? {
+        submit(Write.add(name: name, aisle: aisle, meals: reasons).undoable())
     }
 
-    /// Puts a deleted item back with the same details (it gets a new id).
-    func restore(_ item: Item) {
-        submit(.restore(item))
-    }
-
-    func clearDone() {
+    @discardableResult
+    func clearDone() -> String? {
         list.done.removeAll { $0.done }
-        submit(.clearDone)
+        return submit(Write.clearDone.undoable())
     }
 
-    private func submit(_ write: Write) {
+    /// Queues a change (or an undo of one) to send, in order, as soon as the server can be reached.
+    @discardableResult
+    func submit(_ write: Write) -> String? {
         pending.append(write)
         savePending()
         onChange(list, updated ?? .now)
         Task { await sync() }
+        return write.undo
     }
 
     // MARK: Sync

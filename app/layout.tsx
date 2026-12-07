@@ -2,6 +2,7 @@ import "./globals.css";
 import Link from "next/link";
 import { pendingCount } from "../lib/queries.ts";
 import { Nav } from "./ui.tsx";
+import { UndoKeys } from "./undo-keys.tsx";
 
 export const metadata = { title: "Cauldron" };
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Nav pending={pending} />
         </header>
         <main>{children}</main>
+        <UndoKeys />
       </body>
     </html>
   );

@@ -81,14 +81,14 @@ struct CheckBar: View {
                 }
                 Spacer(minLength: Space.s)
                 if planner.lastBulk != nil {
-                    Button("Undo") { Task { await planner.undoBulk(); await afterward() } }
+                    Button("Undo") { planner.undoBulk(); Task { try? await Task.sleep(for: .seconds(1)); await afterward() } }
                         .buttonStyle(.secondary(fills: false))
                 }
                 Button("See the list", action: seeList).buttonStyle(.primary(compact: true))
             }
         } else if let last = planner.lastBulk {
             UndoToast("\(last.message) · Undo", systemImage: "arrow.uturn.backward") {
-                Task { await planner.undoBulk(); await afterward() }
+                planner.undoBulk(); Task { try? await Task.sleep(for: .seconds(1)); await afterward() }
             } onDismiss: { planner.dismissBulk() }
         } else {
             ViewThatFits(in: .horizontal) {

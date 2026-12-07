@@ -1,6 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { UNDO_COOKIE, currentUndoKey, latest, undo, undoable } from "../lib/undo.ts";
 import { getDb } from "../lib/db.ts";
 import { GOALS, parseProfile, planTargets } from "../lib/calculators.ts";
 import { createVersion, getOnlyDay, namePart, rejectVersion, saveGoalTargets } from "../lib/queries.ts";
@@ -27,22 +29,41 @@ import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scale
 const TABLES = { ingredient: "ingredients", meal: "meals", version: "day_versions" } as const;
 type Kind = keyof typeof TABLES;
 const refresh = () => revalidatePath("/", "layout");
+
+// Runs an action as one undoable step, named after this browser (a cookie set by app/undo-keys.tsx).
+function journaled<A extends unknown[], R>(action: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return async (...args: A) => {
+    const client = (await cookies()).get(UNDO_COOKIE)?.value ?? "";
+    return (await undoable({ client }, () => action(...args))).value;
+  };
+}
+
+// ⌘Z and ⇧⌘Z on the web, and the Undo button of a note: takes back this browser's latest change (or the one named),
+// or makes it again. Says what it undid, or why it couldn't.
+export async function undoAction(key: string | null, redo = false): Promise<{ label: string } | { error: string }> {
+  const client = (await cookies()).get(UNDO_COOKIE)?.value ?? "";
+  const target = key ?? latest(client, redo);
+  if (!target) return { error: redo ? "Nothing to redo." : "Nothing to undo." };
+  const result = undo(target, redo);
+  refresh();
+  return "error" in result ? { error: result.error } : { label: result.label };
+}
 const int = (f: FormData, k: string) => Number(f.get(k));
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
-export async function approve(kind: Kind, id: number) {
+async function approve_(kind: Kind, id: number) {
   getDb().prepare(`UPDATE ${TABLES[kind]} SET status = 'approved' WHERE id = ?`).run(id);
   refresh();
 }
 
 // Only proposals can be rejected; approved things are removed from their own pages.
-export async function reject(kind: Kind, id: number) {
+async function reject_(kind: Kind, id: number) {
   if (kind === "version") rejectVersion(id);
   else getDb().prepare(`DELETE FROM ${TABLES[kind]} WHERE id = ? AND status = 'proposed'`).run(id);
   refresh();
 }
 
-export async function approveAll() {
+async function approveAll_() {
   const db = getDb();
   // Order matters: meals need approved ingredients to show real totals.
   for (const t of ["ingredients", "meals", "day_versions"]) db.prepare(`UPDATE ${t} SET status = 'approved' WHERE status = 'proposed'`).run();
@@ -62,17 +83,17 @@ async function generate(fn: (request: string) => Promise<{ added: string[]; skip
     return { message: `Failed: ${(e as Error).message}` };
   }
 }
-export async function generateIngredients(_: GenerateState, f: FormData) {
+async function generateIngredients_(_: GenerateState, f: FormData) {
   return generate(proposeIngredients, f);
 }
-export async function generateMeal(_: GenerateState, f: FormData) {
+async function generateMeal_(_: GenerateState, f: FormData) {
   return generate(proposeMeal, f);
 }
-export async function generateLikes(_: GenerateState, f: FormData) {
+async function generateLikes_(_: GenerateState, f: FormData) {
   return generate(proposeLikes, f);
 }
 
-export async function deleteIngredient(id: number) {
+async function deleteIngredient_(id: number) {
   const db = getDb();
   if (db.prepare("SELECT 1 FROM meal_items WHERE ingredient_id = ?").get(id)) return; // still used by a meal
   if (db.prepare("SELECT 1 FROM component_ingredients WHERE ingredient_id = ?").get(id)) return; // or by something made ahead
@@ -81,7 +102,7 @@ export async function deleteIngredient(id: number) {
 }
 
 // Files an ingredient under a category, an area of the store, or both; whichever is left empty stays as it is.
-export async function placeIngredient(f: FormData) {
+async function placeIngredient_(f: FormData) {
   const category = str(f, "category"),
     area = cleanAisle(str(f, "area"));
   const areas = [...Object.keys(getAisleContents()), ...SECTIONS, HOMEMADE];
@@ -91,13 +112,13 @@ export async function placeIngredient(f: FormData) {
 }
 
 // Meals
-export async function setMealOccasional(id: number, occasional: boolean) {
+async function setMealOccasional_(id: number, occasional: boolean) {
   getDb()
     .prepare("UPDATE meals SET occasional = ? WHERE id = ?")
     .run(occasional ? 1 : 0, id);
   refresh();
 }
-export async function createMeal(f: FormData) {
+async function createMeal_(f: FormData) {
   const name = str(f, "name");
   if (name) {
     getDb()
@@ -106,17 +127,17 @@ export async function createMeal(f: FormData) {
   }
   refresh();
 }
-export async function setMealItem(f: FormData) {
+async function setMealItem_(f: FormData) {
   const qty = Number(f.get("qty"));
   if (!(qty > 0)) return;
   getDb().prepare("INSERT OR REPLACE INTO meal_items (meal_id, ingredient_id, qty) VALUES (?, ?, ?)").run(int(f, "meal"), int(f, "ingredient"), qty);
   refresh();
 }
-export async function removeMealItem(mealId: number, ingredientId: number) {
+async function removeMealItem_(mealId: number, ingredientId: number) {
   getDb().prepare("DELETE FROM meal_items WHERE meal_id = ? AND ingredient_id = ?").run(mealId, ingredientId);
   refresh();
 }
-export async function deleteMeal(id: number) {
+async function deleteMeal_(id: number) {
   const db = getDb();
   if (db.prepare("SELECT 1 FROM slot_options WHERE meal_id = ?").get(id)) return; // still used by a day
   db.prepare("DELETE FROM meals WHERE id = ?").run(id);
@@ -139,7 +160,7 @@ function change(f: FormData, run: (versionId: number) => void) {
 const backTo = (goal: string, extra: string) => `/days/${getOnlyDay().id}?goal=${goal}&${extra}`;
 
 // Ask for a fix: focused on one nutrient when the form names one, otherwise for everything. It waits on Review.
-export async function proposeFix(f: FormData) {
+async function proposeFix_(f: FormData) {
   const { goal } = parseVersionKey({ goal: str(f, "goal") });
   const nutrient = NUTRIENTS.find((n) => n.key === str(f, "nutrient"))?.key;
   const id = createFixProposal(createVersion(getOnlyDay().id, goal), nutrient ? [nutrient] : null);
@@ -148,7 +169,7 @@ export async function proposeFix(f: FormData) {
 }
 
 // Refit every other version, starting from this one's changes.
-export async function proposeForAll(f: FormData) {
+async function proposeForAll_(f: FormData) {
   const { goal } = parseVersionKey({ goal: str(f, "goal") });
   const ids = createMatchAllProposals(createVersion(getOnlyDay().id, goal));
   refresh();
@@ -156,24 +177,24 @@ export async function proposeForAll(f: FormData) {
 }
 
 // One suggestion per version that can be improved, from the base day and your liked foods.
-export async function proposeAllVersions() {
+async function proposeAllVersions_() {
   const ids = createFixAllProposals();
   refresh();
   redirect(ids.length ? "/review" : `/days/${getOnlyDay().id}?view=base&notice=nochange`);
 }
 
-export async function acceptSuggestion(id: number) {
+async function acceptSuggestion_(id: number) {
   const error = acceptProposal(id);
   refresh();
   redirect(error ? `/review?error=${encodeURIComponent(error)}` : "/review");
 }
-export async function dismissSuggestion(id: number) {
+async function dismissSuggestion_(id: number) {
   dismissProposal(id);
   refresh();
 }
 
 // The Targets page form: a checkbox and an optional limit per nutrient.
-export async function saveTolerance(f: FormData) {
+async function saveTolerance_(f: FormData) {
   const key = NUTRIENTS.find((n) => n.key === str(f, "nutrient"))?.key;
   const upTo = str(f, "upTo") === "" ? null : Number(f.get("upTo"));
   const error = !key ? "That nutrient isn't known." : upTo !== null && !Number.isFinite(upTo) ? "The limit must be a number." : setTolerance(key, f.get("ok") === "on", upTo);
@@ -182,39 +203,39 @@ export async function saveTolerance(f: FormData) {
 }
 
 // Foods you like, per meal. The form names the meal by its slot name.
-export async function likeFoodAction(f: FormData) {
+async function likeFoodAction_(f: FormData) {
   const error = likeFood(int(f, "ingredient"), str(f, "slot"));
   refresh();
   if (error) redirect(`/days/${getOnlyDay().id}?view=base&error=${encodeURIComponent(error)}`);
 }
-export async function unlikeFoodAction(ingredientId: number, slotName: string) {
+async function unlikeFoodAction_(ingredientId: number, slotName: string) {
   unlikeFood(ingredientId, slotName);
   refresh();
 }
-export async function approveLikeAction(ingredientId: number, slotName: string) {
+async function approveLikeAction_(ingredientId: number, slotName: string) {
   approveLike(ingredientId, slotName);
   refresh();
 }
-export async function rejectLikeAction(ingredientId: number, slotName: string) {
+async function rejectLikeAction_(ingredientId: number, slotName: string) {
   rejectLike(ingredientId, slotName);
   refresh();
 }
 
-export async function removeFromVersion(f: FormData) {
+async function removeFromVersion_(f: FormData) {
   change(f, (v) => removeMeal(v, int(f, "option")));
 }
-export async function restoreToVersion(f: FormData) {
+async function restoreToVersion_(f: FormData) {
   change(f, (v) => restoreMeal(v, int(f, "option")));
 }
-export async function scaleInVersion(f: FormData) {
+async function scaleInVersion_(f: FormData) {
   change(f, (v) => scaleMeal(v, int(f, "option"), Number(f.get("factor"))));
 }
-export async function resetVersionToBase(f: FormData) {
+async function resetVersionToBase_(f: FormData) {
   change(f, (v) => resetVersion(v));
 }
 
 // The food field is "i:<ingredient id>" or "m:<meal id>".
-export async function addFoodToVersion(f: FormData) {
+async function addFoodToVersion_(f: FormData) {
   change(f, (v) => {
     const [type, id] = str(f, "food").split(":");
     if (!id || (type !== "i" && type !== "m")) throw new Error("Choose a food to add.");
@@ -222,7 +243,7 @@ export async function addFoodToVersion(f: FormData) {
   });
 }
 // A blank amount is refused rather than read as zero, which would remove the food; the remove button does that.
-export async function setAddedFoodQty(f: FormData) {
+async function setAddedFoodQty_(f: FormData) {
   change(f, () => {
     if (str(f, "qty") === "") throw new Error("Enter an amount, or use remove to take the food out.");
     const qty = Number(f.get("qty"));
@@ -230,23 +251,23 @@ export async function setAddedFoodQty(f: FormData) {
     setAddedQty(int(f, "adjustment"), qty);
   });
 }
-export async function removeAddedFood(f: FormData) {
+async function removeAddedFood_(f: FormData) {
   change(f, () => removeAdjustment(int(f, "adjustment")));
 }
 
-export async function addSlot(f: FormData) {
+async function addSlot_(f: FormData) {
   const db = getDb();
   const day = getOnlyDay().id;
   const pos = (db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS p FROM day_slots WHERE day_id = ?").get(day) as { p: number }).p;
   if (str(f, "name")) db.prepare("INSERT INTO day_slots (day_id, name, position) VALUES (?, ?, ?)").run(day, str(f, "name"), pos);
   refresh();
 }
-export async function removeSlot(id: number) {
+async function removeSlot_(id: number) {
   getDb().prepare("DELETE FROM day_slots WHERE id = ?").run(id);
   refresh();
 }
 // part "new" starts another thing eaten in the same slot; a number adds a variation to that part.
-export async function addOption(f: FormData) {
+async function addOption_(f: FormData) {
   const db = getDb();
   const slot = int(f, "slot");
   const requested = str(f, "part");
@@ -256,7 +277,7 @@ export async function addOption(f: FormData) {
   db.prepare("INSERT OR IGNORE INTO slot_options (slot_id, meal_id, is_planned, part) VALUES (?, ?, ?, ?)").run(slot, int(f, "meal"), first ? 1 : 0, part);
   refresh();
 }
-export async function removeOption(id: number) {
+async function removeOption_(id: number) {
   const db = getDb();
   const opt = db.prepare("SELECT slot_id, part, is_planned FROM slot_options WHERE id = ?").get(id) as { slot_id: number; part: number; is_planned: number } | undefined;
   if (!opt) return;
@@ -269,7 +290,7 @@ export async function removeOption(id: number) {
   refresh();
 }
 // What a part of a slot is called ("Sauce"), shown where the day's meals are listed.
-export async function renamePart(slotId: number, part: number, name: string): Promise<string | void> {
+async function renamePart_(slotId: number, part: number, name: string): Promise<string | void> {
   namePart(slotId, part, name);
   refresh();
 }
@@ -282,20 +303,20 @@ function renameUnique(table: "meals" | "ingredients", noun: string, id: number, 
   db.prepare(`UPDATE ${table} SET name = ? WHERE id = ?`).run(trimmed, id);
   refresh();
 }
-export async function renameMeal(id: number, name: string) {
+async function renameMeal_(id: number, name: string) {
   return renameUnique("meals", "meal", id, name);
 }
-export async function setIngredientShopping(id: number, f: FormData): Promise<void> {
+async function setIngredientShopping_(id: number, f: FormData): Promise<void> {
   const parsed = parseShopping({ shopName: f.get("shopName"), rawPerCooked: f.get("rawPerCooked"), bought: f.get("bought") === "on" });
   if ("error" in parsed) throw new Error(parsed.error);
   setShopping(id, parsed);
   refresh();
 }
-export async function renameIngredient(id: number, name: string) {
+async function renameIngredient_(id: number, name: string) {
   return renameUnique("ingredients", "ingredient", id, name);
 }
 // Slot names may repeat across days, so any non-empty name works.
-export async function renameSlot(id: number, name: string): Promise<string | void> {
+async function renameSlot_(id: number, name: string): Promise<string | void> {
   const trimmed = name.trim();
   if (!trimmed) return "A slot needs a name.";
   const db = getDb();
@@ -304,7 +325,7 @@ export async function renameSlot(id: number, name: string): Promise<string | voi
   if (before) renameLikedSlot(before.name, trimmed);
   refresh();
 }
-export async function moveSlot(slotId: number, by: number) {
+async function moveSlot_(slotId: number, by: number) {
   const db = getDb();
   const slot = db.prepare("SELECT day_id FROM day_slots WHERE id = ?").get(slotId) as { day_id: number } | undefined;
   if (!slot) return;
@@ -319,48 +340,48 @@ export async function moveSlot(slotId: number, by: number) {
 }
 // ids in the order they should appear
 // Kitchen
-export async function addLocation(f: FormData) {
+async function addLocation_(f: FormData) {
   if (str(f, "name")) {
     getDb().prepare("INSERT INTO locations (parent_id, name, position) VALUES (NULL, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM locations))").run(str(f, "name"));
   }
   refresh();
 }
-export async function renameLocation(id: number, name: string) {
+async function renameLocation_(id: number, name: string) {
   const trimmed = name.trim();
   if (trimmed) getDb().prepare("UPDATE locations SET name = ? WHERE id = ?").run(trimmed, id);
   refresh();
 }
 // ids in the order they should appear
-export async function reorderLocations(ids: number[]) {
+async function reorderLocations_(ids: number[]) {
   const set = getDb().prepare("UPDATE locations SET position = ? WHERE id = ?");
   ids.forEach((id, index) => set.run(index, id));
   refresh();
 }
-export async function deleteLocation(id: number) {
+async function deleteLocation_(id: number) {
   getDb().prepare("DELETE FROM locations WHERE id = ?").run(id);
   refresh();
 }
-export async function assignIngredient(f: FormData) {
+async function assignIngredient_(f: FormData) {
   // Placing something by hand also approves it if the AI had already proposed that spot.
   getDb()
     .prepare("INSERT INTO ingredient_locations (ingredient_id, location_id, status) VALUES (?, ?, 'approved') ON CONFLICT DO UPDATE SET status = 'approved'")
     .run(int(f, "ingredient"), int(f, "location"));
   refresh();
 }
-export async function approvePlacement(ingredientId: number, locationId: number) {
+async function approvePlacement_(ingredientId: number, locationId: number) {
   getDb().prepare("UPDATE ingredient_locations SET status = 'approved' WHERE ingredient_id = ? AND location_id = ?").run(ingredientId, locationId);
   refresh();
 }
-export async function approveAllPlacements() {
+async function approveAllPlacements_() {
   getDb().prepare("UPDATE ingredient_locations SET status = 'approved' WHERE status = 'proposed'").run();
   refresh();
 }
-export async function rejectAllPlacements() {
+async function rejectAllPlacements_() {
   getDb().prepare("DELETE FROM ingredient_locations WHERE status = 'proposed'").run();
   refresh();
 }
 
-export async function placeIngredients(): Promise<GenerateState> {
+async function placeIngredients_(): Promise<GenerateState> {
   try {
     const r = await proposePlacements([getOnlyDay().id]);
     refresh();
@@ -373,7 +394,7 @@ export async function placeIngredients(): Promise<GenerateState> {
     return { message: `Failed: ${(e as Error).message}` };
   }
 }
-export async function unassignIngredient(ingredientId: number, locationId: number) {
+async function unassignIngredient_(ingredientId: number, locationId: number) {
   getDb().prepare("DELETE FROM ingredient_locations WHERE ingredient_id = ? AND location_id = ?").run(ingredientId, locationId);
   refresh();
 }
@@ -381,7 +402,7 @@ export async function unassignIngredient(ingredientId: number, locationId: numbe
 // Targets: the calculators' profile, and the calories and macros it sets for every goal.
 export type ProfileState = { message: string } | null;
 
-export async function saveProfile(_: ProfileState, form: FormData): Promise<ProfileState> {
+async function saveProfile_(_: ProfileState, form: FormData): Promise<ProfileState> {
   const parsed = parseProfile(form);
   if ("error" in parsed) return { message: parsed.error };
   const p = parsed.profile;
@@ -402,7 +423,7 @@ export async function saveProfile(_: ProfileState, form: FormData): Promise<Prof
   return null;
 }
 
-export async function addShoppingItem(f: FormData) {
+async function addShoppingItem_(f: FormData) {
   const change = parseChange({ name: str(f, "name"), qty: str(f, "qty"), aisle: str(f, "aisle"), meals: pickedReasons(f) }, { needsName: true });
   if ("error" in change) return; // the name field is required, so only a blank name gets here
   addAndLookUp({ ...change, name: change.name! });
@@ -410,14 +431,14 @@ export async function addShoppingItem(f: FormData) {
 }
 
 // Server actions can be called with anything, so the change is checked like any other outside input.
-export async function changeShoppingItem(id: number, input: ItemChange) {
+async function changeShoppingItem_(id: number, input: ItemChange) {
   const change = parseChange(input, { needsName: false });
   if ("error" in change) return;
   updateItem(id, change);
   refresh();
 }
 
-export async function setShoppingAisle(id: number, f: FormData) {
+async function setShoppingAisle_(id: number, f: FormData) {
   const change = parseChange({ aisle: str(f, "aisle") }, { needsName: false });
   if ("error" in change) return;
   updateItem(id, change);
@@ -427,18 +448,18 @@ export async function setShoppingAisle(id: number, f: FormData) {
 // The reason picker: the ticked reasons plus any new ones typed in ("Stuffing, Roast chicken" is two reasons).
 const pickedReasons = (f: FormData) => [...f.getAll("meals").map(String), ...str(f, "newMeals").split(",")].map((m) => m.trim()).filter(Boolean);
 
-export async function removeShoppingItem(id: number) {
+async function removeShoppingItem_(id: number) {
   removeItem(id);
   refresh();
 }
 
-export async function clearShoppingDone() {
+async function clearShoppingDone_() {
   clearDone();
   refresh();
 }
 
 // A reason chip above the list: switches that reason's items off for this trip, or back on.
-export async function toggleShoppingReason(reason: string) {
+async function toggleShoppingReason_(reason: string) {
   const hidden = getHidden();
   setHidden(hidden.includes(reason) ? hidden.filter((h) => h !== reason) : [...hidden, reason]);
   refresh();
@@ -446,7 +467,7 @@ export async function toggleShoppingReason(reason: string) {
 
 // Recipes
 // The meal's page sends its whole recipe: lines with no text and sections with no title are dropped (that's how they're removed).
-export async function saveRecipeForm(id: number, f: FormData) {
+async function saveRecipeForm_(id: number, f: FormData) {
   const all = (key: string) => f.getAll(key).map(String);
   const texts = all("ingredientText"),
     buys = all("ingredientBuy"),
@@ -478,7 +499,7 @@ export async function saveRecipeForm(id: number, f: FormData) {
 }
 
 // The Supplements page form. A nutrient left empty adds nothing.
-export async function saveSupplementForm(id: number | null, f: FormData) {
+async function saveSupplementForm_(id: number | null, f: FormData) {
   const nutrients = Object.fromEntries(NUTRIENTS.flatMap((n) => (str(f, `n:${n.key}`) === "" ? [] : [[n.key, Number(f.get(`n:${n.key}`))]])));
   const supplement = parseSupplement({
     name: str(f, "name"),
@@ -506,20 +527,20 @@ export async function saveSupplementForm(id: number | null, f: FormData) {
 }
 
 // A change made in the list itself. Returns what was wrong, if anything.
-export async function changeSupplementInPlace(id: number, change: Record<string, unknown>): Promise<string | void> {
+async function changeSupplementInPlace_(id: number, change: Record<string, unknown>): Promise<string | void> {
   const result = changeSupplement(id, change);
   if ("error" in result) return result.error;
   refresh();
 }
 
-export async function deleteSupplement(id: number) {
+async function deleteSupplement_(id: number) {
   removeSupplement(id);
   refresh();
   redirect("/supplements");
 }
 
 // Ticks a task of the week's prep, or takes the tick back.
-export async function tickPrep(week: string, key: string, done: boolean): Promise<string | void> {
+async function tickPrep_(week: string, key: string, done: boolean): Promise<string | void> {
   try {
     setPrepDone(week, key, done);
   } catch (e) {
@@ -531,7 +552,7 @@ export async function tickPrep(week: string, key: string, done: boolean): Promis
 
 // The component form on the Prep page: its fields, then one row per ingredient line and per meal it's in. Rows left
 // empty are dropped. A component without an id is new.
-export async function saveComponentForm(f: FormData) {
+async function saveComponentForm_(f: FormData) {
   const optional = (k: string) => (str(f, k) === "" ? null : Number(f.get(k)));
   const ids = f.getAll("ingredientId").map(String),
     qtys = f.getAll("ingredientQty").map(String);
@@ -567,14 +588,14 @@ export async function saveComponentForm(f: FormData) {
   redirect(error ? `/prep?${new URLSearchParams({ error, ...(id ? { edit: String(id) } : {}) })}#edit` : "/prep");
 }
 
-export async function removeComponentAction(id: number) {
+async function removeComponentAction_(id: number) {
   removeComponent(id);
   refresh();
   redirect("/prep");
 }
 
 // How many times a week an option of the base day is eaten; empty gives it back an equal share of its part.
-export async function setTimesAction(optionId: number, f: FormData) {
+async function setTimesAction_(optionId: number, f: FormData) {
   const text = str(f, "times");
   const times = text === "" ? null : Number(text);
   if (times !== null && !Number.isFinite(times)) return;
@@ -587,18 +608,18 @@ export async function setTimesAction(optionId: number, f: FormData) {
 }
 
 // The usual week on the shopping page: tick an ingredient as at home, or put it on the list for its meals.
-export async function setHaveAction(week: string, ingredientId: number, have: boolean) {
+async function setHaveAction_(week: string, ingredientId: number, have: boolean) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
   setHave(week, ingredientId, have);
   refresh();
 }
 
 // "Add all unticked": every unticked item due this week, in one go. Returns the new items' ids for Undo, or what went wrong.
-export async function addAllUsualAction(week: string): Promise<{ ids: number[] } | { error: string }> {
+async function addAllUsualAction_(week: string): Promise<{ ids: number[]; undo: string | null } | { error: string }> {
   try {
     const ids = addAllAndLookUp(week).map((i) => i.id);
     refresh();
-    return { ids };
+    return { ids, undo: currentUndoKey() };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -610,11 +631,11 @@ export async function undoAddAllAction(ids: number[]) {
 }
 
 // "Have the rest": ticks every undecided item of the weekly check as at home, with what it ticked for Undo.
-export async function haveAllUsualAction(week: string): Promise<{ ticked: Ticked } | { error: string }> {
+async function haveAllUsualAction_(week: string): Promise<{ ticked: Ticked; undo: string | null } | { error: string }> {
   try {
     const ticked = haveAllUnticked(week);
     refresh();
-    return { ticked };
+    return { ticked, undo: currentUndoKey() };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -627,16 +648,17 @@ export async function undoHaveAllAction(week: string, ticked: Ticked) {
 }
 
 // "Rarely runs out": checked every RARELY_WEEKS weeks instead of every week, or back to every week.
-export async function setRarelyAction(ingredientId: number, rarely: boolean) {
+async function setRarelyAction_(ingredientId: number, rarely: boolean) {
   try {
     setCheckEvery(ingredientId, rarely ? RARELY_WEEKS : 1);
   } catch {
     return;
   }
   refresh();
+  return currentUndoKey();
 }
 
-export async function addUsualToList(ingredientId: number, name: string, qty: string, mealIds: number[]) {
+async function addUsualToList_(ingredientId: number, name: string, qty: string, mealIds: number[]) {
   const change = parseChange({ name, qty, mealIds, ingredientId }, { needsName: true });
   if ("error" in change) return;
   addAndLookUp({ ...change, name: change.name! });
@@ -644,7 +666,7 @@ export async function addUsualToList(ingredientId: number, name: string, qty: st
 }
 
 // Staples (lib/staples.ts) on the shopping page's usual week: tick, add, "rarely runs out", and keeping the list.
-export async function setStapleHaveAction(week: string, id: number, have: boolean) {
+async function setStapleHaveAction_(week: string, id: number, have: boolean) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
   try {
     setStapleHave(week, id, have);
@@ -654,7 +676,7 @@ export async function setStapleHaveAction(week: string, id: number, have: boolea
   refresh();
 }
 
-export async function addStapleToListAction(id: number) {
+async function addStapleToListAction_(id: number) {
   try {
     addStapleAndLookUp(id);
   } catch {
@@ -663,52 +685,135 @@ export async function addStapleToListAction(id: number) {
   refresh();
 }
 
-export async function setStapleRarelyAction(id: number, rarely: boolean) {
+async function setStapleRarelyAction_(id: number, rarely: boolean) {
   try {
     setStapleCheckEvery(id, rarely ? RARELY_WEEKS : 1);
   } catch {
     return;
   }
   refresh();
+  return currentUndoKey();
 }
 
 // From the To buy list: what the item was added for (its ingredient or kept staple).
-export async function setItemRarelyAction(itemId: number, rarely: boolean) {
+async function setItemRarelyAction_(itemId: number, rarely: boolean) {
   try {
     setItemRarely(itemId, rarely);
   } catch {
     return;
   }
   refresh();
+  return currentUndoKey();
 }
 
 const stapleFields = (form: FormData) => ({ name: form.get("name") ?? undefined, group: form.get("group") ?? undefined, buy: form.get("buy") ?? undefined });
 
-export async function addStapleAction(form: FormData) {
+async function addStapleAction_(form: FormData) {
   const change = parseStaple(stapleFields(form), { needsName: true });
   if ("error" in change) return;
   addStaple({ ...change, name: change.name!, status: "kept" });
   refresh();
 }
 
-export async function saveStapleAction(id: number, form: FormData) {
+async function saveStapleAction_(id: number, form: FormData) {
   const change = parseStaple(stapleFields(form));
   if ("error" in change) return;
   updateStaple(id, change);
   refresh();
 }
 
-export async function removeStapleAction(id: number) {
+async function removeStapleAction_(id: number) {
   removeStaple(id);
   refresh();
 }
 
-export async function setStapleStatusAction(id: number, status: StapleStatus) {
+async function setStapleStatusAction_(id: number, status: StapleStatus) {
   updateStaple(id, { status });
   refresh();
 }
 
-export async function settleSuggestionsAction(to: "kept" | "dropped") {
+async function settleSuggestionsAction_(to: "kept" | "dropped") {
   settleSuggestions(to);
   refresh();
 }
+
+// Every change above is recorded so it can be undone (lib/undo.ts): ⌘Z on the web, and the Undo notes.
+export const approve = journaled(approve_);
+export const reject = journaled(reject_);
+export const approveAll = journaled(approveAll_);
+export const generateIngredients = journaled(generateIngredients_);
+export const generateMeal = journaled(generateMeal_);
+export const generateLikes = journaled(generateLikes_);
+export const deleteIngredient = journaled(deleteIngredient_);
+export const placeIngredient = journaled(placeIngredient_);
+export const setMealOccasional = journaled(setMealOccasional_);
+export const createMeal = journaled(createMeal_);
+export const setMealItem = journaled(setMealItem_);
+export const removeMealItem = journaled(removeMealItem_);
+export const deleteMeal = journaled(deleteMeal_);
+export const proposeFix = journaled(proposeFix_);
+export const proposeForAll = journaled(proposeForAll_);
+export const proposeAllVersions = journaled(proposeAllVersions_);
+export const acceptSuggestion = journaled(acceptSuggestion_);
+export const dismissSuggestion = journaled(dismissSuggestion_);
+export const saveTolerance = journaled(saveTolerance_);
+export const likeFoodAction = journaled(likeFoodAction_);
+export const unlikeFoodAction = journaled(unlikeFoodAction_);
+export const approveLikeAction = journaled(approveLikeAction_);
+export const rejectLikeAction = journaled(rejectLikeAction_);
+export const removeFromVersion = journaled(removeFromVersion_);
+export const restoreToVersion = journaled(restoreToVersion_);
+export const scaleInVersion = journaled(scaleInVersion_);
+export const resetVersionToBase = journaled(resetVersionToBase_);
+export const addFoodToVersion = journaled(addFoodToVersion_);
+export const setAddedFoodQty = journaled(setAddedFoodQty_);
+export const removeAddedFood = journaled(removeAddedFood_);
+export const addSlot = journaled(addSlot_);
+export const removeSlot = journaled(removeSlot_);
+export const addOption = journaled(addOption_);
+export const removeOption = journaled(removeOption_);
+export const renamePart = journaled(renamePart_);
+export const renameMeal = journaled(renameMeal_);
+export const setIngredientShopping = journaled(setIngredientShopping_);
+export const renameIngredient = journaled(renameIngredient_);
+export const renameSlot = journaled(renameSlot_);
+export const moveSlot = journaled(moveSlot_);
+export const addLocation = journaled(addLocation_);
+export const renameLocation = journaled(renameLocation_);
+export const reorderLocations = journaled(reorderLocations_);
+export const deleteLocation = journaled(deleteLocation_);
+export const assignIngredient = journaled(assignIngredient_);
+export const approvePlacement = journaled(approvePlacement_);
+export const approveAllPlacements = journaled(approveAllPlacements_);
+export const rejectAllPlacements = journaled(rejectAllPlacements_);
+export const placeIngredients = journaled(placeIngredients_);
+export const unassignIngredient = journaled(unassignIngredient_);
+export const saveProfile = journaled(saveProfile_);
+export const addShoppingItem = journaled(addShoppingItem_);
+export const changeShoppingItem = journaled(changeShoppingItem_);
+export const setShoppingAisle = journaled(setShoppingAisle_);
+export const removeShoppingItem = journaled(removeShoppingItem_);
+export const clearShoppingDone = journaled(clearShoppingDone_);
+export const toggleShoppingReason = journaled(toggleShoppingReason_);
+export const saveRecipeForm = journaled(saveRecipeForm_);
+export const saveSupplementForm = journaled(saveSupplementForm_);
+export const changeSupplementInPlace = journaled(changeSupplementInPlace_);
+export const deleteSupplement = journaled(deleteSupplement_);
+export const tickPrep = journaled(tickPrep_);
+export const saveComponentForm = journaled(saveComponentForm_);
+export const removeComponentAction = journaled(removeComponentAction_);
+export const setTimesAction = journaled(setTimesAction_);
+export const setHaveAction = journaled(setHaveAction_);
+export const addAllUsualAction = journaled(addAllUsualAction_);
+export const haveAllUsualAction = journaled(haveAllUsualAction_);
+export const setRarelyAction = journaled(setRarelyAction_);
+export const addUsualToList = journaled(addUsualToList_);
+export const setStapleHaveAction = journaled(setStapleHaveAction_);
+export const addStapleToListAction = journaled(addStapleToListAction_);
+export const setStapleRarelyAction = journaled(setStapleRarelyAction_);
+export const setItemRarelyAction = journaled(setItemRarelyAction_);
+export const addStapleAction = journaled(addStapleAction_);
+export const saveStapleAction = journaled(saveStapleAction_);
+export const removeStapleAction = journaled(removeStapleAction_);
+export const setStapleStatusAction = journaled(setStapleStatusAction_);
+export const settleSuggestionsAction = journaled(settleSuggestionsAction_);

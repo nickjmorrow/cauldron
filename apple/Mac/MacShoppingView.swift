@@ -105,7 +105,7 @@ struct MacShoppingView: View {
     @ViewBuilder private var checkArea: some View {
         if let change = planner.lastRarely {
             UndoToast("\(change.message) · Undo", systemImage: "arrow.uturn.backward") {
-                Task { await planner.undoRarely(); await store.sync() }
+                planner.undoRarely(); Task { try? await Task.sleep(for: .seconds(1)); await store.sync() }
             } onDismiss: { planner.dismissRarely() }
         } else if pane == .usual, let usual = planner.usual, !usual.items.isEmpty {
             CheckBar(usual: usual, planner: planner) { await store.sync() } seeList: { pane = .list }
@@ -121,7 +121,7 @@ struct MacShoppingView: View {
                 .fixedSize()
             checkArea
             if pane == .list {
-                MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
+                MacAddBar(known: store.list.knownReasons) { name, aisle, reasons in ShoppingUndo.add(name: name, aisle: aisle, reasons: reasons, store: store) }
             }
             if pane == .list && (!store.list.chips.isEmpty || focus != nil) {
                 ReasonChips(chips: store.list.chips, focus: $focus) { reason in withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { store.toggleHidden(reason) } }
@@ -231,7 +231,7 @@ struct MacShoppingView: View {
                 .padding(.top, Space.s).padding(.horizontal, Space.xs)
             if showDone {
                 card(doneItems)
-                Button("Clear done", role: .destructive) { store.clearDone() }.foregroundStyle(ThemeColor.danger)
+                Button("Clear done", role: .destructive) { ShoppingUndo.clearDone(store: store) }.foregroundStyle(ThemeColor.danger)
                     .padding(.horizontal, Space.xs)
             }
         }
@@ -260,7 +260,7 @@ struct MacShoppingView: View {
                     .accessibilityLabel("What \(item.name) is for")
                     .accessibilityValue(item.reasons.isEmpty ? "nothing yet" : item.reasons.joined(separator: ", "))
                     .popover(isPresented: Binding(get: { reasonsFor?.id == stored.id }, set: { if !$0 { reasonsFor = nil } }), arrowEdge: .trailing) {
-                        ReasonPicker(title: "\(stored.name) is for", known: store.list.knownReasons, picked: stored.reasons) { store.setReasons(stored.id, $0) }
+                        ReasonPicker(title: "\(stored.name) is for", known: store.list.knownReasons, picked: stored.reasons) { ShoppingUndo.setReasons(stored, $0, store: store) }
                             .frame(width: 300, height: 380)
                             .sharedTheme(.cauldron)
                             .checkBoxStyle(.cauldronTick())

@@ -99,14 +99,21 @@ struct Ticked: Codable, Equatable {
 
 /// The last answer given to every open row of the weekly check at once, while it can be taken back.
 enum BulkAnswer: Equatable {
-    case need([Int])
-    case have(Ticked, week: String)
+    case need([Int], key: String?)
+    case have(Ticked, week: String, key: String?)
+
+    /// What the server recorded it under, to undo it (Undo.swift).
+    var key: String? {
+        switch self {
+        case let .need(_, key), let .have(_, _, key): key
+        }
+    }
 
     /// "Put 5 on the list", "Ticked 9 as at home".
     var message: String {
         switch self {
-        case let .need(ids): "Put \(ids.count) on the list"
-        case let .have(t, _): "Ticked \(t.count) as at home"
+        case let .need(ids, _): "Put \(ids.count) on the list"
+        case let .have(t, _, _): "Ticked \(t.count) as at home"
         }
     }
 }
@@ -118,6 +125,8 @@ struct RarelyChange: Equatable {
     /// The new setting.
     var rarely: Bool
     var target: Target
+    /// What the server recorded it under, to undo it (Undo.swift).
+    var key: String?
 
     /// "Olive oil: rarely runs out", "Olive oil: every week".
     var message: String { rarely ? "\(name): rarely runs out" : "\(name): every week" }
@@ -245,9 +254,11 @@ final class Planner {
         guard let api else { return }
         setDone(task.key, on: day.date, done)
         let body = try? JSONSerialization.data(withJSONObject: ["week": day.week, "key": task.key, "done": done])
+        let write = Write(method: "PUT", path: "/api/prep/week", body: body).undoable()
         do {
-            week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(Write(method: "PUT", path: "/api/prep/week", body: body)))
+            week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(write))
             error = nil
+            offer(write, done ? "Tick \(task.name)" : "Untick \(task.name)")
         } catch {
             setDone(task.key, on: day.date, !done)
             self.error = Failure.message(error, unreachable: "Can't reach the server, so that tick wasn't saved.")
@@ -282,9 +293,10 @@ final class Planner {
         guard let api, let week = usual?.week else { return }
         setUsual(item.id) { $0.have = have }
         let fields: [String: Any] = item.stapleId.map { ["week": week, "stapleId": $0, "have": have] } ?? ["week": week, "ingredientId": item.ingredientId, "have": have]
-        let body = try? JSONSerialization.data(withJSONObject: fields)
+        let write = Write(method: "PUT", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: fields)).undoable()
         do {
-            usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
+            usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(write))
+            offer(write, have ? "Have \(item.name)" : "Not At Home: \(item.name)")
         } catch {
             setUsual(item.id) { $0.have = !have }
             self.error = Failure.message(error, unreachable: "Can't reach the server, so that tick wasn't saved.")
@@ -297,8 +309,10 @@ final class Planner {
         setUsual(item.id) { $0.onList = true }
         let fields: [String: Any] = ["name": item.name, "qty": item.amount, "mealIds": item.meals.map(\.id), "ingredientId": item.ingredientId]
         let (path, sent): (String, [String: Any]) = item.stapleId.map { ("/api/shopping/usual", ["action": "add", "stapleId": $0]) } ?? ("/api/shopping", fields)
+        let write = Write(method: "POST", path: path, body: try? JSONSerialization.data(withJSONObject: sent)).undoable()
         do {
-            _ = try await api.call(Write(method: "POST", path: path, body: try? JSONSerialization.data(withJSONObject: sent)))
+            _ = try await api.call(write)
+            offer(write, "Need \(item.name)")
             await loadUsual()
         } catch {
             setUsual(item.id) { $0.onList = false }
@@ -311,11 +325,12 @@ final class Planner {
     func addAllUnticked() async {
         guard let api, let week = usual?.week else { return }
         struct Answer: Decodable { var added: [Int]; var usual: UsualWeek }
-        let body = try? JSONSerialization.data(withJSONObject: ["action": "addAll", "week": week])
+        let write = Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: ["action": "addAll", "week": week])).undoable()
         do {
-            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: body)))
+            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(write))
             usual = answer.usual
-            lastBulk = .need(answer.added)
+            lastBulk = .need(answer.added, key: write.undo)
+            offer(write, "Need the Other \(answer.added.count)")
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was added.")
         }
@@ -326,41 +341,36 @@ final class Planner {
     func haveAllUnticked() async {
         guard let api, let week = usual?.week else { return }
         struct Answer: Decodable { var ticked: Ticked; var usual: UsualWeek }
-        let body = try? JSONSerialization.data(withJSONObject: ["action": "haveAll", "week": week])
+        let write = Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: ["action": "haveAll", "week": week])).undoable()
         do {
-            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: body)))
+            let answer = try JSONDecoder().decode(Answer.self, from: await api.call(write))
             usual = answer.usual
-            lastBulk = .have(answer.ticked, week: week)
+            lastBulk = .have(answer.ticked, week: week, key: write.undo)
+            offer(write, "Have the Other \(answer.ticked.count)")
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so nothing was ticked.")
         }
     }
 
     /// Takes back the last "Need the other N" (items already checked off stay) or "Have the other N".
-    func undoBulk() async {
-        guard let api, let last = lastBulk else { return }
+    func undoBulk() {
+        guard let key = lastBulk?.key else { return }
         lastBulk = nil
-        struct Answer: Decodable { var usual: UsualWeek }
-        let fields: [String: Any] = switch last {
-        case let .need(ids): ["action": "undoAdd", "ids": ids]
-        case let .have(t, week): ["action": "undoHave", "week": week, "ticked": ["ingredientIds": t.ingredientIds, "stapleIds": t.stapleIds]]
-        }
-        do {
-            usual = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "POST", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: fields)))).usual
-        } catch {
-            lastBulk = last
-            self.error = Failure.message(error, unreachable: "Can't reach the server, so that wasn't taken back.")
-        }
+        Undo.shared.undo(key, send: perform)
     }
 
     func dismissBulk() { lastBulk = nil }
 
     /// Sends one change to the staples (Staples.swift says which), then reloads them and the usual week. False if refused.
     @discardableResult
-    func sendStaples(_ write: Write?, failing: String) async -> Bool {
+    func sendStaples(_ write: Write?, failing: String, undoAs name: String? = nil) async -> Bool {
         guard let api else { return false }
+        let write = name == nil ? write : write?.undoable()
         do {
-            if let write { _ = try await api.call(write) }
+            if let write {
+                _ = try await api.call(write)
+                if let name { offer(write, name) }
+            }
             struct Answer: Decodable { var staples: [Staple] }
             staples = try JSONDecoder().decode(Answer.self, from: await api.call(Write(method: "GET", path: "/api/staples"))).staples
             error = nil
@@ -375,16 +385,17 @@ final class Planner {
     /// Marks an ingredient or staple as rarely running out (checked every 4 weeks; it moves into the "Rarely runs out"
     /// fold at once) or back to every week, and keeps the change so it can be taken back.
     func setRarely(_ item: UsualItem, _ rarely: Bool) async {
-        if await sendRarely(item, rarely) { lastRarely = RarelyChange(name: item.name, rarely: rarely, target: .usual(item)) }
+        if let key = await sendRarely(item, rarely) { lastRarely = RarelyChange(name: item.name, rarely: rarely, target: .usual(item), key: key) }
     }
 
     /// Marks what a shopping-list item was added for (its ingredient or staple) from the To buy list.
     func setRarely(item id: Int, name: String, _ rarely: Bool) async {
         guard let api else { return }
-        let body = try? JSONSerialization.data(withJSONObject: ["rarely": rarely])
+        let write = Write(method: "PUT", path: "/api/shopping/\(id)/rarely", body: try? JSONSerialization.data(withJSONObject: ["rarely": rarely])).undoable()
         do {
-            _ = try await api.call(Write(method: "PUT", path: "/api/shopping/\(id)/rarely", body: body))
-            lastRarely = RarelyChange(name: name, rarely: rarely, target: .item(id))
+            _ = try await api.call(write)
+            offer(write, rarely ? "Rarely Runs Out: \(name)" : "Every Week: \(name)")
+            lastRarely = RarelyChange(name: name, rarely: rarely, target: .item(id), key: write.undo)
             await loadUsual()
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so that wasn't saved.")
@@ -392,28 +403,27 @@ final class Planner {
     }
 
     /// Takes the last "Rarely runs out" change back.
-    func undoRarely() async {
-        guard let change = lastRarely else { return }
+    func undoRarely() {
+        guard let key = lastRarely?.key else { return }
         lastRarely = nil
-        switch change.target {
-        case let .usual(item): _ = await sendRarely(item, !change.rarely)
-        case let .item(id): await setRarely(item: id, name: change.name, !change.rarely); lastRarely = nil
-        }
+        Undo.shared.undo(key, send: perform)
     }
 
     func dismissRarely() { lastRarely = nil }
 
-    private func sendRarely(_ item: UsualItem, _ rarely: Bool) async -> Bool {
-        guard let api else { return false }
+    /// The change's undo key once saved; nil if it wasn't.
+    private func sendRarely(_ item: UsualItem, _ rarely: Bool) async -> String? {
+        guard let api else { return nil }
         let weeks = rarely ? 4 : 1
         let fields: [String: Any] = item.stapleId.map { ["stapleId": $0, "checkEvery": weeks] } ?? ["ingredientId": item.ingredientId, "checkEvery": weeks]
-        let body = try? JSONSerialization.data(withJSONObject: fields)
+        let write = Write(method: "PUT", path: "/api/shopping/usual", body: try? JSONSerialization.data(withJSONObject: fields)).undoable()
         do {
-            usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(Write(method: "PUT", path: "/api/shopping/usual", body: body)))
-            return true
+            usual = try JSONDecoder().decode(UsualWeek.self, from: await api.call(write))
+            offer(write, rarely ? "Rarely Runs Out: \(item.name)" : "Every Week: \(item.name)")
+            return write.undo
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so that wasn't saved.")
-            return false
+            return nil
         }
     }
 
@@ -427,6 +437,28 @@ final class Planner {
             current.rarely = rarely
         }
         usual = current
+    }
+
+    // MARK: Undo
+
+    /// Offers a planner change that reached the server to ⌘Z (Undo.swift).
+    private func offer(_ write: Write, _ name: String) {
+        Undo.shared.offer(write.undo, name, send: perform)
+    }
+
+    /// Sends an undo or redo of a planner change straight away, then reloads what is showing. A refusal (it was
+    /// changed since) is shown like any other.
+    func perform(_ write: Write) {
+        Task {
+            guard let api else { return }
+            var failed: String?
+            do { _ = try await api.call(write) } catch { failed = Failure.message(error, unreachable: "Can't reach the server, so that wasn't undone.") }
+            if week != nil { await loadWeek() }
+            if usual != nil { await loadUsual() }
+            if !supplements.isEmpty { await loadSupplements() }
+            if !staples.isEmpty { await loadStaples() }
+            if let failed { error = failed }
+        }
     }
 
     func loadSupplements() async {
@@ -447,9 +479,10 @@ final class Planner {
         guard let api, let i = supplements.firstIndex(where: { $0.id == id }) else { return }
         let before = supplements[i]
         apply(&supplements[i])
-        let body = try? JSONSerialization.data(withJSONObject: fields)
+        let write = Write(method: "PATCH", path: "/api/supplements/\(id)", body: try? JSONSerialization.data(withJSONObject: fields)).undoable()
         do {
-            let saved = try JSONDecoder().decode(Supplement.self, from: await api.call(Write(method: "PATCH", path: "/api/supplements/\(id)", body: body)))
+            let saved = try JSONDecoder().decode(Supplement.self, from: await api.call(write))
+            offer(write, "Change \(before.name)")
             if let j = supplements.firstIndex(where: { $0.id == id }) { supplements[j] = saved }
             error = nil
         } catch {

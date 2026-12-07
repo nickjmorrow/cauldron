@@ -4,6 +4,7 @@
 // minutes, ingredients: [{ingredientId, qty}], meals: [{mealId, servings}], recipeId}) and returns it. recipeId (optional):
 // the meal whose recipe says how it's made, when that isn't the only meal with a recipe among those it's in.
 import { listComponents, parseComponent, saveComponent } from "../../../lib/components.ts";
+import { undoableRoute } from "../../../lib/undo.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export async function GET() {
   return Response.json({ components: listComponents() });
 }
 
-export async function POST(request: Request) {
+export const POST = undoableRoute(async (request: Request) => {
   const input = parseComponent(await request.json().catch(() => null));
   if ("error" in input) return Response.json(input, { status: 400 });
   try {
@@ -23,4 +24,4 @@ export async function POST(request: Request) {
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
-}
+});

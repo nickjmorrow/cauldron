@@ -4,6 +4,7 @@
 // adds one (kept unless status says "suggested"); POST {"action": "acceptAll"} or {"action": "dropAll"} settles every
 // suggestion. Change or remove one at /api/staples/<id>; tick one at /api/shopping/usual.
 import { addStaple, listStaples, parseStaple, settleSuggestions } from "../../../lib/staples.ts";
+import { undoableRoute } from "../../../lib/undo.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export async function GET() {
   return Response.json({ staples: listStaples() });
 }
 
-export async function POST(request: Request) {
+export const POST = undoableRoute(async (request: Request) => {
   const body = await request.json().catch(() => null);
   if (body?.action === "acceptAll" || body?.action === "dropAll") {
     const changed = settleSuggestions(body.action === "acceptAll" ? "kept" : "dropped");
@@ -22,4 +23,4 @@ export async function POST(request: Request) {
   const staple = addStaple({ ...change, name: change.name! });
   if ("error" in staple) return Response.json(staple, { status: 409 });
   return Response.json(staple, { status: 201 });
-}
+});

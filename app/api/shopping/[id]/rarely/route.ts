@@ -4,10 +4,11 @@
 // No authentication: see the README on running behind a VPN.
 import { getItem } from "../../../../../lib/shopping.ts";
 import { setItemRarely } from "../../../../../lib/usual-week.ts";
+import { undoableRoute } from "../../../../../lib/undo.ts";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function PUT(request: Request, { params }: Context) {
+export const PUT = undoableRoute(async (request: Request, { params }: Context) => {
   const id = Number((await params).id);
   const body = (await request.json().catch(() => null)) as { rarely?: unknown } | null;
   if (typeof body?.rarely !== "boolean") return Response.json({ error: "rarely must be true or false." }, { status: 400 });
@@ -18,4 +19,4 @@ export async function PUT(request: Request, { params }: Context) {
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
   return Response.json(getItem(id));
-}
+});

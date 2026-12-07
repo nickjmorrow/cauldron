@@ -26,6 +26,7 @@ struct CauldronApp: App {
                         PrepScreen(planner: planner)
                             .navigationTitle("Prep")
                             .toolbarBackground(Theme.bg, for: .navigationBar)
+                            .toolbar { ToolbarItem(placement: .topBarTrailing) { UndoButton() } }
                     }
                 }
                 Tab("Supplements", systemImage: "pills") {
@@ -33,10 +34,12 @@ struct CauldronApp: App {
                         SupplementsScreen(planner: planner)
                             .navigationTitle("Supplements")
                             .toolbarBackground(Theme.bg, for: .navigationBar)
+                            .toolbar { ToolbarItem(placement: .topBarTrailing) { UndoButton() } }
                     }
                 }
             }
             .sharedTheme(.cauldron)
+            .undoHost()
             // Every tick is a to-do's square tick (Cauldron's check boxes are square).
             .checkBoxStyle(.cauldronTick())
         }

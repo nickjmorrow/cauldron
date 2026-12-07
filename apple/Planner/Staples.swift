@@ -23,23 +23,28 @@ extension Planner {
     func saveStaple(id: Int?, name: String, group: String, buy: String) async -> Bool {
         let body = try? JSONSerialization.data(withJSONObject: ["name": name, "group": group, "buy": buy])
         let write = id.map { Write(method: "PATCH", path: "/api/staples/\($0)", body: body) } ?? Write(method: "POST", path: "/api/staples", body: body)
-        return await sendStaples(write, failing: "Can't reach the server, so that staple wasn't saved.")
+        return await sendStaples(write, failing: "Can't reach the server, so that staple wasn't saved.", undoAs: id == nil ? "Add \(name)" : "Edit \(name)")
     }
 
     func removeStaple(_ id: Int) async {
-        await sendStaples(Write(method: "DELETE", path: "/api/staples/\(id)"), failing: "Can't reach the server, so that staple wasn't removed.")
+        await sendStaples(Write(method: "DELETE", path: "/api/staples/\(id)"), failing: "Can't reach the server, so that staple wasn't removed.",
+                          undoAs: "Remove \(stapleName(id))")
     }
 
     /// Keeps a suggestion ("kept") or says no to it ("dropped").
     func setStapleStatus(_ id: Int, _ status: String) async {
         let body = try? JSONSerialization.data(withJSONObject: ["status": status])
-        await sendStaples(Write(method: "PATCH", path: "/api/staples/\(id)", body: body), failing: "Can't reach the server, so that wasn't saved.")
+        await sendStaples(Write(method: "PATCH", path: "/api/staples/\(id)", body: body), failing: "Can't reach the server, so that wasn't saved.",
+                          undoAs: "\(status == "kept" ? "Keep" : "Drop") \(stapleName(id))")
     }
+
+    private func stapleName(_ id: Int) -> String { staples.first { $0.id == id }?.name ?? "Staple" }
 
     /// Keeps every suggestion, or drops them all.
     func settleSuggestions(keep: Bool) async {
         let body = try? JSONSerialization.data(withJSONObject: ["action": keep ? "acceptAll" : "dropAll"])
-        await sendStaples(Write(method: "POST", path: "/api/staples", body: body), failing: "Can't reach the server, so that wasn't saved.")
+        await sendStaples(Write(method: "POST", path: "/api/staples", body: body), failing: "Can't reach the server, so that wasn't saved.",
+                          undoAs: keep ? "Keep All Suggestions" : "Drop All Suggestions")
     }
 }
 

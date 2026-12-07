@@ -131,6 +131,7 @@ struct MainView: View {
             }
         }
         .background(WindowKeeper())
+        .undoHost()
         .onAppear { if let saved = Resume.atLaunch?.place.flatMap(Place.init(rawValue:)) { place = saved } }
         .onChange(of: place, initial: true) { _, p in update.now.place = p.rawValue }
     }

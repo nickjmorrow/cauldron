@@ -6,6 +6,8 @@ struct Write: Codable, Hashable {
     var method: String
     var path: String
     var body: Data?
+    /// The key the server records this change under, so it can be undone (Undo.swift); nil for a read.
+    var undo: String?
 
     static func patch(_ id: Int, _ fields: [String: Any]) -> Write {
         Write(method: "PATCH", path: "/api/shopping/\(id)", body: try? JSONSerialization.data(withJSONObject: fields))
@@ -18,12 +20,6 @@ struct Write: Codable, Hashable {
     /// The reasons switched off for this trip ("" = items with no reason).
     static func setHidden(_ reasons: [String]) -> Write {
         Write(method: "PUT", path: "/api/shopping/hidden", body: try? JSONSerialization.data(withJSONObject: ["hidden": reasons]))
-    }
-    /// Puts a deleted item back (as a new item with the same details), for undo.
-    static func restore(_ item: Item) -> Write {
-        let fields: [String: Any] = ["name": item.name, "qty": item.qty, "aisle": item.aisle, "note": item.note,
-                                     "meals": item.meals ?? []]
-        return Write(method: "POST", path: "/api/shopping", body: try? JSONSerialization.data(withJSONObject: fields))
     }
     static let clearDone = Write(method: "POST", path: "/api/shopping/clear")
 }
@@ -82,6 +78,7 @@ struct API {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = write.method
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let key = write.undo { request.setValue(key, forHTTPHeaderField: "Cauldron-Undo") }
         if let body = write.body {
             request.httpBody = body
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")

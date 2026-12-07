@@ -2,9 +2,10 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { Ticked } from "../../lib/usual-week.ts";
-import { addAllUsualAction, haveAllUsualAction, undoAddAllAction, undoHaveAllAction } from "../actions.ts";
+import { addAllUsualAction, haveAllUsualAction, undoAction } from "../actions.ts";
+import { UNDO_NOTE } from "../undo-keys.tsx";
 
-type Done = { kind: "need"; ids: number[] } | { kind: "have"; ticked: Ticked };
+type Done = ({ kind: "need"; ids: number[] } | { kind: "have"; ticked: Ticked }) & { key: string | null };
 
 // The top of the weekly check, pinned while it scrolls: how far along it is, and the two ways to answer every row
 // still open at once ("Need the other N" puts them on the list, "Have the other N" ticks them as at home), each with
@@ -15,15 +16,16 @@ export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string;
   const [pending, start] = useTransition();
   const total = left + atHome + onList;
 
-  const undo = last && (
+  const undo = last?.key && (
     <button
       type="button"
       className="link"
       disabled={pending}
       onClick={() =>
         start(async () => {
-          await (last.kind === "need" ? undoAddAllAction(last.ids) : undoHaveAllAction(week, last.ticked));
+          const result = await undoAction(last.key);
           setLast(null);
+          if ("error" in result) window.dispatchEvent(new CustomEvent(UNDO_NOTE, { detail: result.error }));
         })
       }
     >
@@ -61,7 +63,7 @@ export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string;
           start(async () => {
             const result = await addAllUsualAction(week);
             if ("error" in result) setError(result.error);
-            else setLast({ kind: "need", ids: result.ids });
+            else setLast({ kind: "need", ids: result.ids, key: result.undo });
           })
         }
       >
@@ -74,7 +76,7 @@ export function CheckBar({ week, weekOf, left, atHome, onList }: { week: string;
           start(async () => {
             const result = await haveAllUsualAction(week);
             if ("error" in result) setError(result.error);
-            else setLast({ kind: "have", ticked: result.ticked });
+            else setLast({ kind: "have", ticked: result.ticked, key: result.undo });
           })
         }
       >

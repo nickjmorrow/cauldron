@@ -1,7 +1,7 @@
 // The shopping list: things to buy, grouped by the store aisle they're in. Each item can say what it's for (meals,
 // an occasion, any reason), and a reason can be switched off to hide its items from this trip.
 // Checked-off items stay until they're cleared, so a mistaken tap can be undone.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getDb, PHOTOS_DIR } from "./db.ts";
 import { dayString, sundayOf } from "./prep-week.ts";
@@ -351,9 +351,11 @@ function setMealLinks(itemId: number, mealIds: number[]): void {
 
 const knownIngredient = (id: number | null | undefined) => (id && getDb().prepare("SELECT 1 FROM ingredients WHERE id = ?").get(id) ? id : null);
 
+// Its photo is kept as "<id>.removed", so undoing the removal (lib/undo.ts) brings it back.
 export function removeItem(id: number): boolean {
-  rmSync(photoPath(id), { force: true });
-  return getDb().prepare("DELETE FROM shopping_items WHERE id = ?").run(id).changes > 0;
+  const removed = getDb().prepare("DELETE FROM shopping_items WHERE id = ?").run(id).changes > 0;
+  if (removed && existsSync(photoPath(id))) renameSync(photoPath(id), `${photoPath(id)}.removed`);
+  return removed;
 }
 
 // Saves a photo for an item, replacing any it had. Returns the item, or what was wrong with the upload.

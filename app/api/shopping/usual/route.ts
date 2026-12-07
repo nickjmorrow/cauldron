@@ -13,6 +13,7 @@
 import { addAllAndLookUp, addStapleAndLookUp } from "../../../../lib/aisles.ts";
 import { parseStapleTick, setStapleCheckEvery, setStapleHave } from "../../../../lib/staples.ts";
 import { haveAllUnticked, parseHave, setCheckEvery, setHave, undoAdded, undoHave, usualWeek } from "../../../../lib/usual-week.ts";
+import { undoableRoute } from "../../../../lib/undo.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function GET() {
   return Response.json(usualWeek());
 }
 
-export async function PUT(request: Request) {
+export const PUT = undoableRoute(async (request: Request) => {
   const body = await request.json().catch(() => null);
   if (body && typeof body === "object" && "stapleId" in body) {
     const tick = parseStapleTick(body);
@@ -43,9 +44,9 @@ export async function PUT(request: Request) {
     return Response.json({ error: (e as Error).message }, { status: 404 });
   }
   return Response.json(usualWeek());
-}
+});
 
-export async function POST(request: Request) {
+export const POST = undoableRoute(async (request: Request) => {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (body?.action === "addAll") {
     if (typeof body.week !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.week)) return Response.json({ error: "week must be the week's Sunday, as YYYY-MM-DD." }, { status: 400 });
@@ -87,4 +88,4 @@ export async function POST(request: Request) {
     return Response.json({ removed, usual: usualWeek() });
   }
   return Response.json({ error: 'action must be "addAll", "add", "undoAdd", "haveAll" or "undoHave".' }, { status: 400 });
-}
+});

@@ -1,6 +1,7 @@
 "use client";
+import { UNDO_NOTE } from "../undo-keys.tsx";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
-import { setItemRarelyAction, setRarelyAction, setStapleRarelyAction } from "../actions.ts";
+import { setItemRarelyAction, setRarelyAction, setStapleRarelyAction, undoAction } from "../actions.ts";
 
 // What a "Rarely runs out" switch marks: an ingredient or a staple of the usual week, or a shopping item (what it was
 // added for).
@@ -9,7 +10,7 @@ export type RarelyTarget = { ingredientId: number } | { stapleId: number } | { i
 const send = (t: RarelyTarget, on: boolean) =>
   "itemId" in t ? setItemRarelyAction(t.itemId, on) : "stapleId" in t ? setStapleRarelyAction(t.stapleId, on) : setRarelyAction(t.ingredientId, on);
 
-type Change = { name: string; on: boolean; target: RarelyTarget };
+type Change = { name: string; on: boolean; key: string | null | undefined };
 const EVENT = "rarely-changed";
 
 // The switch at a row's trailing edge: one click, filled with a tick when on. Tells the Undo toast what changed.
@@ -27,8 +28,8 @@ export function RarelyToggle({ target, name, on }: { target: RarelyTarget; name:
       onClick={() =>
         start(async () => {
           show(!shown);
-          await send(target, !shown);
-          window.dispatchEvent(new CustomEvent<Change>(EVENT, { detail: { name, on: !shown, target } }));
+          const key = await send(target, !shown);
+          window.dispatchEvent(new CustomEvent<Change>(EVENT, { detail: { name, on: !shown, key } }));
         })
       }
     >
@@ -51,7 +52,8 @@ export function RarelyUndo() {
     const t = window.setTimeout(() => setLast(null), 8000);
     return () => clearTimeout(t);
   }, [last]);
-  if (!last) return null;
+  if (!last?.key) return null;
+  const key = last.key;
   return (
     <p className="rarely-undo" role="status">
       {last.on ? `${last.name}: rarely runs out` : `${last.name}: every week`}
@@ -61,8 +63,9 @@ export function RarelyUndo() {
         disabled={pending}
         onClick={() =>
           start(async () => {
-            await send(last.target, !last.on);
+            const result = await undoAction(key);
             setLast(null);
+            if ("error" in result) window.dispatchEvent(new CustomEvent(UNDO_NOTE, { detail: result.error }));
           })
         }
       >

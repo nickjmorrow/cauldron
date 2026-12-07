@@ -1,5 +1,6 @@
 // One meal's recipe, by the meal's id: GET returns it whole, PUT replaces it (same shape; a new name renames the meal).
 import { getRecipe, parseRecipe, saveRecipe } from "../../../../lib/recipes.ts";
+import { undoableRoute } from "../../../../lib/undo.ts";
 
 type Context = { params: Promise<{ id: string }> };
 const notFound = () => Response.json({ error: "No meal with that id." }, { status: 404 });
@@ -9,7 +10,7 @@ export async function GET(_: Request, { params }: Context) {
   return recipe ? Response.json(recipe) : notFound();
 }
 
-export async function PUT(request: Request, { params }: Context) {
+export const PUT = undoableRoute(async (request: Request, { params }: Context) => {
   const id = Number((await params).id);
   if (!getRecipe(id)) return notFound();
   const recipe = parseRecipe(await request.json().catch(() => null));
@@ -19,4 +20,4 @@ export async function PUT(request: Request, { params }: Context) {
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 409 });
   }
-}
+});

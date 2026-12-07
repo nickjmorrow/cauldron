@@ -53,6 +53,7 @@ struct ListScreen: View {
                             .accessibilityHint("Moves the crossed-out items to Done")
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) { UndoButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
@@ -63,7 +64,7 @@ struct ListScreen: View {
                     status
                     // Adding an item belongs to the list; the weekly check is answered row by row.
                     if pane == .list {
-                        AddBar(known: store.list.knownReasons) { name, aisle, reasons in store.add(name: name, aisle: aisle, reasons: reasons) }
+                        AddBar(known: store.list.knownReasons) { name, aisle, reasons in ShoppingUndo.add(name: name, aisle: aisle, reasons: reasons, store: store) }
                     }
                 }
                 .padding(.horizontal, Space.l).padding(.vertical, Space.s)
@@ -74,7 +75,7 @@ struct ListScreen: View {
                 StaplesSheet(planner: planner).sharedTheme(.cauldron).themedSheet()
             }
             .sheet(item: $reasonsFor) { item in
-                ReasonPicker(title: "\(item.name) is for", known: store.list.knownReasons, picked: item.reasons) { store.setReasons(item.id, $0) }
+                ReasonPicker(title: "\(item.name) is for", known: store.list.knownReasons, picked: item.reasons) { ShoppingUndo.setReasons(item, $0, store: store) }
                     .themedSheet()
             }
             .photosPicker(isPresented: $choosingPhoto, selection: $pickedPhoto, matching: .images)
@@ -222,7 +223,7 @@ struct ListScreen: View {
             SegmentedPill("Shopping", selection: $pane, options: ShoppingPane.allCases) { paneLabel($0) }
             if let change = planner.lastRarely {
                 UndoToast("\(change.message) · Undo", systemImage: "arrow.uturn.backward") {
-                    Task { await planner.undoRarely(); await store.sync() }
+                    planner.undoRarely(); Task { try? await Task.sleep(for: .seconds(1)); await store.sync() }
                 } onDismiss: { planner.dismissRarely() }
                 .enters(from: .top)
             } else if pane == .usual, let usual = planner.usual, !usual.items.isEmpty {
@@ -296,7 +297,7 @@ struct ListScreen: View {
         Section {
             if showDone {
                 ForEach(doneItems) { item in row(item) }
-                Button("Clear done", role: .destructive) { store.clearDone() }
+                Button("Clear done", role: .destructive) { ShoppingUndo.clearDone(store: store) }
                     .textRole(.secondary)
                     .foregroundStyle(ThemeColor.danger)
                     .listRowBackground(ThemeColor.card.view)

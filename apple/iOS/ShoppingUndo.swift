@@ -52,24 +52,27 @@ final class Grace {
     }
 }
 
-/// Shopping changes that ⌘Z (Edit ▸ Undo; shake on the phone) can take back: checking off and deleting.
-/// Each registers its opposite with the window's undo manager, so undo and redo walk back and forth.
+/// The shopping list's names for its changes in Edit ▸ Undo. Each change is undone on the server (Undo.swift), queued
+/// with the list's other changes, so it works offline too and a deleted item comes back as itself.
 @MainActor
 enum ShoppingUndo {
-    static func setDone(_ item: Item, _ done: Bool, store: Store, undo: UndoManager?) {
-        store.setDone(item.id, done)
-        undo?.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated { setDone(item, !done, store: store, undo: undo) }
-        }
-        undo?.setActionName(done ? "Check Off \(item.name)" : "Uncheck \(item.name)")
+    static func setDone(_ item: Item, _ done: Bool, store: Store, undo _: UndoManager? = nil) {
+        Undo.shared.offer(store.setDone(item.id, done), done ? "Check Off \(item.name)" : "Uncheck \(item.name)") { store.submit($0) }
     }
 
-    /// Undoing a delete puts the item back with the same details; that can't be redone (the new copy has a new id).
-    static func delete(_ item: Item, store: Store, undo: UndoManager?) {
-        store.delete(item.id)
-        undo?.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated { store.restore(item) }
-        }
-        undo?.setActionName("Delete \(item.name)")
+    static func delete(_ item: Item, store: Store, undo _: UndoManager? = nil) {
+        Undo.shared.offer(store.delete(item.id), "Delete \(item.name)") { store.submit($0) }
+    }
+
+    static func add(name: String, aisle: String, reasons: [String], store: Store) {
+        Undo.shared.offer(store.add(name: name, aisle: aisle, reasons: reasons), "Add \(name)") { store.submit($0) }
+    }
+
+    static func setReasons(_ item: Item, _ reasons: [String], store: Store) {
+        Undo.shared.offer(store.setReasons(item.id, reasons), "Change \(item.name)") { store.submit($0) }
+    }
+
+    static func clearDone(store: Store) {
+        Undo.shared.offer(store.clearDone(), "Clear Done") { store.submit($0) }
     }
 }

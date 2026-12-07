@@ -1,6 +1,7 @@
 import { RETIRED_SECTIONS, SECTIONS } from "./sections.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
+import { installUndo } from "./undo.ts";
 
 const DB_PATH = process.env.CAULDRON_DB ?? "data/cauldron.db";
 // Shopping item photos live next to the database, one folder per database file, so tests never share the real one.
@@ -329,6 +330,17 @@ CREATE TABLE IF NOT EXISTS shopping_item_meals (
   meal_id INTEGER NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
   PRIMARY KEY (item_id, meal_id)
 );
+-- The undo history (lib/undo.ts): each change as the rows it touched, before and after (JSON). client: the browser or
+-- app that made it, for the web's ⌘Z; state: done, or undone (can be redone).
+CREATE TABLE IF NOT EXISTS undo_log (
+  key TEXT PRIMARY KEY,
+  client TEXT NOT NULL DEFAULT '',
+  label TEXT NOT NULL,
+  at TEXT NOT NULL,
+  rows TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'done' CHECK (state IN ('done', 'undone')),
+  undone_at TEXT
+);
 -- Data moves that have run, so each runs once however often the server starts.
 CREATE TABLE IF NOT EXISTS migrations (
   name TEXT PRIMARY KEY,
@@ -656,6 +668,7 @@ export function getDb(): DatabaseSync {
     opened.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
     opened.exec(SCHEMA);
     migrate(opened);
+    installUndo(opened);
   } catch (e) {
     opened.close(); // not cached, so the next call retries instead of serving a half-migrated file
     throw e;

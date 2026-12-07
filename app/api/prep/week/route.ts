@@ -3,6 +3,7 @@
 // one ({"week": "YYYY-MM-DD", "key": "...", "done": true}) and returns the week again. Ticking a make step that
 // freezes servings records the batch; ticking a thaw takes servings out. 409 when the tick can't be undone or done.
 import { parsePrepDone, prepWeek, setPrepDone } from "../../../../lib/prep-week.ts";
+import { undoableRoute } from "../../../../lib/undo.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export async function GET() {
   return Response.json(prepWeek());
 }
 
-export async function PUT(request: Request) {
+export const PUT = undoableRoute(async (request: Request) => {
   const tick = parsePrepDone(await request.json().catch(() => null));
   if ("error" in tick) return Response.json(tick, { status: 400 });
   try {
@@ -19,4 +20,4 @@ export async function PUT(request: Request) {
     return Response.json({ error: (e as Error).message }, { status: 409 });
   }
   return Response.json(prepWeek());
-}
+});
