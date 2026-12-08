@@ -412,8 +412,10 @@ export function stepText(c: Pick<Component, "name" | "method" | "ovenF" | "minut
     case "fill_jars": {
       const jars = containers || 1;
       const each = c.perContainer ? ` (${plural(c.perContainer, "serving")} each)` : "";
-      if (jars === 1) return `Put ${list} in a ${c.container}, stir, close and refrigerate.`;
-      return `Divide ${list} between ${plural(jars, c.container)}${each}, stir each one, close and refrigerate.`;
+      // One ingredient (cut celery, chopped nuts) has nothing to stir in.
+      const mix = c.ingredients.length > 1;
+      if (jars === 1) return `Put ${list} in a ${c.container}, ${mix ? "stir, " : ""}close and refrigerate.`;
+      return `Divide ${list} between ${plural(jars, c.container)}${each}, ${mix ? "stir each one, " : ""}close and refrigerate.`;
     }
   }
 }
