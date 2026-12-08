@@ -11,6 +11,7 @@
 //   step is ticked), oldest first. When the freezer holds too little, the prep day makes a batch: what its days eat
 //   stays in the fridge, the rest is frozen in single servings. No batch is ever assumed: nothing recorded, no thaw.
 import { getDb } from "./db.ts";
+import type { ToolRef } from "./equipment.ts";
 import { KIND_TITLES, KINDS, listComponents, lineAmount, listWords, stepText, type Component, type Kind } from "./components.ts";
 
 const WEEK = 7;
@@ -51,6 +52,10 @@ export type PrepTask = {
   // A make step: servings it puts in the freezer. A thaw step: the recorded batches it takes servings from.
   frozen: number;
   from: { batchId: number; madeOn: string; servings: number }[];
+  // The written how-to (lib/components.ts): steps in order, how it goes into each meal on the day, and the tools.
+  steps: string[];
+  serve: string;
+  tools: ToolRef[];
 };
 // week: the Sunday of the week the day belongs to, which a tick is saved under. when: "Today", "Tomorrow" or "".
 // groups: the day's tasks by kind (meats, vegetables, starches, sauces, other), frozen things first in each.
@@ -113,6 +118,10 @@ const madeWords = (madeOn: string) => {
   return longDate(new Date(y, m - 1, d));
 };
 
+// A fixed batch is made every 1, 2 or 4 weeks: whichever is nearest to how long it lasts.
+export const cycleOf = (c: Pick<Component, "scales" | "batchServings" | "perWeek">) =>
+  c.scales || !c.batchServings ? 1 : CYCLES.reduce((best, w) => (Math.abs(c.batchServings! / c.perWeek - w) < Math.abs(c.batchServings! / c.perWeek - best) ? w : best));
+
 // The tasks of the week starting on this Sunday, before any are ticked.
 export function planWeek(components: Component[], sunday: Date, freezer = freezerAt(dayString(sunday))): PrepDay[] {
   const days = PREP_DAYS.map(({ offset, covers }) => ({
@@ -126,9 +135,6 @@ export function planWeek(components: Component[], sunday: Date, freezer = freeze
   }));
   const eaten = components.filter((c) => c.perWeek > 0);
   // Which week of its cycle each multi-week batch lands on, spread across the ones with the same cycle.
-  // A fixed batch is made every 1, 2 or 4 weeks: whichever is nearest to how long it lasts.
-  const cycleOf = (c: Component) =>
-    c.scales || !c.batchServings ? 1 : CYCLES.reduce((best, w) => (Math.abs(c.batchServings! / c.perWeek - w) < Math.abs(c.batchServings! / c.perWeek - best) ? w : best));
   const slot = new Map<number, number>();
   const seen = new Map<number, number>();
   for (const c of eaten.toSorted((a, b) => a.id - b.id)) {
@@ -150,6 +156,9 @@ export function planWeek(components: Component[], sunday: Date, freezer = freeze
     container: c.container,
     recipeId: c.recipe?.mealId ?? null,
     recipeName: c.recipe?.name ?? null,
+    steps: c.steps,
+    serve: c.serve,
+    tools: c.tools,
     done: false,
   });
   const make = (day: PrepDay, c: Component, servings: number, note = "", warning = "", frozen = 0) => {

@@ -23,6 +23,10 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var recipeId: Int?
     var recipeName: String?
     var amounts: [String]?
+    /// The written how-to: steps in order, how it goes into a meal on the day, and the kitchen tools it uses.
+    var steps: [String]?
+    var serve: String?
+    var tools: [ToolRef]?
     var id: String { key }
     var isThaw: Bool { kind == "thaw" }
     /// "2 jars", or nil when it isn't portioned.
@@ -269,6 +273,13 @@ final class Planner {
     }
 
     /// A meal's recipe, for a prep step to show how it's made.
+    /// The prep guide: every meal of the day with what's made ahead for it or how long it takes on the day, how each
+    /// thing is made, and the kitchen tools (GET /api/prep/guide).
+    func guide() async throws -> PrepGuide {
+        guard let api else { throw URLError(.badURL) }
+        return try JSONDecoder().decode(PrepGuide.self, from: await api.call(Write(method: "GET", path: "/api/prep/guide")))
+    }
+
     func recipe(_ id: Int) async throws -> Recipe {
         guard let api else { throw URLError(.badURL) }
         return try JSONDecoder().decode(Recipe.self, from: await api.call(Write(method: "GET", path: "/api/recipes/\(id)")))

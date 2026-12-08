@@ -3,6 +3,8 @@
 // throwaway database; never the real one.
 import { getDb } from "../lib/db.ts";
 import { parseComponent, saveComponent } from "../lib/components.ts";
+import { saveTool } from "../lib/equipment.ts";
+import { setMealPrep } from "../lib/prep-guide.ts";
 import { getOnlyDay } from "../lib/queries.ts";
 import { parseRecipe, saveRecipe } from "../lib/recipes.ts";
 
@@ -86,6 +88,17 @@ option(dinner, dressed, 3);
 for (const [part, name] of ["Main", "Starch", "Vegetable", "Sauce"].entries())
   db.prepare("INSERT INTO slot_part_names (slot_id, part, name) VALUES (?, ?, ?)").run(dinner, part, name);
 
+// Kitchen tools: what the made-ahead things and the day's cooking use, one of them not owned yet.
+const tool = (name: string, owned = true, note = "") => saveTool({ name, product: "", owned, note });
+const oven = tool("Oven"),
+  sheetPan = tool("Sheet pan"),
+  thermometer = tool("Instant-read thermometer"),
+  saucepan = tool("Saucepan with lid"),
+  jars = tool("Pint jars"),
+  containers = tool("Glass containers"),
+  skillet = tool("Nonstick skillet"),
+  scale = tool("Kitchen scale", false, "Suggested: portions are in grams.");
+
 component({
   name: "Oat jars",
   kind: "starch",
@@ -99,6 +112,9 @@ component({
     { ingredientId: berries, qty: 0.8 },
   ],
   meals: [{ mealId: jar, servings: 1 }],
+  steps: ["In each jar: the oats, milk and berries. Stir and close.", "Fridge at least 8 hours. Keeps 4 days."],
+  serve: "Eat cold from the jar.",
+  toolIds: [jars, scale],
 });
 component({
   name: "Lemon chicken",
@@ -109,6 +125,14 @@ component({
   keepsDays: 4,
   ingredients: [{ ingredientId: chicken, qty: 1 }],
   meals: [{ mealId: chickenMeal, servings: 1.5 }],
+  steps: [
+    "Heat the oven to 425°F.",
+    "Toss the chicken with oil, lemon zest and salt; spread it on the sheet pan with gaps between.",
+    "Roast 20–22 min, until 165°F in the thickest piece. Rest 5 min.",
+    "Weigh into glass containers, 150 g a dinner. Fridge 4 days.",
+  ],
+  serve: "Microwave covered, about 1 min, to 165°F.",
+  toolIds: [oven, sheetPan, thermometer, containers, scale],
 });
 component({
   name: "Lentil dal",
@@ -124,6 +148,13 @@ component({
     { ingredientId: tomatoes, qty: 1 },
   ],
   meals: [{ mealId: dal, servings: 1 }],
+  steps: [
+    "Rinse the lentils.",
+    "Simmer with the tomatoes and 1 litre of water for 30 min, stirring now and then.",
+    "Fridge what the next 4 days eat; freeze the rest in single servings.",
+  ],
+  serve: "Thaw overnight in the fridge; microwave 2 min, stir, 1 min more.",
+  toolIds: [saucepan, containers],
 });
 component({
   name: "Brown rice",
@@ -133,6 +164,9 @@ component({
   minutes: 40,
   ingredients: [{ ingredientId: rice, qty: 1 }],
   meals: [{ mealId: riceMeal, servings: 1.5 }],
+  steps: ["Rinse the rice.", "Simmer covered, 1 part rice to 2 parts water, about 40 min.", "Rest 10 min covered, fluff, cool. Fridge 5 days."],
+  serve: "Microwave with a splash of water, covered, 1 min. 150 g a dinner.",
+  toolIds: [saucepan, containers],
 });
 component({
   name: "Lemon dressing",
@@ -147,7 +181,13 @@ component({
     { ingredientId: lemon, qty: 0.09 },
   ],
   meals: [{ mealId: dressed, servings: 0.5 }],
+  steps: ["Lemon juice and a pinch of salt in a pint jar; shake.", "Add the oil and shake hard 30 s, until creamy."],
+  serve: "Shake, then 2 Tbsp a dinner.",
+  toolIds: [jars],
 });
+// Made on the day, nothing ahead: eggs on toast and the vegetables.
+setMealPrep(eggs, { freshMinutes: 6, freshNote: "Fry 2 eggs while the bread toasts.", toolIds: [skillet] });
+setMealPrep(greens, { freshMinutes: 8, freshNote: "Steam the carrots 6 min, wilt the spinach on top for the last 2.", toolIds: [saucepan] });
 // Recipes for three of the meals, so prep steps open them; oat jars and brown rice have none (their step is the how-to).
 const recipe = (mealId: number, input: Record<string, unknown>) => {
   const parsed = parseRecipe(input);

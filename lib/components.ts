@@ -5,6 +5,7 @@
 // a component is read from free text.
 import { getDb } from "./db.ts";
 import { getOnlyDay } from "./queries.ts";
+import { checkToolIds, setToolsOf, toolsOf, type ToolRef } from "./equipment.ts";
 import { formatAmount, parseServing, type Amount } from "./units.ts";
 import { timesByMeal } from "./week.ts";
 
@@ -27,6 +28,7 @@ export type Container = (typeof CONTAINERS)[number];
 
 const MAX_NAME = 100;
 const MAX_LINES = 30;
+const MAX_STEP = 500;
 const MAX_ID = 2 ** 31;
 
 export type ComponentInput = {
@@ -46,6 +48,11 @@ export type ComponentInput = {
   meals: { mealId: number; servings: number }[];
   // The meal whose recipe says how it's made, when set by hand; null clears it; left out keeps what's stored.
   recipeId?: number | null;
+  // The prep guide's how-to, each left out to keep what's stored: the steps in order, how it goes into a meal on the
+  // day (reheat, portion), and the ids of the tools it uses (lib/equipment.ts).
+  steps?: string[];
+  serve?: string;
+  toolIds?: number[];
 };
 // An ingredient line, with what one serving of the component holds of it. serving: the ingredient's serving as
 // written; perServing: that amount read into a unit, or null when the serving can't be read.
@@ -62,8 +69,11 @@ export type ComponentIngredient = {
 export type ComponentMeal = { mealId: number; name: string; slot: string; servings: number; timesPerWeek: number };
 // perWeek: servings of it the usual week eats. problems: where it and its meals disagree (see checkComponent).
 // recipeId: the recipe set by hand (null = none set). recipe: the one that holds how it's made (see recipeOf).
-export type Component = Omit<ComponentInput, "ingredients" | "meals" | "recipeId"> & {
+export type Component = Omit<ComponentInput, "ingredients" | "meals" | "recipeId" | "steps" | "serve" | "toolIds"> & {
   id: number;
+  steps: string[];
+  serve: string;
+  tools: ToolRef[];
   recipeId: number | null;
   recipe: { mealId: number; name: string } | null;
   ingredients: ComponentIngredient[];
@@ -127,6 +137,17 @@ export function parseComponent(input: unknown): ComponentInput | { error: string
   if (makesIngredientId !== null && ingredients.some((i) => i.ingredientId === makesIngredientId)) return { error: "A component can't be made of the ingredient it makes." };
   const recipeId = input.recipeId;
   if (recipeId !== undefined && recipeId !== null && !isId(recipeId)) return { error: "recipeId must be the id of the meal whose recipe says how it's made, or null." };
+  const steps = input.steps;
+  if (steps !== undefined && (!Array.isArray(steps) || steps.length > MAX_LINES || !steps.every((t) => typeof t === "string" && t.trim() && t.length <= MAX_STEP)))
+    return { error: `steps must be a list of at most ${MAX_LINES} steps, each text of at most ${MAX_STEP} characters.` };
+  const serve = input.serve;
+  if (serve !== undefined && (typeof serve !== "string" || serve.length > MAX_STEP * 2)) return { error: `serve must be text of at most ${MAX_STEP * 2} characters.` };
+  let toolIds: number[] | undefined;
+  if (input.toolIds !== undefined) {
+    const checked = checkToolIds(input.toolIds);
+    if ("error" in checked) return checked;
+    toolIds = checked;
+  }
   return {
     name,
     kind: input.kind as Kind,
@@ -143,6 +164,9 @@ export function parseComponent(input: unknown): ComponentInput | { error: string
     ingredients,
     meals,
     ...(recipeId === undefined ? {} : { recipeId: recipeId as number | null }),
+    ...(steps === undefined ? {} : { steps: (steps as string[]).map((t) => t.trim()) }),
+    ...(serve === undefined ? {} : { serve: (serve as string).trim() }),
+    ...(toolIds === undefined ? {} : { toolIds }),
   };
 }
 
@@ -189,6 +213,9 @@ export function saveComponent(input: ComponentInput, id?: number): number {
          keeps_days = ?, freezes = ?, oven_f = ?, minutes = ? WHERE id = ?`,
       ).run(...values, id);
     if (input.recipeId !== undefined) db.prepare("UPDATE components SET recipe_meal_id = ? WHERE id = ?").run(input.recipeId, id);
+    if (input.steps !== undefined) db.prepare("UPDATE components SET steps = ? WHERE id = ?").run(input.steps.join("\n"), id!);
+    if (input.serve !== undefined) db.prepare("UPDATE components SET serve = ? WHERE id = ?").run(input.serve, id!);
+    if (input.toolIds !== undefined) setToolsOf("component_tools", id!, input.toolIds);
     db.prepare("DELETE FROM component_ingredients WHERE component_id = ?").run(id);
     input.ingredients.forEach((line, position) =>
       db.prepare("INSERT INTO component_ingredients (component_id, ingredient_id, qty, position) VALUES (?, ?, ?, ?)").run(id!, line.ingredientId, line.qty, position),
@@ -222,6 +249,8 @@ type Row = {
   oven_f: number | null;
   minutes: number | null;
   recipe_meal_id: number | null;
+  steps: string;
+  serve: string;
 };
 
 // The meal whose recipe says how a component is made: the one set by hand, else the only meal it's in that has a
@@ -289,6 +318,9 @@ export function listComponents(times: Map<number, number> = timesByMeal(getOnlyD
         ovenF: r.oven_f,
         minutes: r.minutes,
         recipeId: r.recipe_meal_id,
+        steps: r.steps ? r.steps.split("\n") : [],
+        serve: r.serve,
+        tools: toolsOf("component_tools", r.id),
         recipe: recipeOf(
           r.recipe_meal_id,
           meals.map((m) => m.mealId),

@@ -520,6 +520,35 @@ function migrate(db: DatabaseSync) {
   if (!(db.prepare("PRAGMA table_info(components)").all() as { name: string }[]).some((c) => c.name === "recipe_meal_id")) {
     db.exec("ALTER TABLE components ADD COLUMN recipe_meal_id INTEGER REFERENCES meals(id) ON DELETE SET NULL;");
   }
+  // The prep guide (lib/prep-guide.ts): a component's written steps (one per line) and how it goes into a meal on
+  // the day (serve); a meal made on the day with nothing made ahead for it (fresh_minutes, fresh_note); the kitchen
+  // tools (equipment) and which ones each component and each meal uses.
+  if (!(db.prepare("PRAGMA table_info(components)").all() as { name: string }[]).some((c) => c.name === "steps")) {
+    db.exec(`ALTER TABLE components ADD COLUMN steps TEXT NOT NULL DEFAULT '';
+      ALTER TABLE components ADD COLUMN serve TEXT NOT NULL DEFAULT '';`);
+  }
+  if (!(db.prepare("PRAGMA table_info(meals)").all() as { name: string }[]).some((c) => c.name === "fresh_minutes")) {
+    db.exec(`ALTER TABLE meals ADD COLUMN fresh_minutes INTEGER CHECK (fresh_minutes IS NULL OR fresh_minutes BETWEEN 0 AND 600);
+      ALTER TABLE meals ADD COLUMN fresh_note TEXT NOT NULL DEFAULT '';`);
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS equipment (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      product TEXT NOT NULL DEFAULT '',
+      owned INTEGER NOT NULL DEFAULT 1 CHECK (owned IN (0, 1)),
+      note TEXT NOT NULL DEFAULT '',
+      position INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS component_tools (
+      component_id INTEGER NOT NULL REFERENCES components(id) ON DELETE CASCADE,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      PRIMARY KEY (component_id, equipment_id)
+    );
+    CREATE TABLE IF NOT EXISTS meal_tools (
+      meal_id INTEGER NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      PRIMARY KEY (meal_id, equipment_id)
+    );`);
   // reasons: what an item is for besides meals (JSON list of words). ingredient_id: the ingredient it was added for
   // from the usual week, so the usual week can tell it's on the list.
   const shoppingLater = db.prepare("PRAGMA table_info(shopping_items)").all() as { name: string }[];

@@ -10,6 +10,12 @@ struct PrepScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showAfter = false
     @State private var opened: Opened?
+    @State private var guidePage: PrepGuideScreen.Page?
+
+    init(planner: Planner, guidePage: PrepGuideScreen.Page? = nil) {
+        self.planner = planner
+        _guidePage = State(initialValue: guidePage)
+    }
 
     /// A row opened: its task and the prep day it's on.
     struct Opened: Hashable {
@@ -34,6 +40,14 @@ struct PrepScreen: View {
                     .listRowBackground(ThemeColor.card.view)
                 }
             }
+            // The guide: every meal of the day and how it's prepped, and the kitchen tools.
+            Section {
+                guideLink("Every meal in your day", systemImage: "list.bullet.rectangle", page: .meals)
+                guideLink("Kitchen tools", systemImage: "fork.knife", page: .tools)
+            } header: {
+                SectionLabel("Guide")
+            }
+            .listRowBackground(ThemeColor.card.view)
             if let error = planner.error {
                 Text(error).textRole(.footnote).foregroundStyle(ThemeColor.warning).listRowBackground(Color.clear)
             }
@@ -51,9 +65,25 @@ struct PrepScreen: View {
             }
         }
         .navigationDestination(item: $opened) { PrepStepScreen(planner: planner, task: $0.task, dayLabel: $0.dayLabel) }
+        .navigationDestination(item: $guidePage) { PrepGuideScreen(planner: planner, page: $0) }
         .refreshable { await planner.loadWeek() }
         .task { await planner.loadWeek() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await planner.loadWeek() } } }
+    }
+
+    private func guideLink(_ title: String, systemImage: String, page: PrepGuideScreen.Page) -> some View {
+        Button {
+            guidePage = page
+        } label: {
+            HStack(spacing: Space.s) {
+                Label(title, systemImage: systemImage).textRole(.callout).foregroundStyle(ThemeColor.text)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").textRole(.footnote).foregroundStyle(ThemeColor.faint).accessibilityHidden(true)
+            }
+            .frame(minHeight: Target.minimum)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func status(_ day: PrepDay) -> String {

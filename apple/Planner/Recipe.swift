@@ -67,6 +67,15 @@ struct PrepStepScreen: View {
                         ForEach(amounts, id: \.self) { Text("• \($0)").textRole(.footnote).foregroundStyle(ThemeColor.text) }
                     }
                     if !task.note.isEmpty { Text(task.note).textRole(.footnote).foregroundStyle(ThemeColor.text) }
+                    ForEach(Array((task.steps ?? []).enumerated()), id: \.offset) { index, step in
+                        Text("\(index + 1). \(step)").textRole(.footnote).foregroundStyle(ThemeColor.text)
+                    }
+                    if let serve = task.serve, !serve.isEmpty { Text("On the day: \(serve)").textRole(.footnote).foregroundStyle(ThemeColor.text) }
+                    if let tools = task.tools, !tools.isEmpty {
+                        Text("Tools: " + tools.map { $0.owned ? $0.name : "\($0.name) (not owned)" }.joined(separator: ", "))
+                            .textRole(.footnote)
+                            .foregroundStyle(tools.contains { !$0.owned } ? ThemeColor.warning : ThemeColor.dim)
+                    }
                     if let forText = task.forText { Text(forText).textRole(.footnote).foregroundStyle(ThemeColor.dim) }
                 }
                 .fixedSize(horizontal: false, vertical: true)

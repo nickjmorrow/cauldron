@@ -20,6 +20,8 @@ const shoppingRoute = await import("../app/api/shopping/route.ts");
 const recipeRoute = await import("../app/api/recipes/[id]/route.ts");
 const { parseRecipe, saveRecipe } = await import("./recipes.ts");
 const staplesRoute = await import("../app/api/staples/route.ts");
+const guideRoute = await import("../app/api/prep/guide/route.ts");
+const { saveTool } = await import("./equipment.ts");
 const { addStaple } = await import("./staples.ts");
 
 test.after(() => {
@@ -58,7 +60,7 @@ function requiredFields(...files: string[]): Map<string, string[]> {
   return structs;
 }
 
-const fields = requiredFields("Planner/Planner.swift", "Planner/Recipe.swift", "Planner/Staples.swift", "Shared/Models.swift");
+const fields = requiredFields("Planner/Planner.swift", "Planner/Recipe.swift", "Planner/Staples.swift", "Planner/PrepGuide.swift", "Shared/Models.swift");
 const has = (struct: string, objects: unknown[]) => {
   const needed = fields.get(struct);
   assert.ok(needed && needed.length > 0, `found ${struct}'s fields in the Swift source`);
@@ -106,6 +108,26 @@ test("prep (GET /api/prep/week) has every field the apps need", async () => {
   has(
     "PrepGroup",
     week.days.flatMap((d: any) => d.groups),
+  );
+});
+
+test("the prep guide (GET /api/prep/guide) has every field the apps need", async () => {
+  const pot = saveTool({ name: "Saucepan", product: "", owned: true, note: "" });
+  db.prepare("INSERT INTO component_tools (component_id, equipment_id) SELECT id, ? FROM components").run(pot);
+  db.prepare("INSERT INTO meal_tools (meal_id, equipment_id) VALUES (?, ?)").run(porridge, pot);
+  const guide = await json(await guideRoute.GET());
+  has("PrepGuide", [guide]);
+  has("GuideSlot", guide.slots);
+  has(
+    "GuideMeal",
+    guide.slots.flatMap((s: any) => s.meals),
+  );
+  has("GuideComponent", guide.components);
+  has("GuideTool", guide.tools);
+  has("ToolRef", [...guide.components.flatMap((c: any) => c.tools), ...guide.slots.flatMap((s: any) => s.meals.flatMap((m: any) => m.tools))]);
+  has(
+    "PrepTask",
+    (await json(await prepRoute.GET())).days.flatMap((d: any) => d.tasks),
   );
 });
 

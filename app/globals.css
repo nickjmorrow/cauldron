@@ -744,3 +744,7 @@ a.button.primary { background: var(--sun); color: var(--sun-ink); border-color: 
 .usual-week .shop-list li.usual-row.checked { min-height: 40px; padding: 6px 12px; gap: 10px; }
 .usual-week li.usual-row.checked .shop-name { flex: 1; color: var(--muted); }
 .staples-fold h3 { margin: 16px 0 6px; font-size: 15px; }
+
+/* The prep guide under the checklist: every meal, how each thing is made, the kitchen tools. */
+.guide-meals li { padding-left: 16px; }
+.guide-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }

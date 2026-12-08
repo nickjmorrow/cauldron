@@ -16,6 +16,15 @@ export function PrepStepDetail({ task }: { task: PrepTask }) {
         </ul>
       )}
       {task.note && <p className="prep-text">{task.note}</p>}
+      {task.steps?.length > 0 && (
+        <ol className="prep-amounts">
+          {task.steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+      )}
+      {task.serve && <p className="prep-text">On the day: {task.serve}</p>}
+      {task.tools?.length > 0 && <p className="prep-for-meals muted">Tools: {task.tools.map((t) => (t.owned ? t.name : `${t.name} (not owned)`)).join(", ")}</p>}
       <p className="prep-for-meals muted">
         {task.forText}{" "}
         {task.forMeals.map((m, i) => (

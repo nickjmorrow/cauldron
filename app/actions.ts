@@ -574,6 +574,12 @@ async function saveComponentForm_(f: FormData) {
     recipeId: optional("recipeId"),
     ingredients: ids.flatMap((id, i) => (id && qtys[i] ? [{ ingredientId: Number(id), qty: Number(qtys[i]) }] : [])),
     meals: meals.flatMap((id, i) => (id ? [{ mealId: Number(id), servings: servings[i] ? Number(servings[i]) : 1 }] : [])),
+    steps: str(f, "steps")
+      .split("\n")
+      .map((t) => t.trim())
+      .filter(Boolean),
+    serve: str(f, "serve"),
+    toolIds: f.getAll("toolId").map(Number),
   });
   const id = str(f, "id") === "" ? undefined : int(f, "id");
   let error = "error" in input ? input.error : null;

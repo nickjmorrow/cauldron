@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { getDb } from "../../lib/db.ts";
 import { CONTAINERS, KIND_TITLES, KINDS, listComponents, METHOD_TITLES, METHODS, type Component } from "../../lib/components.ts";
+import { listTools } from "../../lib/equipment.ts";
+import { prepGuide } from "../../lib/prep-guide.ts";
 import { prepWeek } from "../../lib/prep-week.ts";
 import { removeComponentAction, saveComponentForm, tickPrep } from "../actions.ts";
+import { PrepGuideView } from "./guide.tsx";
 import { PrepWeekList } from "./week.tsx";
 
 const round = (v: number) => (Math.round(v * 10) / 10).toLocaleString();
@@ -12,6 +15,8 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
   const { edit, error } = await searchParams;
   const all = listComponents();
   const week = prepWeek(new Date(), all);
+  const guide = prepGuide();
+  const tools = listTools();
   const editing = all.find((c) => c.id === Number(edit));
   const db = getDb();
   const ingredients = db.prepare("SELECT id, name FROM ingredients ORDER BY name COLLATE NOCASE").all() as { id: number; name: string }[];
@@ -25,6 +30,7 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
         Day page). Tick things off as you go.
       </p>
       <PrepWeekList days={week.days} action={tickPrep} />
+      <PrepGuideView guide={guide} />
 
       <details className="more" open={!!editing || !!error}>
         <summary>What's made ahead ({all.length})</summary>
@@ -157,6 +163,25 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
                 ))}
               </select>
             </label>
+            <label>
+              Steps, one per line (temperatures, times, what done looks like)
+              <textarea name="steps" rows={5} defaultValue={editing?.steps.join("\n")} />
+            </label>
+            <label>
+              On the day: how it goes into the meal (reheat, portion)
+              <textarea name="serve" rows={2} defaultValue={editing?.serve} />
+            </label>
+            {tools.length > 0 && (
+              <fieldset>
+                <legend>Tools it uses</legend>
+                {tools.map((t) => (
+                  <label key={t.id} className="row">
+                    <input type="checkbox" name="toolId" value={t.id} defaultChecked={editing?.tools.some((x) => x.id === t.id)} /> {t.name}
+                    {!t.owned && <span className="muted"> (not owned)</span>}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <fieldset>
               <legend>One serving is made of (amounts in each ingredient's own servings)</legend>
               {[...(editing?.ingredients ?? []), ...Array<undefined>(EMPTY_ROWS).fill(undefined)].map((line, i) => (
