@@ -135,5 +135,9 @@ test("each thing made ahead says how much, where it keeps, which prep day, and t
   assert.deepEqual(g.meals, [{ mealId: bowl, name: "Grain Bowl", portion: "150 g" }]);
   assert.deepEqual(guide.notOwned, ["Kitchen scale"]);
   assert.deepEqual(guide.tools.find((t) => t.name === "Kitchen scale")!.usedBy, ["Grain"]);
+  // A tool not owned yet counts even before anything uses it.
+  const keepers = saveTool(parseTool({ name: "Produce keepers", owned: false }) as never);
+  assert.deepEqual(prepGuide().notOwned, ["Kitchen scale", "Produce keepers"]);
+  removeTool(keepers);
   assert.equal(gramsPerServing({ ingredients: [], method: "grain" }), null);
 });

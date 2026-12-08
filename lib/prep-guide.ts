@@ -169,7 +169,7 @@ export function prepGuide(times?: Map<number, number>): PrepGuide {
     components: guideComponents,
     tools,
     missing: [...new Set(slots.flatMap((s) => s.meals.filter((m) => m.status === "missing").map((m) => m.name)))],
-    notOwned: tools.filter((t) => !t.owned && t.usedBy.length > 0).map((t) => t.name),
+    notOwned: tools.filter((t) => !t.owned).map((t) => t.name),
   };
 }
 
