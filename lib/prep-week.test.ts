@@ -148,7 +148,7 @@ test("a make step says the literal action with amounts, from the method and ingr
   // One jar is "put in a jar", not "divide between 1 jar".
   assert.equal(stepText(byId(jars), 1), "Put 60 g Rolled oats and 240 ml (1 cup) Oat drink in a jar, stir, close and refrigerate.");
   // A single ingredient (cut celery, chopped nuts) has nothing to stir.
-  const oatsOnly = { ...byId(jars), ingredients: byId(jars).ingredients.slice(0, 1), container: "container" };
+  const oatsOnly = { ...byId(jars), ingredients: byId(jars).ingredients.slice(0, 1), container: "container" as const };
   assert.equal(stepText(oatsOnly, 1), "Put 60 g Rolled oats in a container, close and refrigerate.");
   // Fish is counted cooked; the step gives the raw weight to buy and handle. 5.25 × 3/7 = 2.25 → 3 servings of 100 g.
   const fishTask = sun.find((t) => t.componentId === fishTray)!;
