@@ -71,7 +71,7 @@ npm run build
 npm start                    # http://127.0.0.1:3100
 ```
 
-Both servers bind to `127.0.0.1` only; there is no authentication, so put it behind a reverse proxy or VPN if you run it on a server.
+Both servers bind to `127.0.0.1` only; there is no authentication, so put it behind a reverse proxy or VPN if you run it on a server. Even there, a page on another site open in a browser that can reach the server could send it a form post, so `proxy.ts` (with `lib/write-guard.ts`) refuses any write whose `Sec-Fetch-Site` says it came from another site, and any API write with a body that isn't `application/json` (a photo upload, `PUT /api/shopping/<id>/photo`, may send the image itself).
 
 ### Running on a server
 
