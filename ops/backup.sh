@@ -7,12 +7,8 @@
 # for the job cauldron-backup on every run, good or bad, so one that stops running shows up as late.
 set -euo pipefail
 cd "${0:A:h}/.."
-# The server's own settings (.env.production.local, never copied by deploys) win over the shared .env.local.
-for file in .env.local .env.production.local; do
-  if [[ -f $file ]]; then set -a; source ./$file; set +a; fi
-done
 KEEP=30
-step="starting"
+step="reading the settings"
 finish() {
   local rc=$1
   (( rc == 0 )) || print -u2 -r -- "$(date '+%F %T') backup FAILED (exit $rc) while $step"
@@ -23,6 +19,12 @@ finish() {
   fi
 }
 trap 'finish $?' EXIT
+# A run that is stopped (launchd, a stuck sqlite3 killed) still reports.
+trap 'exit 143' TERM INT HUP
+# The server's own settings (.env.production.local, never copied by deploys) win over the shared .env.local.
+for file in .env.local .env.production.local; do
+  if [[ -f $file ]]; then set -a +u; source ./$file; set +a -u; fi
+done
 
 step="finding the database"
 db=${CAULDRON_DB:-data/cauldron.db}
@@ -31,6 +33,8 @@ photos=${db%.db}-photos
 dest=${CAULDRON_BACKUP_DIR:-$HOME/CauldronBackups}
 mkdir -p "$dest/photos"
 copy="$dest/cauldron-$(date +%F).db"
+# The path goes inside SQLite's single quotes below.
+[[ $copy != *"'"* ]]
 
 step="copying the database"
 /usr/bin/sqlite3 "$db" ".timeout 10000" ".backup '$copy.tmp'"

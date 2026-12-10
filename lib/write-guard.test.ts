@@ -29,6 +29,8 @@ test("the apps' own requests pass", () => {
   // A photo upload is the image itself, on the photo route only.
   assert.equal(check("PUT", "/api/shopping/4/photo", { "content-type": "image/jpeg", "content-length": "90000" }), null);
   assert.equal(check("PUT", "/api/shopping/4", { "content-type": "image/jpeg", "content-length": "90000" })?.status, 415);
+  // A file the browser has no type for goes up with none.
+  assert.equal(check("PUT", "/api/shopping/4/photo", { "content-length": "90000", "sec-fetch-site": "same-origin" }), null);
   // The Life connector (httpx json=): JSON with a charset is still JSON.
   assert.equal(check("PUT", "/api/recipes/3", { "content-type": "application/json; charset=utf-8", "content-length": "500" }), null);
   // The web pages: same-origin fetches and server actions.

@@ -10,10 +10,11 @@ import { join } from "node:path";
 // scratch folder, so no .env.local of the checkout's is read.
 const tools = ["/bin/zsh", "/usr/bin/sqlite3", "/usr/bin/python3"].every(existsSync);
 
-function run(db: string | null) {
+function run(db: string | null, settings = "") {
   const root = mkdtempSync(join(tmpdir(), "cauldron-backup-"));
   mkdirSync(join(root, "ops"));
   copyFileSync(new URL("../ops/backup.sh", import.meta.url), join(root, "ops/backup.sh"));
+  if (settings) writeFileSync(join(root, ".env.production.local"), settings);
   // A stand-in heartbeat: writes its arguments to a file.
   const beats = join(root, "beats.txt");
   const heartbeat = join(root, "heartbeat.py");
@@ -44,4 +45,11 @@ test("a backup that fails says so in its log and in its heartbeat, and exits non
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /backup FAILED \(exit \d+\) while finding the database/);
   assert.match(r.beat, /^cauldron-backup [1-9]\d* 24 failed while finding the database$/);
+});
+
+test("settings the shell can't read are a failure too", { skip: !tools }, () => {
+  const r = run("CREATE TABLE shopping_items (id INTEGER);", "VALUE=(unclosed\n");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /backup FAILED \(exit \d+\) while reading the settings/);
+  assert.match(r.beat, /^cauldron-backup [1-9]\d* 24 failed while reading the settings$/);
 });
