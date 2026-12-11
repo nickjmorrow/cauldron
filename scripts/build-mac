@@ -1,47 +1,15 @@
 #!/bin/sh
-# Builds the Mac app (Release) and installs it in /Applications without ever touching a running copy.
+# Builds the Mac app (Release by default) and installs it through scripts/install-mac (shared-ui's
+# templates/install-mac), which calls back here to build. Usage: scripts/build-mac [Release|Debug]
 #
-# If Cauldron is running, the new build is staged beside it as /Applications/.Cauldron.app.staged (copied to a .part
-# first and renamed into place, so a half-copied build is never seen). The running app notices within a few seconds
-# and moves onto it by itself (apple/Mac/AppUpdate.swift): at once if it's in the background, otherwise once he stops
-# using it or clicks "Update ready"; it also swaps on quit and at the next launch. If Cauldron isn't running, the build
-# goes straight in.
-#
-#   CAULDRON_APP_DEST=/path/Other.app   install somewhere else (a stand-in copy for trying this)
-#   CAULDRON_APP_BUILT=/path/Built.app  install this already-built app instead of building
-#   CAULDRON_STAGE=1                     stage even if the app isn't running
+# A running Cauldron is never quit or written: the new build is staged beside it as /Applications/.Cauldron.app.staged,
+# and the app moves onto it by itself (apple/Mac/AppUpdate.swift): at once if it's in the background, otherwise once he
+# stops using it or clicks "Update ready"; it also swaps on quit and at the next launch. If Cauldron isn't running,
+# the build goes straight in.
 set -eu
+config=${1:-Release}
+[ -n "${INSTALL_MAC_BUILDING:-}" ] || exec "$(dirname "$0")/install-mac" "$config"
 cd "$(dirname "$0")/../apple"
-
-dest=${CAULDRON_APP_DEST:-/Applications/Cauldron.app}
-built=${CAULDRON_APP_BUILT:-}
-if [ -z "$built" ]; then
-  ./generate.sh --quiet
-  xcodebuild -scheme CauldronMac -configuration Release -derivedDataPath build-mac.noindex -allowProvisioningUpdates build -quiet
-  built=build-mac.noindex/Build/Products/Release/Cauldron.app
-fi
-[ -d "$built" ] || { echo "no built app at $built" >&2; exit 1; }
-
-dir=$(dirname "$dest")
-name=$(basename "$dest")
-exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$built/Contents/Info.plist")
-
-if pgrep -f "$dest/Contents/MacOS/$exe" >/dev/null || [ "${CAULDRON_STAGE:-}" = 1 ]; then
-  part="$dir/.$name.staged.part"
-  rm -rf "$part"
-  ditto "$built" "$part"
-  rm -rf "$dir/.$name.staged"
-  mv "$part" "$dir/.$name.staged"
-  echo "Staged $dir/.$name.staged: the running app moves onto it by itself."
-else
-  new="$dir/.$name.new"
-  rm -rf "$new"
-  ditto "$built" "$new"
-  if [ -e "$dest" ]; then
-    rm -rf "$dir/.$name.old"
-    mv "$dest" "$dir/.$name.old"
-  fi
-  mv "$new" "$dest"
-  rm -rf "$dir/.$name.old" "$dir/.$name.staged"
-  echo "Installed $dest."
-fi
+./generate.sh --quiet
+xcodebuild -scheme CauldronMac -configuration "$config" -derivedDataPath build-mac.noindex -allowProvisioningUpdates build -quiet
+echo "built: apple/build-mac.noindex/Build/Products/$config/Cauldron.app"
