@@ -17,7 +17,7 @@ settings:
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 packages:
   # Colours, type, spacing and components shared by his apps (see its AGENTS.md).
-  SharedUI: { url: https://github.com/nickjmorrow/shared-ui, from: 0.10.0 }
+  SharedUI: { url: https://github.com/nickjmorrow/shared-ui, from: 0.11.0 }
 targets:
   Cauldron:
     type: application
