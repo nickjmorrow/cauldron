@@ -50,41 +50,52 @@ build_app() {
     done
 }
 
-# SharedUI's lint rules come from the package itself, at the exact revision the app resolves (its Package.resolved, or
-# the version its manifest pins), checked out once into a cache. No copy lives in the app.
+# SharedUI's lint rules come from the package itself, at the exact revision the app resolves (the newest SharedUI pin
+# in its tracked Package.resolved files, or else the newest version its manifests ask for), fetched once into a cache.
+# No copy lives in the app.
 shared_ui_lint() {
     pin=$(python3 - <<'PY'
 import json, re, subprocess
 files = subprocess.run(["git", "ls-files"], capture_output=True, text=True).stdout.splitlines()
+key = lambda v: tuple(int(n) for n in re.findall(r"\d+", v or "0"))
+found = []
 for f in files:
     if f.endswith("Package.resolved"):
         try:
-            pins = json.load(open(f)).get("pins", [])
+            data = json.load(open(f))
         except ValueError:
             continue
-        for p in pins:
-            if p.get("identity") == "shared-ui" and p["state"].get("revision"):
-                print(p["state"]["revision"]); raise SystemExit
+        for p in data.get("pins") or data.get("object", {}).get("pins", []):
+            if p.get("identity") == "shared-ui" or "nickjmorrow/shared-ui" in p.get("repositoryURL", ""):
+                state = p.get("state", {})
+                if state.get("revision"):
+                    found.append((key(state.get("version")), state["revision"]))
+if found:
+    print(max(found)[1]); raise SystemExit
 url = r"nickjmorrow/shared-ui(?:\.git)?"
+versions = []
 for f in files:
     if f.endswith(("Package.swift", "project.yml")):
         text = open(f).read()
-        m = (re.search(url + r'"\s*,\s*(?:from|exact):\s*"([\d.]+)"', text)
-             or re.search(url + r'\s*,\s*(?:from|exactVersion|minorVersion):\s*"?([\d.]+)', text)
-             or re.search(url + r'\s*\n\s*(?:from|exactVersion|minorVersion|version):\s*"?([\d.]+)', text))
-        if m:
-            print(m.group(1)); raise SystemExit
+        for pattern in (url + r'"\s*,\s*(?:from|exact):\s*"([\d.]+)"',
+                        url + r'\s*,\s*(?:from|exactVersion|minorVersion):\s*"?([\d.]+)',
+                        url + r'\s*\n\s*(?:from|exactVersion|minorVersion|version):\s*"?([\d.]+)'):
+            versions += re.findall(pattern, text)
+if versions:
+    print(max(versions, key=key))
 PY
 )
     [ -n "$pin" ] || { echo "No SharedUI pin found in a tracked Package.resolved, Package.swift or project.yml"; exit 1; }
     cache="${SHARED_UI_CACHE:-${XDG_CACHE_HOME:-$HOME/Library/Caches}/shared-ui}/$pin"
     if [ ! -x "$cache/lint/shared-ui-lint" ]; then
-        rm -rf "${cache:?}.part"
-        git init -q "$cache.part"
-        git -C "$cache.part" fetch -q --depth 1 https://github.com/nickjmorrow/shared-ui "$pin"
-        git -C "$cache.part" checkout -q FETCH_HEAD
-        rm -rf "${cache:?}"
-        mv "$cache.part" "$cache"
+        # Fetched into a folder of this run's own, then renamed into place in one step: two checks starting at once
+        # never share a half-fetched folder, and the one that loses the rename uses the winner's.
+        mkdir -p "$(dirname "$cache")"
+        part=$(mktemp -d "$cache.part.XXXXXX")
+        git init -q "$part"
+        git -C "$part" fetch -q --depth 1 https://github.com/nickjmorrow/shared-ui "$pin"
+        git -C "$part" checkout -q FETCH_HEAD
+        python3 -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$part" "$cache" 2>/dev/null || rm -rf "${part:?}"
     fi
     echo "SharedUI's rules at $pin"
     # shellcheck disable=SC2086  # LINT_PATHS is a list of folders
@@ -103,8 +114,11 @@ if [ "$mode" != "--web" ]; then
 
     step "Swift lint (SwiftLint, strict: a warning fails)"
     if [ -n "$SWIFT_TRACKED_ONLY" ]; then
-        # shellcheck disable=SC2086  # a list of pathspecs
+        # A list of pathspecs for git, split on spaces but not expanded by the shell (set -f).
+        set -f
+        # shellcheck disable=SC2086
         git ls-files -z $SWIFT_LINT_PATHSPEC | xargs -0 swiftlint lint --quiet --strict --force-exclude
+        set +f
     else
         swiftlint lint --quiet --strict
     fi
