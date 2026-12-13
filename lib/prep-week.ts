@@ -25,7 +25,7 @@ const CYCLES = [4, 2, 1];
 
 // action: make a batch, or move frozen servings to the fridge. group: the component's kind. text: what to do, with
 // amounts. amounts: each ingredient's amount on its own line. servings: servings made or moved. forText: the meals it's
-// for and how much of it the week eats. note: anything else to know (what to freeze). warning: something that doesn't
+// for and how much of it the week eats. usedIn: those meals' names alone, for the row ("Wraps, Tacos and 2 more"). note: anything else to know (what to freeze). warning: something that doesn't
 // add up (it goes off before it's eaten). kind is the action again, for apps that read it from before. short: the row's
 // line, what to do and how much ("Make 6 servings · 3 jars · freeze 4"). recipeId, recipeName: the meal whose recipe
 // says how it's made (lib/components.ts recipeOf), or null when none does and text is the only how-to.
@@ -46,6 +46,7 @@ export type PrepTask = {
   container: string;
   forMeals: { mealId: number; name: string; slot: string; timesPerWeek: number }[];
   forText: string;
+  usedIn: string;
   note: string;
   warning: string;
   done: boolean;
@@ -88,6 +89,13 @@ export function forText(c: Pick<Component, "meals" | "perWeek">): string {
     (m) => `${m.name} (${[m.slot, timesWord(m.timesPerWeek), m.servings !== 1 && `${Math.round(m.servings * 100) / 100} servings each`].filter(Boolean).join(", ")})`,
   );
   return `For ${listWords(meals)}: ${Math.round(c.perWeek * 10) / 10} servings a week.`;
+}
+
+// The meals a row says it's for, on one line: "Wraps", "Wraps and Tacos", "Wraps, Tacos and 2 more"; "" for none.
+const USED_IN_NAMED = 2;
+export function usedInLine(meals: string[]): string {
+  if (meals.length <= USED_IN_NAMED) return listWords(meals);
+  return `${meals.slice(0, USED_IN_NAMED).join(", ")} and ${meals.length - USED_IN_NAMED} more`;
 }
 
 // A recorded freezer batch and the servings it holds.
@@ -153,6 +161,7 @@ export function planWeek(components: Component[], sunday: Date, freezer = freeze
     kind: action,
     forMeals: c.meals.filter((m) => m.timesPerWeek > 0).map(({ mealId, name, slot, timesPerWeek }) => ({ mealId, name, slot, timesPerWeek })),
     forText: forText(c),
+    usedIn: usedInLine(c.meals.filter((m) => m.timesPerWeek > 0).map((m) => m.name)),
     container: c.container,
     recipeId: c.recipe?.mealId ?? null,
     recipeName: c.recipe?.name ?? null,

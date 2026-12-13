@@ -14,6 +14,8 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var done: Bool
     var group: String?
     var forText: String?
+    /// The meals it's used in, for the row: "Wraps, Tacos and 2 more". Nil from an older server.
+    var usedIn: String?
     var warning: String?
     var containers: Int?
     var container: String?

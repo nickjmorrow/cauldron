@@ -75,6 +75,7 @@ function Tasks({ day, isDone, toggle }: { day: PrepDay; isDone: (d: PrepDay, t: 
                 {t.action === "thaw" && <span className="tag">from the freezer</span>}
               </span>
               <span className="prep-short muted">{t.short}</span>
+              {t.usedIn && <span className="prep-for-meals muted">For {t.usedIn}</span>}
             </>
           );
           return (

@@ -7,7 +7,7 @@ const FILE = "data/test-prep-week.db";
 process.env.CAULDRON_DB = FILE;
 const { getDb } = await import("./db.ts");
 const { listComponents, parseComponent, saveComponent, stepText, checkComponent } = await import("./components.ts");
-const { dayString, parsePrepDone, planWeek, prepWeek, setPrepDone, sundayOf } = await import("./prep-week.ts");
+const { dayString, parsePrepDone, planWeek, prepWeek, setPrepDone, sundayOf, usedInLine } = await import("./prep-week.ts");
 const { getOnlyDay } = await import("./queries.ts");
 const { setTimesPerWeek, timesByMeal } = await import("./week.ts");
 
@@ -168,6 +168,7 @@ test("every step traces to the meals that use it, with times a week", () => {
   }
   const fishTask = tasksOf(days, "Sunday").find((t) => t.componentId === fishTray)!;
   assert.equal(fishTask.forText, "For Roast Fish (Dinner, 3.5 times a week, 1.5 servings each): 5.3 servings a week.");
+  assert.equal(fishTask.usedIn, "Roast Fish", "only the meals eaten in a usual week");
 });
 
 test("a thaw step comes only from a batch recorded in the freezer, never an assumed one", () => {
@@ -317,4 +318,12 @@ test("a component in two meals opens the recipe set for it, or the only one of i
   assert.equal(byId(shared).recipeId, null);
   assert.ok("error" in parseComponent({ name: "x", kind: "starch", method: "grain", recipeId: "Pot of Grain" }));
   assert.throws(() => saveComponent({ ...input, recipeId: 999_999 }, shared), /No meal/);
+});
+
+test("a prep row names the meals it's used in on one line, cut after two", () => {
+  assert.equal(usedInLine([]), "");
+  assert.equal(usedInLine(["Wraps"]), "Wraps");
+  assert.equal(usedInLine(["Wraps", "Tacos"]), "Wraps and Tacos");
+  assert.equal(usedInLine(["Wraps", "Tacos", "Salad"]), "Wraps, Tacos and 1 more");
+  assert.equal(usedInLine(["Wraps", "Tacos", "Salad", "Soup"]), "Wraps, Tacos and 2 more");
 });

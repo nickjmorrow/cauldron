@@ -140,6 +140,9 @@ struct PrepScreen: View {
                         if let short = task.short {
                             Text(short).textRole(.footnote).monospacedDigit().foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
                         }
+                        if let usedIn = task.usedIn, !usedIn.isEmpty {
+                            Text("For \(usedIn)").textRole(.footnote).lineLimit(1).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
+                        }
                         // No recipe (or an older server): the step's own words are the how-to.
                         if task.recipeId == nil {
                             Text(task.text).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
