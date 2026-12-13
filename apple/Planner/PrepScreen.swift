@@ -41,12 +41,20 @@ struct PrepScreen: View {
                     }
                     .filterBarGutter(0)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    // One prep day alone: its name sits right under its chip.
+                    if let only = week.days.first(where: { $0.date == filter }) {
+                        title(only)
+                            .listRowBackground(Color.clear)
+                    }
                 }
                 ForEach(week.parts(filter)) { part in
                     if let day = part.day {
-                        Section {
-                            title(day)
-                                .listRowBackground(Color.clear)
+                        if filter == nil {
+                            Section {
+                                title(day)
+                                    .listRowBackground(Color.clear)
+                            }
                         }
                         groups(day)
                     } else {
