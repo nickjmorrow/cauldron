@@ -251,7 +251,10 @@ test("the store refuses what the model doesn't allow", () => {
 });
 
 test("a tick is saved per week and read back", () => {
-  const now = new Date(2026, 10, 30); // a Monday: next prep days are Wednesday, then next Sunday
+  // This week's Monday (next prep days: Wednesday, then next Sunday). Not a fixed date: saving a tick drops the ticks
+  // of weeks before last week by the real clock, so a tick in a week long past is gone as soon as it's saved.
+  const now = sundayOf(new Date());
+  now.setDate(now.getDate() + 1);
   const week = prepWeek(now);
   assert.deepEqual(
     week.days.map((d) => d.label),
