@@ -8,6 +8,8 @@ struct Item: Codable, Identifiable, Hashable {
     var id: Int
     var name: String
     var qty: String = ""
+    /// qty with the US amount its grams are close to ("454 g (~1 lb)"); nil when nothing is added, and from an older server.
+    var qtyShown: String? = nil
     var aisle: String = ""
     var done: Bool = false
     var note: String = ""

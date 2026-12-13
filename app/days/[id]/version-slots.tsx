@@ -2,6 +2,7 @@ import { Select, type Option } from "../../select.tsx";
 import { STUB_SERVING, type Slot, type Version } from "../../../lib/queries.ts";
 import { versionLabel, type VersionKey } from "../../../lib/versions.ts";
 import { ghostSlots, type Block } from "../../../lib/ghost.ts";
+import { standardHint } from "../../../lib/units.ts";
 import { addFoodToVersion, removeAddedFood, removeFromVersion, resetVersionToBase, restoreToVersion, scaleInVersion, setAddedFoodQty } from "../../actions.ts";
 import { BlockCell, EDITOR } from "./blocks.tsx";
 import { MealDialog } from "./meal-dialog.tsx";
@@ -79,9 +80,12 @@ function AddedControls({ block, want }: { block: Block; want: VersionKey }) {
 
 const one = (n: number) => Math.round(n * 10) / 10;
 // "100 g" servings read best as grams; anything else as a count of servings.
-function amountText(servings: number, serving: string) {
-  const grams = serving.match(/^(\d+(?:\.\d+)?) g$/);
-  if (grams) return `${Math.round(servings * Number(grams[1]))} g`;
+function amountText(servings: number, serving: string, name: string) {
+  const perServing = serving.match(/^(\d+(?:\.\d+)?) g$/);
+  if (perServing) {
+    const grams = Math.round(servings * Number(perServing[1]));
+    return `${grams} g${standardHint(grams, name)}`;
+  }
   return `${Math.round(servings * 100) / 100} × ${serving}`;
 }
 const portionText = (factor: number) => PORTIONS.find(([v]) => v === factor)?.[1] ?? `×${factor}`;
@@ -124,7 +128,7 @@ function MealContents({ block }: { block: Block }) {
           {items.map(({ ingredient, qty }) => (
             <tr key={ingredient.id}>
               <td>{ingredient.name}</td>
-              <td className="num">{amountText(qty * by, ingredient.serving)}</td>
+              <td className="num">{amountText(qty * by, ingredient.serving, ingredient.name)}</td>
               {macros(ingredient.nutrients, qty * by)}
             </tr>
           ))}

@@ -129,7 +129,7 @@ test("each thing made ahead says how much, where it keeps, which prep day, and t
   const guide = prepGuide();
   const g = guide.components.find((c) => c.id === grainId)!;
   // 3.5 servings a week (1.5 per bowl, 2.3 bowls): keeps 5 days, so made on both prep days.
-  assert.match(g.batch, /^3\.5 servings a week, about 350 g: about 2 servings on Sunday and 2 servings on Wednesday$/);
+  assert.match(g.batch, /^3\.5 servings a week, about 350 g \(~12 oz\): about 2 servings on Sunday and 2 servings on Wednesday$/);
   assert.equal(g.when, "Sunday and Wednesday");
   assert.equal(g.store, "Fridge, 5 days; doesn't freeze");
   assert.deepEqual(g.meals, [{ mealId: bowl, name: "Grain Bowl", portion: "150 g" }]);

@@ -41,8 +41,79 @@ export function roundForKitchen(value: number, unit: Unit): number {
   return Math.round(value / 10) * 10;
 }
 
-// "80 g", "1.2 kg", "30 ml (2 Tbsp)", "2 cups (480 ml)", "3" (pieces), "2 servings".
-export function formatAmount({ amount, unit }: Amount): string {
+// US amounts a weight in grams is shown beside when it's close to one: "454 g (~1 lb)". Only the round ones a
+// package or an American recipe would name, so most weights get nothing; under an ounce there is none.
+const GRAMS_PER_OUNCE = 28.3495;
+const OUNCES_PER_POUND = 16;
+const STANDARD_OUNCES = [1, 2, 3, 4, 6, 8, 10, 12, 14];
+const STANDARD_POUNDS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10];
+// Butter is sold in sticks of 4 oz, so butter gets sticks where it would get ounces or pounds.
+const OUNCES_PER_STICK = 4;
+const STANDARD_STICKS = [0.5, 1, 1.5, 2, 3, 4];
+// "butter", not buttermilk or butternut, and not a nut butter or butter beans.
+const BUTTER = /\bbutter\b/i;
+const NOT_BUTTER = /\b(?:peanut|almond|cashew|nut|seed|sunflower|apple|cocoa|cacao|shea|cookie)\s+butter\b|\bbutter\s+(?:beans?|lettuce)\b/i;
+// How far off the grams may be, as a share of the standard amount.
+const STANDARD_TOLERANCE = 0.03;
+
+const FRACTIONS: Record<string, string> = { "0.25": "1/4", "0.5": "1/2", "0.75": "3/4" };
+// 1.5 -> "1 1/2", 0.5 -> "1/2", 2 -> "2".
+function mixedNumber(n: number): string {
+  const whole = Math.floor(n),
+    part = FRACTIONS[String(n - whole)];
+  if (!part) return String(n);
+  return whole ? `${whole} ${part}` : part;
+}
+
+// The US amount these grams are close to ("1 lb", "12 oz", "1 1/2 sticks" for butter), or null. `of` is what is
+// being weighed (an ingredient's name, or the line it's written in), only to tell butter.
+export function nearStandard(grams: number, of = ""): string | null {
+  const isButter = BUTTER.test(of) && !NOT_BUTTER.test(of);
+  const standards: [ounces: number, label: string][] = [
+    ...(isButter ? STANDARD_STICKS.map((n): [number, string] => [n * OUNCES_PER_STICK, `${mixedNumber(n)} ${n > 1 ? "sticks" : "stick"}`]) : []),
+    ...STANDARD_OUNCES.map((n): [number, string] => [n, `${n} oz`]),
+    ...STANDARD_POUNDS.map((n): [number, string] => [n * OUNCES_PER_POUND, `${mixedNumber(n)} lb`]),
+  ];
+  let best: { label: string; off: number } | null = null;
+  for (const [ounces, label] of standards) {
+    const off = Math.abs(grams / GRAMS_PER_OUNCE - ounces) / ounces;
+    // Sticks come first, so on a tie (2 sticks and 8 oz are the same weight) butter keeps its sticks.
+    if (off <= STANDARD_TOLERANCE && (!best || off < best.off)) best = { label, off };
+  }
+  return best ? best.label : null;
+}
+
+// " (~1 lb)" to put after a weight in grams, or nothing.
+export function standardHint(grams: number, of = ""): string {
+  const near = nearStandard(grams, of);
+  return near ? ` (~${near})` : "";
+}
+
+// A line that already gives a US weight needs no second one.
+const US_WEIGHT = /\b(?:oz|ounces?|lbs?|pounds?|sticks?)\b/i;
+// "454 g", "350g", "1.5 kg"; not the end of a range or a fraction ("100-120 g", "1/2 g").
+const GRAMS_IN_TEXT = /(?<![\d./,–-])(\d+(?:\.\d+)?)\s?(g|kg)\b/g;
+
+// Text someone wrote ("454 g ground beef", a shopping quantity) with the hint after each weight in grams. Weights
+// inside brackets are left alone: there the line leads with another measure ("1 bagel (105 g)"). `of` as above.
+export function hintGrams(text: string, of = text): string {
+  if (US_WEIGHT.test(text)) return text;
+  return text.replace(GRAMS_IN_TEXT, (written: string, n: string, unit: string, at: number) => {
+    const before = text.slice(0, at);
+    if (before.split("(").length > before.split(")").length) return written;
+    return written + standardHint(Number(n) * (unit === "kg" ? 1000 : 1), of);
+  });
+}
+
+// "80 g", "454 g (~1 lb)", "1.2 kg", "30 ml (2 Tbsp)", "2 cups (480 ml)", "3" (pieces), "2 servings". `of` is the
+// ingredient's name, as for nearStandard.
+export function formatAmount(amount: Amount, of = ""): string {
+  const text = formatAmountPlain(amount);
+  return amount.unit === "g" ? text + standardHint(roundForKitchen(amount.amount, "g"), of) : text;
+}
+
+// The same without the US amount, for a weight that is itself inside brackets.
+export function formatAmountPlain({ amount, unit }: Amount): string {
   const v = roundForKitchen(amount, unit);
   if (unit === "g") return v >= 1000 ? `${trim(v / 1000)} kg` : `${trim(v)} g`;
   if (unit === "ml") {

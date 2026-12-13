@@ -8,6 +8,7 @@ import { KIND_TITLES, listComponents, type Component, type Kind } from "./compon
 import { checkToolIds, listTools, setToolsOf, toolsOf, type Tool, type ToolRef } from "./equipment.ts";
 import { cycleOf } from "./prep-week.ts";
 import { getOnlyDay } from "./queries.ts";
+import { standardHint } from "./units.ts";
 import { timesByMeal } from "./week.ts";
 
 const WEEK = 7;
@@ -63,7 +64,7 @@ export function gramsPerServing(c: Pick<Component, "ingredients" | "method">): n
   return c.ingredients.length ? sum : null;
 }
 
-const gramsWord = (g: number) => (g >= 1000 ? `${round(g / 1000)} kg` : `${Math.round(g)} g`);
+const gramsWord = (g: number) => (g >= 1000 ? `${round(g / 1000)} kg` : `${Math.round(g)} g`) + standardHint(Math.round(g));
 // "170 g" for this many servings of it; when the weight isn't known, the share of a batch ("1 of the 6 servings a
 // batch makes") or the servings.
 const portionOf = (c: Pick<Component, "ingredients" | "method" | "scales" | "batchServings">, servings: number) => {

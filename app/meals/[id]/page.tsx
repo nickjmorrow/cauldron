@@ -4,6 +4,7 @@ import { getDb } from "../../../lib/db.ts";
 import { getRecipe, isBlank, type Recipe } from "../../../lib/recipes.ts";
 import { getMeal, listIngredients } from "../../../lib/queries.ts";
 import { NUTRIENT_GROUPS } from "../../../lib/nutrients.ts";
+import { hintGrams } from "../../../lib/units.ts";
 import { BackLink } from "../../ui.tsx";
 import { RenameTitle } from "../../rename.tsx";
 import { Select } from "../../select.tsx";
@@ -31,7 +32,7 @@ function RecipeView({ recipe, links }: { recipe: Recipe; links: Links }) {
                   .filter((i) => i.group === g)
                   .map((i, n) => (
                     <li key={n}>
-                      <Markdown body={`- ${i.text}`} links={links} />
+                      <Markdown body={`- ${hintGrams(i.text)}`} links={links} />
                     </li>
                   ))}
               </ul>

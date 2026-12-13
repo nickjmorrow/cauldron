@@ -6,7 +6,7 @@
 import { getDb } from "./db.ts";
 import { getOnlyDay } from "./queries.ts";
 import { checkToolIds, setToolsOf, toolsOf, type ToolRef } from "./equipment.ts";
-import { formatAmount, parseServing, type Amount } from "./units.ts";
+import { formatAmount, formatAmountPlain, parseServing, type Amount } from "./units.ts";
 import { timesByMeal } from "./week.ts";
 
 export const KINDS = ["meat", "vegetable", "starch", "sauce", "other"] as const;
@@ -374,9 +374,9 @@ export function lineAmount(line: ComponentIngredient, servings: number): { text:
   if (!amount) return { text: `${label}: ${trimNumber(line.qty * servings)} × ${line.serving}`, amount: null };
   if (line.rawPerCooked && amount.unit === "g") {
     const raw = { amount: amount.amount * line.rawPerCooked, unit: amount.unit };
-    return { text: `${formatAmount(raw)} ${label}, uncooked (about ${formatAmount(amount)} cooked)`, amount: raw };
+    return { text: `${formatAmount(raw, label)} ${label}, uncooked (about ${formatAmountPlain(amount)} cooked)`, amount: raw };
   }
-  return { text: amount.unit === "piece" ? `${formatAmount(amount)} × ${label}` : `${formatAmount(amount)} ${label}`, amount };
+  return { text: amount.unit === "piece" ? `${formatAmount(amount)} × ${label}` : `${formatAmount(amount, label)} ${label}`, amount };
 }
 
 const trimNumber = (n: number) => String(Math.round(n * 100) / 100);

@@ -1,13 +1,17 @@
-// One meal's recipe, by the meal's id: GET returns it whole, PUT replaces it (same shape; a new name renames the meal).
+// One meal's recipe, by the meal's id: GET returns it whole (each ingredient line also as `shown` when a US amount is added for display), PUT replaces it (same shape; a new name renames the meal).
 import { getRecipe, parseRecipe, saveRecipe } from "../../../../lib/recipes.ts";
 import { undoableRoute } from "../../../../lib/undo.ts";
+import { hintGrams } from "../../../../lib/units.ts";
 
 type Context = { params: Promise<{ id: string }> };
 const notFound = () => Response.json({ error: "No meal with that id." }, { status: 404 });
 
 export async function GET(_: Request, { params }: Context) {
   const recipe = getRecipe(Number((await params).id));
-  return recipe ? Response.json(recipe) : notFound();
+  if (!recipe) return notFound();
+  // shown: the line with the US amount its grams are close to, for showing; text stays as written and is what PUT takes.
+  const shown = (text: string) => (hintGrams(text) !== text ? { shown: hintGrams(text) } : {});
+  return Response.json({ ...recipe, ingredients: recipe.ingredients.map((i) => ({ ...i, ...shown(i.text) })) });
 }
 
 export const PUT = undoableRoute(async (request: Request, { params }: Context) => {

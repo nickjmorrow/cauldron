@@ -199,7 +199,7 @@ recipe(chickenMeal, {
   serves: "4",
   totalTime: "35 min",
   ingredients: [
-    { text: "600 g chicken breast", buy: "chicken breast" },
+    { text: "680 g chicken breast", buy: "chicken breast" },
     { text: "1 tbsp olive oil", buy: "olive oil" },
     { text: "1 lemon, zested", buy: "lemon" },
   ],

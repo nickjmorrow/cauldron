@@ -4,7 +4,8 @@ import SwiftUI
 /// A meal's recipe (GET /api/recipes/<id>): the ingredient lines as written, then sections of Markdown bullets
 /// (instructions, storage, notes). Read-only here; it's edited on the web page.
 struct Recipe: Codable, Hashable {
-    struct RecipeLine: Codable, Hashable { var group: String?; var text: String }
+    /// shown: the line with the US amount its grams are close to ("454 g (~1 lb) beef"); nil when nothing is added.
+    struct RecipeLine: Codable, Hashable { var group: String?; var text: String; var shown: String? }
     struct RecipePart: Codable, Hashable { var title: String; var body: String }
     var id: Int
     var name: String
@@ -120,7 +121,7 @@ struct PrepStepScreen: View {
         if let lines = recipe.ingredients, !lines.isEmpty {
             Section {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(BulletLine(depth: 0, text: line.text).attributed).textRole(.footnote).foregroundStyle(ThemeColor.text)
+                    Text(BulletLine(depth: 0, text: line.shown ?? line.text).attributed).textRole(.footnote).foregroundStyle(ThemeColor.text)
                 }
             } header: {
                 SectionLabel("Ingredients")

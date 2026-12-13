@@ -60,7 +60,7 @@ struct WatchList: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.title3.weight(.medium)).foregroundStyle(crossed ? ThemeColor.dim : ThemeColor.text)
                     .strikethrough(crossed, color: Theme.muted)
-                let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
+                let detail = [item.qtyShown ?? item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !detail.isEmpty {
                     Text(detail).font(.footnote).foregroundStyle(ThemeColor.dim)
                 }

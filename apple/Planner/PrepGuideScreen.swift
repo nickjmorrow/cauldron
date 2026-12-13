@@ -77,7 +77,7 @@ struct PrepGuideScreen: View {
                 if let times = meal.timesPerWeek { Text("\(times.formatted(.number.precision(.fractionLength(0...1))))× a week").textRole(.footnote).monospacedDigit().foregroundStyle(ThemeColor.dim) }
             }
             ForEach(meal.ahead ?? []) { ahead in
-                Text("Made ahead: \(ahead.name) (\(ahead.portion))" + ((ahead.serve ?? "").isEmpty ? "" : ". \(ahead.serve!)"))
+                Text("Made ahead: \(ahead.name), \(ahead.portion)" + ((ahead.serve ?? "").isEmpty ? "" : ". \(ahead.serve!)"))
                     .textRole(.footnote).foregroundStyle(ThemeColor.text)
             }
             if let fresh = meal.fresh {

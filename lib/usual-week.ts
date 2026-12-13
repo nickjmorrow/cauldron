@@ -20,7 +20,7 @@ import {
   type Staple,
 } from "./staples.ts";
 import { getAisleContents } from "./store-map.ts";
-import { formatAmount, parseServing } from "./units.ts";
+import { formatAmount, formatAmountPlain, parseServing } from "./units.ts";
 import { getOnlyDay } from "./queries.ts";
 import { timesByMeal } from "./week.ts";
 
@@ -134,12 +134,20 @@ export function weeklyIngredients(times: Map<number, number>): Map<number, { qty
 }
 
 // "1.2 kg", "about 5" for counted things, raw weight for foods counted cooked.
-function amountText(ingredient: Ingredient, qty: number): string {
+function amountText(ingredient: Pick<Ingredient, "name" | "serving" | "raw_per_cooked">, qty: number, format = formatAmount): string {
   const per = parseServing(ingredient.serving);
   if (!per) return `${Math.round(qty * 10) / 10} × ${ingredient.serving}`;
   const amount = { amount: per.amount * qty, unit: per.unit };
-  if (ingredient.raw_per_cooked && amount.unit === "g") return `${formatAmount({ amount: amount.amount * ingredient.raw_per_cooked, unit: "g" })} uncooked`;
-  return formatAmount(amount);
+  if (ingredient.raw_per_cooked && amount.unit === "g") return `${format({ amount: amount.amount * ingredient.raw_per_cooked, unit: "g" }, ingredient.name)} uncooked`;
+  return format(amount, ingredient.name);
+}
+// The amount as a shopping item keeps it: without the US amount, which is added where the item is shown.
+function storedAmount(ingredientId: number, qty: number): string {
+  const ingredient = getDb().prepare("SELECT name, serving, raw_per_cooked FROM ingredients WHERE id = ?").get(ingredientId) as unknown as Pick<
+    Ingredient,
+    "name" | "serving" | "raw_per_cooked"
+  >;
+  return amountText(ingredient, qty, formatAmountPlain);
 }
 
 // The aisle an ingredient is in: its own, else where it was last on the shopping list, else a guess from its name.
@@ -244,7 +252,7 @@ export function addAllUnticked(week: string, { now = new Date(), lookUp = false 
       .map((i) =>
         i.stapleId !== undefined
           ? addStapleToList(i.stapleId, { lookUp, now })
-          : addItem({ name: i.name, qty: i.amount, mealIds: i.meals.map((m) => m.id), ingredientId: i.ingredientId }, { lookUp, now }),
+          : addItem({ name: i.name, qty: storedAmount(i.ingredientId, i.qty), mealIds: i.meals.map((m) => m.id), ingredientId: i.ingredientId }, { lookUp, now }),
       );
     db.exec("COMMIT");
     return added;

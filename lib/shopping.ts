@@ -7,6 +7,7 @@ import { getDb, PHOTOS_DIR } from "./db.ts";
 import { dayString, sundayOf } from "./prep-week.ts";
 import { recipesUsing } from "./recipes.ts";
 import { compareAisles, guessSection } from "./sections.ts";
+import { hintGrams } from "./units.ts";
 import { getAisleContents } from "./store-map.ts";
 
 // photo is a version token (when the photo was set), or "" when there is none; the image is at /api/shopping/<id>/photo.
@@ -14,11 +15,13 @@ import { getAisleContents } from "./store-map.ts";
 // looking: the store's aisle is being looked up right now. meals: what it's bought for, in words: the names of the
 // meals it's linked to (mealIds), then any other reason. ingredientId: the ingredient it was added for from the
 // usual week, or null. rarely: whether what it was added for (its ingredient, or the kept staple it was added for)
-// rarely runs out; left out for an item that traces to neither, which has nothing to mark.
+// rarely runs out; left out for an item that traces to neither, which has nothing to mark. qtyShown: qty with the US
+// amount its grams are close to ("454 g (~1 lb)"), for showing; left out when it would say the same as qty.
 export type ShoppingItem = {
   id: number;
   name: string;
   qty: string;
+  qtyShown?: string;
   aisle: string;
   done: boolean;
   note: string;
@@ -88,6 +91,7 @@ const toItem = (r: Row, links: Link[] = []): ShoppingItem => ({
   id: r.id,
   name: r.name,
   qty: r.qty,
+  ...(hintGrams(r.qty, r.name) !== r.qty ? { qtyShown: hintGrams(r.qty, r.name) } : {}),
   aisle: r.aisle,
   done: r.done_at !== null,
   note: r.note,

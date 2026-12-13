@@ -336,3 +336,11 @@ test("items set for later before reasons existed get the reason Later, which sta
   migrateLater(db); // nothing left to move: the choice to show Later again stays
   assert.deepEqual(getHidden(), []);
 });
+
+test("a quantity in grams close to a US amount also comes as qtyShown; qty stays as stored", () => {
+  const beef = addItem({ name: "Ground beef", qty: "454 g" });
+  assert.equal(beef.qty, "454 g");
+  assert.equal(beef.qtyShown, "454 g (~1 lb)");
+  assert.equal(addItem({ name: "Butter", qty: "113 g" }).qtyShown, "113 g (~1 stick)");
+  for (const qty of ["500 g", "2", "", "12 oz bag"]) assert.equal(addItem({ name: `Plain ${qty}`, qty }).qtyShown, undefined, qty);
+});

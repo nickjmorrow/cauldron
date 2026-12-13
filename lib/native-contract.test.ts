@@ -178,6 +178,21 @@ test("a recipe (GET /api/recipes/<id>), opened from a prep step, has every field
   has("RecipePart", answer.sections);
 });
 
+test("a recipe line whose grams are close to a US amount also comes as shown, with text as written", async () => {
+  const stew = db.prepare("INSERT INTO meals (name) VALUES ('Stew')").run().lastInsertRowid as number;
+  const written = parseRecipe({ name: "Stew", ingredients: [{ text: "454 g beef" }, { text: "60 g carrots" }], sections: [] });
+  if ("error" in written) throw new Error(written.error);
+  saveRecipe(written, stew);
+  const answer = await json(await recipeRoute.GET(new Request("http://x"), { params: Promise.resolve({ id: String(stew) }) }));
+  assert.deepEqual(
+    answer.ingredients.map((i: { text: string; shown?: string }) => [i.text, i.shown]),
+    [
+      ["454 g beef", "454 g (~1 lb) beef"],
+      ["60 g carrots", undefined],
+    ],
+  );
+});
+
 test("the field reader finds what it should", () => {
   assert.deepEqual(fields.get("MealRef"), ["id", "name"]);
   assert.ok(fields.get("PrepTask")!.includes("key") && !fields.get("PrepTask")!.includes("group"), "optional fields aren't required");

@@ -207,7 +207,7 @@ struct ListScreen: View {
                     .textRole(.callout)
                     .foregroundStyle(item.done ? ThemeColor.faint : ThemeColor.text)
                     .strikethrough(item.done, color: Theme.faint)
-                let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
+                let detail = [item.qtyShown ?? item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !detail.isEmpty { Text(detail).textRole(.footnote).foregroundStyle(ThemeColor.dim).lineLimit(1) }
                 if item.isLooking { LookingNote() }
             }

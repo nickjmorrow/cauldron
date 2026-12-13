@@ -264,7 +264,7 @@ struct MacShoppingView: View {
                             .checkBoxStyle(.cauldronTick())
                     }
             }
-            let detail = [item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
+            let detail = [item.qtyShown ?? item.qty, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
             if !detail.isEmpty {
                 Text(detail).textRole(.footnote).foregroundStyle(ThemeColor.dim).lineLimit(1).truncationMode(.tail).layoutPriority(1)
             }

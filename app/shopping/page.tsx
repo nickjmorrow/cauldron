@@ -47,7 +47,7 @@ function Item({ item, reasons, inPlace = false }: { item: ShoppingItem; reasons:
         ) : (
           <ReasonEditor id={item.id} name={item.name} picked={item.meals} reasons={reasons} />
         )}
-        {(item.qty || item.note) && <span className="muted shop-detail">{[item.qty, item.note].filter(Boolean).join(" · ")}</span>}
+        {(item.qty || item.note) && <span className="muted shop-detail">{[item.qtyShown ?? item.qty, item.note].filter(Boolean).join(" · ")}</span>}
       </div>
       {item.looking && (
         <span className="shop-looking" role="status">

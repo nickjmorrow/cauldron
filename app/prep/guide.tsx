@@ -33,7 +33,8 @@ export function PrepGuideView({ guide }: { guide: PrepGuide }) {
                     </span>
                     {m.ahead.map((a) => (
                       <span key={a.componentId} className="prep-text">
-                        Made ahead: {a.name} ({a.portion}){a.serve && `. ${a.serve}`}
+                        Made ahead: {a.name}, {a.portion}
+                        {a.serve && `. ${a.serve}`}
                       </span>
                     ))}
                     {m.fresh && (
