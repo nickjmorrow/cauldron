@@ -59,6 +59,8 @@ struct PrepDay: Codable, Identifiable, Hashable {
     var groups: [PrepGroup]?
     var id: String { date }
     var left: Int { tasks.filter { !$0.done }.count }
+    /// "Sunday · Today", "Wednesday": its name on its filter.
+    var title: String { when.isEmpty ? label : "\(label) · \(when)" }
     /// The day's tasks by kind, as the server grouped them (one plain group from an older server).
     var shownGroups: [PrepGroup] { groups ?? [PrepGroup(kind: "all", title: "Prep", tasks: tasks)] }
 }
@@ -191,6 +193,28 @@ struct PrepWeek: Codable, Hashable {
     var week: String
     var today: String
     var days: [PrepDay]
+    /// What's made ahead but has no task on these prep days, one row each (never ticked). Nil from an older server.
+    var unscheduled: [PrepTask]?
+
+    /// A filter picked by hand (a prep day's date, or nil for everything) and the day it was picked on.
+    struct Choice: Hashable { var filter: String?; var on: String }
+    /// A part of the list: a prep day's tasks, or (day nil) what isn't scheduled, which can't be ticked.
+    struct Part: Identifiable { var title: String; var day: PrepDay?; var tasks: [PrepTask]; var id: String { day?.date ?? title } }
+
+    /// The same rules as lib/prep-filter.ts. The filter the current day suggests is the next prep day; one picked by
+    /// hand holds until the day changes or its prep day has passed.
+    func activeFilter(_ choice: Choice?) -> String? {
+        guard let choice, choice.on == today else { return days.first?.date }
+        if let date = choice.filter, !days.contains(where: { $0.date == date }) { return days.first?.date }
+        return choice.filter
+    }
+
+    /// The list under a filter: one prep day's tasks, or every prep day's and then what isn't scheduled.
+    func parts(_ filter: String?) -> [Part] {
+        let shown = days.filter { filter == nil || $0.date == filter }.map { Part(title: $0.title, day: $0, tasks: $0.tasks) }
+        guard filter == nil, let rest = unscheduled, !rest.isEmpty else { return shown }
+        return shown + [Part(title: "Not scheduled", day: nil, tasks: rest)]
+    }
 }
 
 /// A supplement (GET /api/supplements), without what it adds to a day.

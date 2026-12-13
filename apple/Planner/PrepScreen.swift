@@ -1,19 +1,25 @@
 import SharedUI
 import SwiftUI
 
-/// The next prep day as a checklist, grouped by kind (meats, vegetables, starches, sauces). Each row is short: the box
-/// (it only ticks), the name and what to do and how much. The rest of the row opens the step in full above the recipe
-/// that says how it's made; with no recipe the step's own words show on the row. The prep day after it waits, folded,
-/// underneath. Ticks are shared with the web page and start over each week.
+/// Everything that's prepped, as one list under a filter. It opens on the next prep day, picked for you and shown as
+/// the chip that's on; the other prep day is one tap away, and Clear shows it all: every prep day's tasks, then what's
+/// made ahead but not due. A picked filter lasts until the tab is left (`visit` changes) or the day changes.
+/// Tasks are a checklist grouped by kind (meats, vegetables, starches, sauces). Each row is short: the box (it only
+/// ticks), the name, what to do and how much, and the meals it's for. The rest of the row opens the step in full above
+/// the recipe that says how it's made; with no recipe the step's own words show on the row. Ticks are shared with the
+/// web page and start over each week.
 struct PrepScreen: View {
     var planner: Planner
+    /// Goes up each time the tab is left, which puts the suggested filter back.
+    var visit = 0
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showAfter = false
+    @State private var choice: PrepWeek.Choice?
     @State private var opened: Opened?
     @State private var guidePage: PrepGuideScreen.Page?
 
-    init(planner: Planner, guidePage: PrepGuideScreen.Page? = nil) {
+    init(planner: Planner, visit: Int = 0, guidePage: PrepGuideScreen.Page? = nil) {
         self.planner = planner
+        self.visit = visit
         _guidePage = State(initialValue: guidePage)
     }
 
@@ -25,19 +31,32 @@ struct PrepScreen: View {
 
     var body: some View {
         List {
-            if let week = planner.week, let next = week.days.first {
+            if let week = planner.week, !week.days.isEmpty {
+                let filter = week.activeFilter(choice)
                 Section {
-                    title(next)
-                        .listRowBackground(Color.clear)
-                }
-                groups(next)
-                if week.days.count > 1 {
-                    let after = week.days[1]
-                    // The day after, folded, with how much is left in words.
-                    DisclosureSection("Then \(after.label) · For \(after.covers) · \(status(after))", isExpanded: $showAfter) {
-                        ForEach(after.tasks) { task in row(task, on: after) }
+                    FilterBar(count: filter == nil ? "All prep" : nil, clear: filter == nil ? nil : { choice = .init(filter: nil, on: week.today) }) {
+                        ForEach(week.days) { day in
+                            FilterChip(day.title, isOn: filter == day.date) { choice = .init(filter: filter == day.date ? nil : day.date, on: week.today) }
+                        }
                     }
-                    .listRowBackground(ThemeColor.card.view)
+                    .filterBarGutter(0)
+                    .listRowBackground(Color.clear)
+                }
+                ForEach(week.parts(filter)) { part in
+                    if let day = part.day {
+                        Section {
+                            title(day)
+                                .listRowBackground(Color.clear)
+                        }
+                        groups(day)
+                    } else {
+                        Section {
+                            ForEach(part.tasks) { task in row(task, on: nil) }
+                        } header: {
+                            SectionLabel(part.title)
+                        }
+                        .listRowBackground(ThemeColor.card.view)
+                    }
                 }
             }
             // The guide: every meal of the day and how it's prepped, and the kitchen tools.
@@ -69,6 +88,7 @@ struct PrepScreen: View {
         .refreshable { await planner.loadWeek() }
         .task { await planner.loadWeek() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await planner.loadWeek() } } }
+        .onChange(of: visit) { choice = nil }
     }
 
     private func guideLink(_ title: String, systemImage: String, page: PrepGuideScreen.Page) -> some View {
@@ -114,19 +134,22 @@ struct PrepScreen: View {
         }
     }
 
-    private func row(_ task: PrepTask, on day: PrepDay) -> some View {
+    /// A task's row; `day` nil for something made ahead that isn't scheduled, which has no box to tick.
+    private func row(_ task: PrepTask, on day: PrepDay?) -> some View {
         ListRowFrame {
-            Button {
-                Task { await planner.tick(task, on: day, !task.done) }
-            } label: {
-                CheckBoxMark(isOn: task.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
+            if let day {
+                Button {
+                    Task { await planner.tick(task, on: day, !task.done) }
+                } label: {
+                    CheckBoxMark(isOn: task.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel("\(task.name): \(task.short ?? task.text)")
+                .accessibilityAddTraits(task.done ? .isSelected : [])
+                .accessibilityHint(task.done ? "Takes the tick back" : "Ticks it off")
             }
-            .buttonStyle(.pressable)
-            .accessibilityLabel("\(task.name): \(task.short ?? task.text)")
-            .accessibilityAddTraits(task.done ? .isSelected : [])
-            .accessibilityHint(task.done ? "Takes the tick back" : "Ticks it off")
             Button {
-                opened = Opened(task: task, dayLabel: day.label)
+                opened = Opened(task: task, dayLabel: day?.label ?? "")
             } label: {
                 HStack(spacing: Space.s) {
                     VStack(alignment: .leading, spacing: Space.xxs) {

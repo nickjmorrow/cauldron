@@ -75,6 +75,8 @@ const greens = meal("Carrots & Spinach", [
   [spinach, 0.5],
 ]);
 const dressed = meal("Lemon Dressing", [[dressing, 0.5]]);
+// In no slot of the day, so what's made ahead for it is never scheduled: it shows only with Prep's filter cleared.
+const picnic = meal("Picnic Salad", [[carrots, 1.5]]);
 
 const breakfast = slot("Breakfast", 1),
   dinner = slot("Dinner", 2);
@@ -99,6 +101,16 @@ const oven = tool("Oven"),
   skillet = tool("Nonstick skillet"),
   scale = tool("Kitchen scale", false, "Suggested: portions are in grams.");
 
+component({
+  name: "Roast carrots",
+  kind: "vegetable",
+  method: "roast",
+  ovenF: 425,
+  minutes: 25,
+  keepsDays: 4,
+  ingredients: [{ ingredientId: carrots, qty: 1.5 }],
+  meals: [{ mealId: picnic, servings: 1 }],
+});
 component({
   name: "Oat jars",
   kind: "starch",

@@ -82,7 +82,7 @@ struct PrepStepScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, Space.s)
             } header: {
-                SectionLabel("\(dayLabel) · this step")
+                SectionLabel(dayLabel.isEmpty ? "How it's made" : "\(dayLabel) · this step")
             }
             .listRowBackground(ThemeColor.card.view)
 

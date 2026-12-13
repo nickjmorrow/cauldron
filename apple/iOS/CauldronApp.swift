@@ -10,6 +10,8 @@ struct CauldronApp: App {
     /// The tab shown. Debug builds open the one a launch argument names (`-screen prep`, `prepMeals`, `prepTools`), so a
     /// headless simulator can be screenshotted on any screen without tapping.
     @State private var tab = DebugScreen.initial.tab
+    /// How many times the Prep tab has been left: Prep puts its suggested filter back each time.
+    @State private var prepVisit = 0
 
     init() {
         // Drawn wherever no .sharedTheme reaches.
@@ -26,7 +28,7 @@ struct CauldronApp: App {
                 Tab("Shopping", systemImage: "cart", value: 0) { ListScreen(store: store, planner: planner) }
                 Tab("Prep", systemImage: "frying.pan", value: 1) {
                     NavigationStack {
-                        PrepScreen(planner: planner, guidePage: DebugScreen.initial.guidePage)
+                        PrepScreen(planner: planner, visit: prepVisit, guidePage: DebugScreen.initial.guidePage)
                             .navigationTitle("Prep")
                             .toolbarBackground(Theme.bg, for: .navigationBar)
                             .toolbar { ToolbarItem(placement: .topBarTrailing) { UndoButton() } }
@@ -41,6 +43,7 @@ struct CauldronApp: App {
                     }
                 }
             }
+            .onChange(of: tab) { old, _ in if old == 1 { prepVisit += 1 } }
             .sharedTheme(.cauldron)
             .undoHost()
             // Every tick is a to-do's square tick (Cauldron's check boxes are square).

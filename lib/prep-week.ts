@@ -61,8 +61,9 @@ export type PrepTask = {
 // week: the Sunday of the week the day belongs to, which a tick is saved under. when: "Today", "Tomorrow" or "".
 // groups: the day's tasks by kind (meats, vegetables, starches, sauces, other), frozen things first in each.
 export type PrepDay = { week: string; date: string; label: string; when: string; covers: string; tasks: PrepTask[]; groups: { kind: Kind; title: string; tasks: PrepTask[] }[] };
-// The next two prep days, today's included. week is the first one's.
-export type PrepWeek = { week: string; today: string; days: PrepDay[] };
+// The next two prep days, today's included. week is the first one's. unscheduled: everything else that's made ahead,
+// one row each, shaped like a task so it opens the same way (key "none:c<id>"; never ticked).
+export type PrepWeek = { week: string; today: string; days: PrepDay[]; unscheduled: PrepTask[] };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 // A date as YYYY-MM-DD in the server's own time zone (the kitchen's).
@@ -278,6 +279,48 @@ export function planWeek(components: Component[], sunday: Date, freezer = freeze
   return days;
 }
 
+// What's made ahead but has no task on these prep days, A to Z by kind: it's in no meal of a usual week, or its batch
+// lasts weeks and isn't due. Each says why on its row and how a batch is made (as much as a week eats when it has
+// no fixed batch, one serving when no usual meal eats it).
+export function unscheduledTasks(components: Component[], days: PrepDay[]): PrepTask[] {
+  const scheduled = new Set(days.flatMap((d) => d.tasks.map((t) => t.componentId)));
+  return components
+    .filter((c) => !scheduled.has(c.id))
+    .toSorted((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.name.localeCompare(b.name))
+    .map((c) => {
+      const eaten = c.meals.filter((m) => m.timesPerWeek > 0);
+      const servings = c.batchServings ?? (c.perWeek > 0 ? whole(c.perWeek) : 1);
+      const weeks = cycleOf({ ...c, perWeek: c.perWeek || 1 });
+      return {
+        key: `none:c${c.id}`,
+        componentId: c.id,
+        name: c.name,
+        short: eaten.length === 0 ? "Not in a usual week" : `Made every ${weeks} weeks · not due yet`,
+        recipeId: c.recipe?.mealId ?? null,
+        recipeName: c.recipe?.name ?? null,
+        group: c.kind,
+        action: "make" as const,
+        kind: "make" as const,
+        text: stepText(c, servings),
+        amounts: c.ingredients.map((i) => lineAmount(i, servings).text),
+        servings,
+        containers: 0,
+        container: c.container,
+        forMeals: eaten.map(({ mealId, name, slot, timesPerWeek }) => ({ mealId, name, slot, timesPerWeek })),
+        forText: eaten.length > 0 ? forText(c) : "",
+        usedIn: usedInLine((eaten.length > 0 ? eaten : c.meals).map((m) => m.name)),
+        note: "",
+        warning: "",
+        done: false,
+        frozen: 0,
+        from: [],
+        steps: c.steps,
+        serve: c.serve,
+        tools: c.tools,
+      };
+    });
+}
+
 // The next two prep days from today (today's included), with what's been ticked.
 export function prepWeek(now = new Date(), components: Component[] = listComponents()): PrepWeek {
   const today = dayString(now);
@@ -290,7 +333,7 @@ export function prepWeek(now = new Date(), components: Component[] = listCompone
     for (const task of day.tasks) task.done = done.has(task.key);
     day.when = day.date === today ? "Today" : day.date === tomorrow ? "Tomorrow" : "";
   }
-  return { week: days[0].week, today, days };
+  return { week: days[0].week, today, days, unscheduled: unscheduledTasks(components, days) };
 }
 
 // Ticks a task of the week starting on this Sunday, or takes the tick back. Older weeks' ticks are dropped (the

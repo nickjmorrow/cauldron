@@ -650,6 +650,15 @@ p.error { color: var(--bad); }
 .prep-week > .prep-day > h3 { font: 600 22px/1.25 var(--font-display); display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
 .prep-for { margin: 0 0 24px; font-size: 15px; color: var(--muted); }
 .prep-group { margin: 24px 4px 8px; }
+/* The filter over the list: the prep day that's on is filled, like a shopping reason that's shown. */
+.prep-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 20px; }
+.prep-filter { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 14px; color: var(--muted);
+  background: transparent; border: 1px solid var(--line); }
+.prep-filter[aria-pressed="true"] { color: var(--sun); background: color-mix(in oklch, var(--sun) 12%, transparent); border-color: color-mix(in oklch, var(--sun) 35%, transparent); }
+.prep-filter:hover { border-color: var(--muted); }
+.prep-filter-note { font-size: 14px; }
+.prep-week > .prep-day + .prep-day { margin-top: 36px; }
+.prep-tasks .prep-what.prep-unscheduled { padding-left: 16px; }
 .prep-day h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .prep-tasks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .prep-tasks li + li { border-top: 1px solid var(--line); }

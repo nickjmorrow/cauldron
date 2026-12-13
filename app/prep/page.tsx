@@ -29,7 +29,7 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
         Two prep sessions a week: Sunday for Sunday to Tuesday, Wednesday for the rest. Amounts come from what each meal is made of and how many times a week you eat it (set on the
         Day page). Tick things off as you go.
       </p>
-      <PrepWeekList days={week.days} action={tickPrep} />
+      <PrepWeekList week={week} action={tickPrep} />
       <PrepGuideView guide={guide} />
 
       <details className="more" open={!!editing || !!error}>

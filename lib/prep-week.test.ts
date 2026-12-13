@@ -327,3 +327,37 @@ test("a prep row names the meals it's used in on one line, cut after two", () =>
   assert.equal(usedInLine(["Wraps", "Tacos", "Salad"]), "Wraps, Tacos and 1 more");
   assert.equal(usedInLine(["Wraps", "Tacos", "Salad", "Soup"]), "Wraps, Tacos and 2 more");
 });
+
+test("what's made ahead but has no task on the coming prep days is listed as unscheduled, so all prep can be shown", () => {
+  // Pickles go with a meal that's in no slot of the day, so no usual week eats them.
+  const picnic = meal("Picnic Plate", [[vinegar, 1]]);
+  const pickles = component({
+    name: "Pickles",
+    kind: "other",
+    method: "shake_jar",
+    keepsDays: 30,
+    ingredients: [{ ingredientId: vinegar, qty: 1 }],
+    meals: [{ mealId: picnic, servings: 1 }],
+  });
+  const week = prepWeek(sunday);
+  const scheduled = new Set(week.days.flatMap((d) => d.tasks.map((t) => t.componentId)));
+  const unscheduled = week.unscheduled.map((t) => t.componentId);
+  assert.ok(unscheduled.includes(pickles));
+  assert.ok(
+    unscheduled.every((c) => !scheduled.has(c)),
+    "never both",
+  );
+  assert.deepEqual(
+    [...scheduled, ...unscheduled].toSorted(),
+    listComponents()
+      .map((c) => c.id)
+      .toSorted(),
+    "every component is in the list once",
+  );
+  const row = week.unscheduled.find((t) => t.componentId === pickles)!;
+  assert.equal(row.key, `none:c${pickles}`);
+  assert.equal(row.short, "Not in a usual week");
+  assert.equal(row.usedIn, "Picnic Plate", "the meal it's linked to, though no usual week eats it");
+  assert.equal(row.forText, "");
+  assert.match(row.text, /Vinegar/);
+});
