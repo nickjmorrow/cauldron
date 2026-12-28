@@ -8,7 +8,7 @@ import { prepGuide } from "../../lib/prep-guide.ts";
 import { prepWeek } from "../../lib/prep-week.ts";
 import { removeComponentAction, saveComponentForm, setPrepSkipped, tickPrep } from "../actions.ts";
 import { PrepGuideView } from "./guide.tsx";
-import { PrepWeekList } from "./week.tsx";
+import { PrepList } from "./week.tsx";
 
 const round = (v: number) => (Math.round(v * 10) / 10).toLocaleString();
 const EMPTY_ROWS = 3;
@@ -18,7 +18,7 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
   const all = listComponents();
   const skipped = parseSkipped((await cookies()).get(SKIP_COOKIE)?.value);
   const week = prepWeek(new Date(), all, skipped);
-  const guide = prepGuide();
+  const guide = prepGuide(undefined, skipped);
   const tools = listTools();
   const editing = all.find((c) => c.id === Number(edit));
   const db = getDb();
@@ -28,11 +28,8 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1>Prep</h1>
-      <p className="lede">
-        Two prep sessions a week: Sunday for Sunday to Tuesday, Wednesday for the rest. Amounts come from what each meal is made of and how many times a week you eat it (set on the
-        Day page). Tick things off as you go.
-      </p>
-      <PrepWeekList week={week} skipped={skipped} action={tickPrep} skip={setPrepSkipped} />
+      <p className="lede">Enough for half a week. Prep twice a week. Amounts come from what each meal is made of and how many times a week you eat it (set on the Day page).</p>
+      <PrepList week={week} skipped={skipped} action={tickPrep} skip={setPrepSkipped} />
       <PrepGuideView guide={guide} />
 
       <details className="more" open={!!editing || !!error}>

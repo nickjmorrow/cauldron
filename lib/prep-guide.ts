@@ -1,12 +1,12 @@
 // The prep guide: every option of the day, in its slot, with what's made ahead for it and how much of it goes in
 // (components, lib/components.ts) or, when nothing is, how long it takes made on the day (meals.fresh_minutes); each
-// thing made ahead with its batch, keeping, prep day, written steps and tools; and the kitchen tools with what uses
+// thing made ahead with its batch, keeping, how often, written steps and tools; and the kitchen tools with what uses
 // them. The week it's worked out for is the usual week (lib/week.ts): each option eaten as often as the Day page says,
 // which with no times set is every option in turn. A meal with neither is listed in `missing`.
 import { getDb } from "./db.ts";
 import { KIND_TITLES, listComponents, type Component, type Kind } from "./components.ts";
 import { checkToolIds, listTools, setToolsOf, toolsOf, type Tool, type ToolRef } from "./equipment.ts";
-import { cycleOf } from "./prep-week.ts";
+import { cycleOf, halfWeek, whole } from "./prep-week.ts";
 import { getOnlyDay } from "./queries.ts";
 import { standardHint } from "./units.ts";
 import { timesByMeal } from "./week.ts";
@@ -28,7 +28,7 @@ export type GuideMeal = {
   tools: ToolRef[];
 };
 export type GuideSlot = { name: string; meals: GuideMeal[] };
-// batch: how much to make and how much that is. store: where it keeps and how long. when: which prep day.
+// batch: how much to make and how much that is. store: where it keeps and how long. when: how often.
 export type GuideComponent = {
   id: number;
   name: string;
@@ -73,30 +73,28 @@ const portionOf = (c: Pick<Component, "ingredients" | "method" | "scales" | "bat
   return !c.scales && c.batchServings ? `${round(servings)} of the ${round(c.batchServings)} servings a batch makes` : servingsWord(servings);
 };
 
-// How much one go makes: a fixed batch, or what the prep day's days eat.
+// How much one go makes: a fixed batch, or what half a week eats.
 function batchText(c: Component): string {
   const g = gramsPerServing(c);
   const weight = (servings: number) => (g === null ? "" : `, about ${gramsWord(g * servings)}`);
   if (!c.scales && c.batchServings) return `${servingsWord(c.batchServings)} a batch${weight(c.batchServings)}`;
   if (c.perWeek <= 0) return "Made to what the days need";
   if (c.keepsDays >= WEEK) return `${servingsWord(c.perWeek)} for the week${weight(c.perWeek)}`;
-  const sunday = (c.perWeek * 3) / WEEK;
-  const wednesday = (c.perWeek * 4) / WEEK;
-  return `${servingsWord(c.perWeek)} a week${weight(c.perWeek)}: about ${servingsWord(Math.ceil(sunday - 0.05))} on Sunday and ${servingsWord(Math.ceil(wednesday - 0.05))} on Wednesday`;
+  return `${servingsWord(c.perWeek)} a week${weight(c.perWeek)}: keep about ${servingsWord(whole(halfWeek(c.perWeek)))} prepped for half a week`;
 }
 
-// Which prep day it's made on, the same way the week's checklist decides (lib/prep-week.ts).
+// How often it's made, the same way the week's checklist decides (lib/prep-week.ts).
 function whenText(c: Component): string {
   if (c.perWeek <= 0) return "Not in a meal you eat in a usual week";
-  if (c.scales) return c.keepsDays >= WEEK ? "Sunday, once for the week" : "Sunday and Wednesday";
+  if (c.scales) return c.keepsDays >= WEEK ? "Once a week" : "Every half week";
   const lasts = (c.batchServings! / c.perWeek) * WEEK;
-  if (lasts < WEEK) return "Sunday and Wednesday";
+  if (lasts < WEEK) return "Every half week";
   const keeps = c.keepsDays === 0 || c.keepsDays >= lasts;
   if (keeps || !c.freezes) {
     const weeks = cycleOf(c);
-    return weeks === 1 ? "Sunday, every week" : `Sunday, every ${weeks} weeks`;
+    return weeks === 1 ? "Once a week" : `Every ${weeks} weeks`;
   }
-  return "Sunday and Wednesday: take portions out of the freezer, or make a batch when the freezer is out";
+  return "Every half week: take portions out of the freezer, or make a batch when the freezer is out";
 }
 
 function storeText(c: Component): string {
@@ -107,7 +105,8 @@ function storeText(c: Component): string {
 }
 
 // The guide for the usual week. times: how many times a week each meal is eaten (from the base day unless given).
-export function prepGuide(times?: Map<number, number>): PrepGuide {
+// skipped: the meals (slot names) to leave out, with what only they eat; amounts stay the whole week's.
+export function prepGuide(times?: Map<number, number>, skipped: string[] = []): PrepGuide {
   const db = getDb();
   const day = getOnlyDay();
   const eaten = times ?? timesByMeal(day.slots);
@@ -116,7 +115,11 @@ export function prepGuide(times?: Map<number, number>): PrepGuide {
   for (const c of components) for (const m of c.meals) byMeal.set(m.mealId, [...(byMeal.get(m.mealId) ?? []), { c, servings: m.servings }]);
   const fresh = db.prepare("SELECT fresh_minutes, fresh_note FROM meals WHERE id = ?");
 
-  const slots: GuideSlot[] = day.slots.map((slot) => ({
+  const picked = day.slots.filter((s) => !skipped.includes(s.name));
+  const pickedMeals = new Set(picked.flatMap((s) => s.parts.flatMap((p) => p.options.map((o) => o.meal.id))));
+  // What no usual meal eats belongs to no meal, so it stays.
+  const shown = components.filter((c) => picked.length === day.slots.length || c.perWeek <= 0 || c.meals.some((m) => m.timesPerWeek > 0 && pickedMeals.has(m.mealId)));
+  const slots: GuideSlot[] = picked.map((slot) => ({
     name: slot.name,
     meals: slot.parts.flatMap((part) =>
       part.options.map((o): GuideMeal => {
@@ -137,7 +140,7 @@ export function prepGuide(times?: Map<number, number>): PrepGuide {
     ),
   }));
 
-  const guideComponents: GuideComponent[] = components.map((c) => ({
+  const guideComponents: GuideComponent[] = shown.map((c) => ({
     id: c.id,
     name: c.name,
     kind: c.kind,

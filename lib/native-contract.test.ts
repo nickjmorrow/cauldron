@@ -109,6 +109,12 @@ test("prep (GET /api/prep/week) has every field the apps need", async () => {
     "PrepGroup",
     week.days.flatMap((d: any) => d.groups),
   );
+  has("PrepStanding", [week.standing]);
+  has("PrepGroup", week.standing.groups);
+  has(
+    "PrepTask",
+    week.standing.groups.flatMap((g: any) => g.tasks),
+  );
 });
 
 test("the prep guide (GET /api/prep/guide) has every field the apps need", async () => {

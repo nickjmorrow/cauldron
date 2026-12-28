@@ -264,7 +264,7 @@ test("a tick is saved per week and read back", () => {
   const task = week.days[0].tasks[0];
   setPrepDone(week.days[0].week, task.key, true);
   assert.equal(prepWeek(now).days[0].tasks.find((t) => t.key === task.key)!.done, true);
-  assert.deepEqual(parsePrepDone({ week: "2026-11-29", key: "make:c1:Sunday", done: true }), { week: "2026-11-29", key: "make:c1:Sunday", done: true });
+  assert.deepEqual(parsePrepDone({ week: "2026-11-29", key: "make:c1:Sunday", done: true }), { week: "2026-11-29", keys: ["make:c1:Sunday"], done: true });
   assert.ok("error" in parsePrepDone({ week: "soon", key: "x", done: true }));
 });
 

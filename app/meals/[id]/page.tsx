@@ -158,10 +158,8 @@ export default async function MealPage({
   const query = await searchParams;
   const editing = query.edit === "1";
   // Opened from a prep step (Prep → a row): that step in full, above the recipe that says how it's made.
-  const stepDay = query.step
-    ? prepWeek(new Date(), undefined, parseSkipped((await cookies()).get(SKIP_COOKIE)?.value)).days.find((d) => d.week === query.week && d.tasks.some((t) => t.key === query.step))
-    : undefined;
-  const step = stepDay?.tasks.find((t) => t.key === query.step);
+  const standing = query.step ? prepWeek(new Date(), undefined, parseSkipped((await cookies()).get(SKIP_COOKIE)?.value)).standing : undefined;
+  const step = standing?.week === query.week ? standing?.groups.flatMap((g) => g.tasks).find((t) => t.key === query.step) : undefined;
   const approved = listIngredients("approved");
   const recipe = getRecipe(meal.id)!;
   const hasRecipe = !isBlank(recipe);
@@ -188,14 +186,16 @@ export default async function MealPage({
           {hasRecipe ? "Edit recipe" : "Add a recipe"}
         </Link>
       </div>
-      {step && stepDay && (
+      {step && (
         <section className="prep-step" aria-label="The prep step">
           <h2>
-            {stepDay.label}: {step.name}
+            {step.name}
             {step.action === "thaw" && <span className="tag">from the freezer</span>}
             {step.done && <span className="tag">done</span>}
           </h2>
           <p className="prep-short">{step.short}</p>
+          {step.batchLine && <p className="prep-text">{step.batchLine}</p>}
+          {step.tickLine && <p className="prep-text">{step.tickLine}</p>}
           {step.warning && <p className="prep-text bad">{step.warning}</p>}
           <PrepStepDetail task={step} />
         </section>

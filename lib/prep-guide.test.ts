@@ -125,12 +125,12 @@ test("every option is either made ahead for, made on the day, or listed as missi
   assert.throws(() => setMealPrep(99999, {}), /No meal/);
 });
 
-test("each thing made ahead says how much, where it keeps, which prep day, and the tools not owned", () => {
+test("each thing made ahead says how much, where it keeps, how often, and the tools not owned", () => {
   const guide = prepGuide();
   const g = guide.components.find((c) => c.id === grainId)!;
-  // 3.5 servings a week (1.5 per bowl, 2.3 bowls): keeps 5 days, so made on both prep days.
-  assert.match(g.batch, /^3\.5 servings a week, about 350 g \(~12 oz\): about 2 servings on Sunday and 2 servings on Wednesday$/);
-  assert.equal(g.when, "Sunday and Wednesday");
+  // 3.5 servings a week (1.5 per bowl, 2.3 bowls): keeps 5 days, so half a week's is made each time (4 of 7 days).
+  assert.match(g.batch, /^3\.5 servings a week, about 350 g \(~12 oz\): keep about 2 servings prepped for half a week$/);
+  assert.equal(g.when, "Every half week");
   assert.equal(g.store, "Fridge, 5 days; doesn't freeze");
   assert.deepEqual(g.meals, [{ mealId: bowl, name: "Grain Bowl", portion: "150 g" }]);
   assert.deepEqual(guide.notOwned, ["Kitchen scale"]);
@@ -140,4 +140,16 @@ test("each thing made ahead says how much, where it keeps, which prep day, and t
   assert.deepEqual(prepGuide().notOwned, ["Kitchen scale", "Produce keepers"]);
   removeTool(keepers);
   assert.equal(gramsPerServing({ ingredients: [], method: "grain" }), null);
+});
+
+test("the guide leaves out the meals turned off, keeping what no usual meal eats", () => {
+  const spare = saveComponent(parseComponent({ name: "Spare sauce", kind: "sauce", method: "shake_jar", ingredients: [{ ingredientId: grain, qty: 1 }] }) as never);
+  const names = (g: ReturnType<typeof prepGuide>) => g.components.map((c) => c.id);
+  assert.deepEqual(names(prepGuide()), [grainId, spare]);
+  const none = prepGuide(undefined, ["Lunch"]);
+  assert.deepEqual(none.slots, []);
+  assert.deepEqual(names(none), [spare]);
+  assert.deepEqual(none.missing, []);
+  assert.equal(none.tools.length, prepGuide().tools.length, "the kitchen's tools are all still there");
+  assert.deepEqual(prepGuide(undefined, ["Elevenses"]), prepGuide());
 });

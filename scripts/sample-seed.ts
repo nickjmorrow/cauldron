@@ -81,7 +81,7 @@ const bowl = meal("Chicken Rice Bowl", [
   [rice, 1.5],
 ]);
 const sticks = meal("Carrot Sticks", [[carrots, 1]]);
-// In no slot of the day, so what's made ahead for it is never scheduled: it shows only with Prep's filter cleared.
+// In no slot of the day, so no usual week eats it: its prep shows under "Not in a usual week", whatever meals are on.
 const picnic = meal("Picnic Salad", [[carrots, 1.5]]);
 
 const breakfast = slot("Breakfast", 1),

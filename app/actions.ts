@@ -540,10 +540,10 @@ async function deleteSupplement_(id: number) {
   redirect("/supplements");
 }
 
-// Ticks a task of the week's prep, or takes the tick back.
-async function tickPrep_(week: string, key: string, done: boolean): Promise<string | void> {
+// Ticks a row of the prep list, or takes the tick back.
+async function tickPrep_(week: string, keys: string[], done: boolean): Promise<string | void> {
   try {
-    setPrepDone(week, key, done);
+    setPrepDone(week, keys, done);
   } catch (e) {
     return (e as Error).message;
   } finally {

@@ -117,7 +117,7 @@ test("the week lists the day's meals to pick from, in order", () => {
 test("with every meal picked nothing changes, and a name that's no meal is ignored", () => {
   assert.deepEqual(week([]), prepWeek(NOW));
   assert.deepEqual(week(["Elevenses"]), prepWeek(NOW));
-  assert.equal(task([], "Sunday", tray)!.servings, 8, "7.5 rounded up");
+  assert.equal(task([], "Sunday", tray)!.servings, 10, "17.5 a week × 4 / 7, on either day");
   assert.equal(task([], "Sunday", tray)!.allShort, undefined);
 });
 
@@ -137,25 +137,25 @@ test("something only one meal uses goes with that meal, and is unchanged without
 
 test("something shared is scaled to the meals picked, names only them, and still says the whole step", () => {
   const dinnerOnly = task(only("Dinner"), "Sunday", tray)!;
-  assert.equal(dinnerOnly.servings, 5);
-  assert.equal(dinnerOnly.short, "Make 5 servings");
-  assert.match(dinnerOnly.text, /500 g Chicken/);
-  assert.deepEqual(dinnerOnly.amounts, ["500 g Chicken"]);
+  assert.equal(dinnerOnly.servings, 6);
+  assert.equal(dinnerOnly.short, "Make 6 servings");
+  assert.match(dinnerOnly.text, /600 g .*Chicken/);
+  assert.equal(dinnerOnly.amounts.length, 1);
   assert.equal(dinnerOnly.usedIn, "Roast Chicken");
   assert.deepEqual(
     dinnerOnly.forMeals.map((m) => m.name),
     ["Roast Chicken"],
   );
   assert.equal(dinnerOnly.forText, "For Roast Chicken (Dinner, 7 times a week, 1.5 servings each): 10.5 servings a week.");
-  assert.equal(dinnerOnly.allShort, "Make 8 servings");
+  assert.equal(dinnerOnly.allShort, "Make 10 servings");
   assert.equal(dinnerOnly.key, task([], "Sunday", tray)!.key);
   assert.equal(task(only("Lunch"), "Wednesday", tray)!.servings, 4);
 });
 
 test("a meal eaten at two slots counts only the picked one", () => {
-  assert.equal(task([], "Sunday", dipTub)!.servings, 6);
+  assert.equal(task([], "Sunday", dipTub)!.servings, 8);
   const snackOnly = task(only("Snack"), "Sunday", dipTub)!;
-  assert.equal(snackOnly.servings, 3);
+  assert.equal(snackOnly.servings, 4);
   assert.equal(snackOnly.forText, "For Dip Plate (Snack, 7 times a week): 7 servings a week.");
 });
 

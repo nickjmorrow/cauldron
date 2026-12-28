@@ -1,14 +1,16 @@
 // The week's prep as a checklist, worked out from the components (lib/components.ts): what to make or take out of
-// the freezer on each prep day, how much, and which meals it's for. Two prep days: Sunday makes what Sunday to
-// Tuesday eat, Wednesday what Wednesday to Saturday eat. What's shown is the next two prep days from today, which
-// cross into next week from Thursday on. A component no usual meal eats (none eaten a week) gets no task.
-// - Made to order (scales): each prep day makes what its days eat, in whole servings; one that keeps a week or more
+// the freezer on each prep day, how much, and which meals it's for. Two prep days: Sunday and Wednesday. The pages and
+// apps show one list of it (standing); the two days are kept underneath, as each tick and freezer record belongs to one.
+// A component no usual meal eats (none eaten a week) gets no task.
+// - Made to order (scales): each prep day makes what half a week eats, in whole servings; one that keeps a week or more
 //   is made once, on Sunday, for the week.
+// Both cooks make the same standing amount: what half a week eats, taken as the longer cook's days, so the shorter one
+// is never short and the amount doesn't change with the date.
 // - A fixed batch that lasts under a week is made on each prep day, as many batches as its days need.
 // - A fixed batch that lasts longer and keeps that long (or doesn't freeze) is made on the Sunday of the weeks it's
 //   due (every 1, 2 or 4 weeks, spread so they don't all land in one week); when it won't keep, the task says so.
 // - One that freezes is thawed from the freezer batches recorded in the store (freezer_batches, written when a make
-//   step is ticked), oldest first. When the freezer holds too little, the prep day makes a batch: what its days eat
+//   step is ticked), oldest first. When the freezer holds too little, the prep day makes a batch: what half a week eats
 //   stays in the fridge, the rest is frozen in single servings. No batch is ever assumed: nothing recorded, no thaw.
 // Meals (the day's slots) can be left out of what's shown (forMealsPicked). The plan itself is always all meals', so
 // ticks, batches and the freezer don't depend on what's shown.
@@ -25,6 +27,7 @@ const PREP_DAYS = [
   { offset: 0, covers: 3 },
   { offset: 3, covers: 4 },
 ] as const;
+const HALF_WEEK_DAYS = Math.max(...PREP_DAYS.map((p) => p.covers));
 const CYCLES = [4, 2, 1];
 
 // action: make a batch, or move frozen servings to the fridge. group: the component's kind. text: what to do, with
@@ -67,10 +70,15 @@ export type PrepTask = {
 // week: the Sunday of the week the day belongs to, which a tick is saved under. when: "Today", "Tomorrow" or "".
 // groups: the day's tasks by kind (meats, vegetables, starches, sauces, other), frozen things first in each.
 export type PrepDay = { week: string; date: string; label: string; when: string; covers: string; tasks: PrepTask[]; groups: { kind: Kind; title: string; tasks: PrepTask[] }[] };
+// A row of the standing list: a task shaped as ever, plus the keys one tick records (the current cook's; none when there
+// is nothing to tick), how long a fixed batch lasts, and what ticking it records when that isn't the row's amount.
+export type PrepRow = PrepTask & { keys: string[]; batchLine?: string; tickLine?: string };
+// Each thing made ahead once. week: the Sunday its ticks are saved under. other: what no usual week eats.
+export type PrepStanding = { week: string; groups: { kind: Kind; title: string; tasks: PrepRow[] }[]; other: PrepRow[] };
 // The next two prep days, today's included. week is the first one's. unscheduled: everything else that's made ahead,
 // one row each, shaped like a task so it opens the same way (key "none:c<id>"; never ticked). slots: the day's meals,
 // each of which can be left out.
-export type PrepWeek = { week: string; today: string; slots: string[]; days: PrepDay[]; unscheduled: PrepTask[] };
+export type PrepWeek = { week: string; today: string; slots: string[]; days: PrepDay[]; unscheduled: PrepTask[]; standing: PrepStanding };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 // A date as YYYY-MM-DD in the server's own time zone (the kitchen's).
@@ -83,7 +91,8 @@ export const sundayOf = (d: Date) => addDays(d, -d.getDay());
 const weekNumber = (sunday: Date) => Math.round((Date.UTC(sunday.getFullYear(), sunday.getMonth(), sunday.getDate()) - Date.UTC(1970, 0, 4)) / 86_400_000 / WEEK);
 const span = (from: number, days: number) => `${DAY_NAMES[from].slice(0, 3)}–${DAY_NAMES[(from + days - 1) % WEEK].slice(0, 3)}`;
 // Whole servings, never fewer than what's eaten.
-const whole = (n: number) => Math.max(1, Math.ceil(n - 0.05));
+export const whole = (n: number) => Math.max(1, Math.ceil(n - 0.05));
+export const halfWeek = (perWeek: number) => (perWeek * HALF_WEEK_DAYS) / WEEK;
 const servingsWord = (n: number) => `${n} ${n === 1 ? "serving" : "servings"}`;
 const timesWord = (n: number) => {
   const r = Math.round(n * 10) / 10;
@@ -174,7 +183,48 @@ function mealsOf(c: Component) {
   };
 }
 
-const groupsOf = (tasks: PrepTask[]) => KINDS.map((kind) => ({ kind, title: KIND_TITLES[kind], tasks: tasks.filter((t) => t.group === kind) })).filter((g) => g.tasks.length > 0);
+const groupsOf = <T extends PrepTask>(tasks: T[]) =>
+  KINDS.map((kind) => ({ kind, title: KIND_TITLES[kind], tasks: tasks.filter((t) => t.group === kind) })).filter((g) => g.tasks.length > 0);
+
+// What a row says about the thing itself, whenever it's made.
+function aboutOf(c: Component) {
+  return {
+    componentId: c.id,
+    name: c.name,
+    group: c.kind,
+    container: c.container,
+    recipeId: c.recipe?.mealId ?? null,
+    recipeName: c.recipe?.name ?? null,
+    steps: c.steps,
+    serve: c.serve,
+    tools: c.tools,
+    done: false,
+  };
+}
+
+// A fixed batch that lasts a week or more: how long, and what doesn't add up about that.
+function longBatch(c: Component) {
+  const lastsDays = (c.batchServings! / c.perWeek) * WEEK;
+  const weeks = cycleOf(c);
+  // Made every `weeks`, a batch may be a little short of what those weeks eat, or leave some over.
+  const gap = c.batchServings! - c.perWeek * weeks;
+  const fit =
+    gap < -0.5
+      ? `A batch is ${servingsWord(Math.round(-gap))} short of what ${weeks === 1 ? "a week eats" : `${weeks} weeks eat`}: make a bigger batch, or eat it less often.`
+      : "";
+  const keeps = c.keepsDays === 0 || c.keepsDays >= lastsDays;
+  return {
+    lastsDays,
+    lasts: `about ${plural(Math.max(1, Math.round(lastsDays / WEEK)), "week")}`,
+    // Made and kept in the fridge (or with nowhere else to go), rather than thawed from the freezer.
+    fromFridge: keeps || !c.freezes,
+    warning: [keeps || c.freezes ? "" : `It keeps ${c.keepsDays} days but a batch lasts about ${Math.round(lastsDays)}: make a smaller batch, or mark it as one that freezes.`, fit]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+
+const shortKeeping = (c: Component) => (c.keepsDays > 0 && c.keepsDays < HALF_WEEK_DAYS ? `It keeps ${c.keepsDays} days, less than the ${HALF_WEEK_DAYS} days this covers.` : "");
 
 // The tasks of the week starting on this Sunday, before any are ticked.
 export function planWeek(components: Component[], sunday: Date, freezer = freezerAt(dayString(sunday))): PrepDay[] {
@@ -200,19 +250,10 @@ export function planWeek(components: Component[], sunday: Date, freezer = freeze
   }
   const base = (c: Component, day: PrepDay, action: "make" | "thaw") => ({
     key: `${action}:c${c.id}:${day.label}`,
-    componentId: c.id,
-    name: c.name,
-    group: c.kind,
     action,
     kind: action,
+    ...aboutOf(c),
     ...mealsOf(c),
-    container: c.container,
-    recipeId: c.recipe?.mealId ?? null,
-    recipeName: c.recipe?.name ?? null,
-    steps: c.steps,
-    serve: c.serve,
-    tools: c.tools,
-    done: false,
   });
   const make = (day: PrepDay, c: Component, servings: number, note = "", warning = "", frozen = 0) => {
     day.tasks.push({ ...base(c, day, "make"), ...makeAmounts(c, servings, frozen), note, warning, frozen, from: [] });
@@ -220,58 +261,34 @@ export function planWeek(components: Component[], sunday: Date, freezer = freeze
   const thaw = (day: PrepDay, c: Component, from: PrepTask["from"]) => {
     day.tasks.push({ ...base(c, day, "thaw"), ...thawAmounts(c.name, day.covers, from), note: "", warning: "", frozen: 0 });
   };
-  const need = (c: Component, i: number) => (c.perWeek * PREP_DAYS[i].covers) / WEEK;
 
   for (const c of eaten) {
     if (c.scales) {
       if (c.keepsDays >= WEEK) make(days[0], c, whole(c.perWeek), `For the whole week: it keeps ${c.keepsDays} days.`);
-      else
-        for (const [i, day] of days.entries())
-          make(
-            day,
-            c,
-            whole(need(c, i)),
-            "",
-            c.keepsDays > 0 && c.keepsDays < PREP_DAYS[i].covers ? `It keeps ${c.keepsDays} days, less than the ${PREP_DAYS[i].covers} days this covers.` : "",
-          );
+      else for (const day of days) make(day, c, whole(halfWeek(c.perWeek)), "", shortKeeping(c));
       continue;
     }
     const batch = c.batchServings!;
     const lastsDays = (batch / c.perWeek) * WEEK;
     if (lastsDays < WEEK) {
-      for (const [i, day] of days.entries()) {
-        const batches = Math.ceil(need(c, i) / batch - 1e-9);
+      for (const day of days) {
+        const batches = Math.ceil(halfWeek(c.perWeek) / batch - 1e-9);
         make(day, c, batches * batch, batches > 1 ? `${batches} batches.` : "");
       }
       continue;
     }
     const weeks = cycleOf(c);
     const due = weekNumber(sunday) % weeks === (slot.get(c.id) ?? 0) % weeks;
-    // Made every `weeks`, a batch may be a little short of what those weeks eat, or leave some over.
-    const gap = batch - c.perWeek * weeks;
-    const fit =
-      gap < -0.5
-        ? `A batch is ${servingsWord(Math.round(-gap))} short of what ${weeks === 1 ? "a week eats" : `${weeks} weeks eat`}: make a bigger batch, or eat it less often.`
-        : "";
-    const keeps = c.keepsDays === 0 || c.keepsDays >= lastsDays;
-    if (keeps || !c.freezes) {
-      if (due)
-        make(
-          days[0],
-          c,
-          batch,
-          `One batch lasts about ${Math.round(lastsDays)} days${c.keepsDays === 0 ? "; how long it keeps isn't stored" : ""}.`,
-          [keeps ? "" : `It keeps ${c.keepsDays} days but a batch lasts about ${Math.round(lastsDays)}: make a smaller batch, or mark it as one that freezes.`, fit]
-            .filter(Boolean)
-            .join(" "),
-        );
+    const long = longBatch(c);
+    if (long.fromFridge) {
+      if (due) make(days[0], c, batch, `One batch lasts about ${Math.round(lastsDays)} days${c.keepsDays === 0 ? "; how long it keeps isn't stored" : ""}.`, long.warning);
       continue;
     }
     // Keeps less than a batch lasts, and freezes: thaw what each prep day's days eat from the recorded batches,
     // oldest first; when they hold too little, make a batch, eat from it fresh and freeze the rest.
     const batches = (freezer.stock.get(c.id) ?? []).map((f) => ({ ...f }));
-    for (const [i, day] of days.entries()) {
-      let wanted = whole(need(c, i));
+    for (const day of days) {
+      let wanted = whole(halfWeek(c.perWeek));
       const from: PrepTask["from"] = [];
       for (const f of batches) {
         const take = Math.min(f.left, wanted);
@@ -355,8 +372,7 @@ function pickedComponents(components: Component[], skipped: string[]): Component
 function narrowTask(task: PrepTask, day: PrepDay, all: Component, picked: Component): PrepTask {
   if (picked.perWeek >= all.perWeek - 1e-9) return task;
   const shown = { ...task, ...mealsOf(picked) };
-  const covers = PREP_DAYS.find((p) => DAY_NAMES[p.offset] === day.label)!.covers;
-  const need = (picked.perWeek * covers) / WEEK;
+  const need = halfWeek(picked.perWeek);
   if (task.action === "thaw") {
     let wanted = whole(need);
     if (wanted >= task.servings) return shown;
@@ -380,7 +396,7 @@ function narrowTask(task: PrepTask, day: PrepDay, all: Component, picked: Compon
 }
 
 // The prep days and what's unscheduled with these slots left out: what none of the picked meals eats goes. Something in
-// no usual meal belongs to none, so it shows only with every meal picked.
+// no usual meal belongs to none, so it stays.
 function forMealsPicked(days: PrepDay[], unscheduled: PrepTask[], components: Component[], skipped: string[]) {
   const all = new Map(components.map((c) => [c.id, c]));
   const picked = new Map(pickedComponents(components, skipped).map((c) => [c.id, c]));
@@ -390,8 +406,87 @@ function forMealsPicked(days: PrepDay[], unscheduled: PrepTask[], components: Co
       const tasks = day.tasks.filter(eaten).map((t) => narrowTask(t, day, all.get(t.componentId)!, picked.get(t.componentId)!));
       return { ...day, tasks, groups: groupsOf(tasks) };
     }),
-    unscheduled: unscheduled.filter(eaten).map((t) => ({ ...t, ...mealsOf(picked.get(t.componentId)!) })),
+    unscheduled: unscheduled.flatMap((t) => (all.get(t.componentId)!.perWeek <= 0 ? [t] : eaten(t) ? [{ ...t, ...mealsOf(picked.get(t.componentId)!) }] : [])),
   };
+}
+
+// One thing's row. all: it as every meal eats it; picked: as the meals picked do, which sets the amount shown. tasks:
+// what a tick records, the current cook's, or for what's only made on Sunday that one's, for the whole week.
+function standingRow(all: Component, picked: Component, tasks: PrepTask[]): PrepRow {
+  const made = tasks.find((t) => t.action === "make");
+  const row = {
+    ...aboutOf(all),
+    ...mealsOf(picked),
+    key: tasks[0]?.key ?? `none:c${all.id}`,
+    keys: tasks.map((t) => t.key),
+    action: "make" as "make" | "thaw",
+    kind: "make" as "make" | "thaw",
+    done: tasks.length > 0 && tasks.every((t) => t.done),
+    note: "",
+    warning: "",
+    frozen: 0,
+    from: [] as PrepTask["from"],
+  };
+  // The amounts for this many servings, with the row's own line in place of a make step's.
+  const amount = (servings: number, ...line: (string | false)[]) => {
+    const m = makeAmounts(all, servings, 0);
+    return { ...m, short: [...line, m.containers > 0 && plural(m.containers, all.container)].filter(Boolean).join(" · ") };
+  };
+  if (all.scales) {
+    const weekly = all.keepsDays >= WEEK;
+    const servings = whole(weekly ? picked.perWeek : halfWeek(picked.perWeek));
+    const m = amount(servings, servingsWord(servings));
+    return { ...row, ...m, short: weekly ? `${m.short} · once a week` : m.short, warning: weekly ? "" : shortKeeping(all) };
+  }
+  const batch = all.batchServings!;
+  if ((batch / all.perWeek) * WEEK < WEEK) {
+    const batches = Math.ceil(halfWeek(picked.perWeek) / batch - 1e-9);
+    return { ...row, ...amount(batches * batch, servingsWord(batches * batch), `${batches} ${batches === 1 ? "batch" : "batches"}`) };
+  }
+  const long = longBatch(all);
+  if (long.fromFridge)
+    return {
+      ...row,
+      ...makeAmounts(all, batch, 0),
+      short: `1 batch of ${servingsWord(batch)} · lasts ${long.lasts}`,
+      warning: long.warning,
+      tickLine: tasks.length === 0 ? "Not due this week" : undefined,
+    };
+  const thawed = whole(halfWeek(picked.perWeek));
+  const action = tasks.every((t) => t.action === "thaw") ? ("thaw" as const) : ("make" as const);
+  const steps = tasks.map((t) => (t.action === "thaw" ? `take ${t.servings} out of the freezer` : `make a batch${t.frozen > 0 ? ` and freeze ${t.frozen}` : ""}`));
+  return {
+    ...row,
+    action,
+    kind: action,
+    short: `Keep ${servingsWord(thawed)} thawed`,
+    batchLine: `A batch of ${servingsWord(batch)} lasts ${long.lasts}: freeze the rest`,
+    tickLine: `This time: ${steps.join(", then ")}`,
+    text: tasks.map((t) => (t.action === "thaw" ? thawAmounts(all.name, "the next half week", t.from).text : t.text)).join(" "),
+    amounts: made?.amounts ?? [],
+    note: made?.note ?? "",
+    servings: thawed,
+    containers: 0,
+    from: tasks.flatMap((t) => t.from),
+  };
+}
+
+// The one list: everything a usual week eats, once, and apart from it what none does. current: the cook whose half-week
+// today is in; first: the week's Sunday cook, which alone makes what's made once a week or less.
+function standingList(components: Component[], skipped: string[], current: PrepDay, first: PrepDay): PrepStanding {
+  const picked = new Map(pickedComponents(components, skipped).map((c) => [c.id, c]));
+  const tasksFor = (day: PrepDay, c: Component) => day.tasks.filter((t) => t.componentId === c.id);
+  const rows = components
+    .filter((c) => c.perWeek > 0 && picked.get(c.id)!.perWeek > 0)
+    .map((c) => {
+      const now = tasksFor(current, c);
+      return standingRow(c, picked.get(c.id)!, now.length ? now : tasksFor(first, c));
+    });
+  const other = unscheduledTasks(
+    components.filter((c) => c.perWeek <= 0),
+    [],
+  ).map((t) => ({ ...t, keys: [] }));
+  return { week: first.week, groups: groupsOf(rows), other };
 }
 
 // The next two prep days from today (today's included), with what's been ticked. skipped: the meals (slot names) to
@@ -400,9 +495,12 @@ export function prepWeek(now = new Date(), components: Component[] = listCompone
   const today = dayString(now);
   const tomorrow = dayString(addDays(now, 1));
   const sunday = sundayOf(now);
-  const days = [...planWeek(components, sunday), ...planWeek(components, addDays(sunday, WEEK))].filter((d) => d.date >= today).slice(0, PREP_DAYS.length);
+  const thisWeek = planWeek(components, sunday);
+  // The prep day on or before today: its half-week is the one being eaten.
+  const current = thisWeek.findLast((d) => d.date <= today)!;
+  const days = [...thisWeek, ...planWeek(components, addDays(sunday, WEEK))].filter((d) => d.date >= today).slice(0, PREP_DAYS.length);
   const ticked = getDb().prepare("SELECT key FROM prep_done WHERE week = ?");
-  for (const day of days) {
+  for (const day of new Set([...thisWeek, ...days])) {
     const done = new Set((ticked.all(day.week) as { key: string }[]).map((r) => r.key));
     for (const task of day.tasks) task.done = done.has(task.key);
     day.when = day.date === today ? "Today" : day.date === tomorrow ? "Tomorrow" : "";
@@ -410,38 +508,41 @@ export function prepWeek(now = new Date(), components: Component[] = listCompone
   const slots = getOnlyDay().slots.map((s) => s.name);
   const unscheduled = unscheduledTasks(components, days);
   const shown = slots.some((s) => skipped.includes(s)) ? forMealsPicked(days, unscheduled, components, skipped) : { days, unscheduled };
-  return { week: days[0].week, today, slots, ...shown };
+  return { week: days[0].week, today, slots, ...shown, standing: standingList(components, skipped, current, thisWeek[0]) };
 }
 
-// Ticks a task of the week starting on this Sunday, or takes the tick back. Older weeks' ticks are dropped (the
+// Ticks tasks of the week starting on this Sunday (one row's), or takes the ticks back, all or none. Older weeks' ticks are dropped (the
 // freezer's rows stay). Ticking a make step that freezes servings records the batch; ticking a thaw takes its servings
 // out of the batches it names. Taking a tick back undoes that; a batch a later thaw drew from can't be unmade.
-export function setPrepDone(week: string, key: string, done: boolean): void {
+export function setPrepDone(week: string, keys: string | string[], done: boolean): void {
   const db = getDb();
   const [y, m, d] = week.split("-").map(Number);
   const plan = planWeek(listComponents(), new Date(y, m - 1, d));
-  const day = plan.find((p) => p.tasks.some((t) => t.key === key));
-  const task = day?.tasks.find((t) => t.key === key);
   db.exec("BEGIN");
   try {
-    if (done) {
-      const added = db.prepare("INSERT OR IGNORE INTO prep_done (week, key) VALUES (?, ?)").run(week, key).changes > 0;
-      if (added && task && day && task.action === "make" && task.frozen > 0)
-        db.prepare("INSERT INTO freezer_batches (component_id, made_on, servings, week, key) VALUES (?, ?, ?, ?, ?)").run(task.componentId, day.date, task.frozen, week, key);
-      if (added && task?.action === "thaw")
-        for (const f of task.from) {
-          const left = db
-            .prepare("SELECT servings - COALESCE((SELECT SUM(servings) FROM freezer_draws WHERE batch_id = ?), 0) AS left FROM freezer_batches WHERE id = ?")
-            .get(f.batchId, f.batchId) as { left: number } | undefined;
-          if (!left || left.left < f.servings) throw new Error("The freezer doesn't hold that many servings any more.");
-          db.prepare("INSERT INTO freezer_draws (week, key, batch_id, servings) VALUES (?, ?, ?, ?)").run(week, key, f.batchId, f.servings);
-        }
-    } else {
-      const batch = db.prepare("SELECT id FROM freezer_batches WHERE week = ? AND key = ?").get(week, key) as { id: number } | undefined;
-      if (batch && db.prepare("SELECT 1 FROM freezer_draws WHERE batch_id = ?").get(batch.id)) throw new Error("Some of that batch has been thawed: take back those ticks first.");
-      if (batch) db.prepare("DELETE FROM freezer_batches WHERE id = ?").run(batch.id);
-      db.prepare("DELETE FROM freezer_draws WHERE week = ? AND key = ?").run(week, key);
-      db.prepare("DELETE FROM prep_done WHERE week = ? AND key = ?").run(week, key);
+    for (const key of [keys].flat()) {
+      const day = plan.find((p) => p.tasks.some((t) => t.key === key));
+      const task = day?.tasks.find((t) => t.key === key);
+      if (done) {
+        const added = db.prepare("INSERT OR IGNORE INTO prep_done (week, key) VALUES (?, ?)").run(week, key).changes > 0;
+        if (added && task && day && task.action === "make" && task.frozen > 0)
+          db.prepare("INSERT INTO freezer_batches (component_id, made_on, servings, week, key) VALUES (?, ?, ?, ?, ?)").run(task.componentId, day.date, task.frozen, week, key);
+        if (added && task?.action === "thaw")
+          for (const f of task.from) {
+            const left = db
+              .prepare("SELECT servings - COALESCE((SELECT SUM(servings) FROM freezer_draws WHERE batch_id = ?), 0) AS left FROM freezer_batches WHERE id = ?")
+              .get(f.batchId, f.batchId) as { left: number } | undefined;
+            if (!left || left.left < f.servings) throw new Error("The freezer doesn't hold that many servings any more.");
+            db.prepare("INSERT INTO freezer_draws (week, key, batch_id, servings) VALUES (?, ?, ?, ?)").run(week, key, f.batchId, f.servings);
+          }
+      } else {
+        const batch = db.prepare("SELECT id FROM freezer_batches WHERE week = ? AND key = ?").get(week, key) as { id: number } | undefined;
+        if (batch && db.prepare("SELECT 1 FROM freezer_draws WHERE batch_id = ?").get(batch.id))
+          throw new Error("Some of that batch has been thawed: take back those ticks first.");
+        if (batch) db.prepare("DELETE FROM freezer_batches WHERE id = ?").run(batch.id);
+        db.prepare("DELETE FROM freezer_draws WHERE week = ? AND key = ?").run(week, key);
+        db.prepare("DELETE FROM prep_done WHERE week = ? AND key = ?").run(week, key);
+      }
     }
     db.prepare("DELETE FROM prep_done WHERE week < ?").run(dayString(addDays(sundayOf(new Date()), -WEEK)));
     db.exec("COMMIT");
@@ -452,11 +553,13 @@ export function setPrepDone(week: string, key: string, done: boolean): void {
 }
 
 // Checks a tick that came from outside. Returns it cleaned, or what was wrong.
-export function parsePrepDone(input: unknown): { week: string; key: string; done: boolean } | { error: string } {
+export function parsePrepDone(input: unknown): { week: string; keys: string[]; done: boolean } | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Send a JSON object." };
-  const { week, key, done } = input as Record<string, unknown>;
+  const { week, key, keys = [key], done } = input as Record<string, unknown>;
   if (typeof week !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(week)) return { error: "week must be the week's Sunday, as YYYY-MM-DD." };
-  if (typeof key !== "string" || !key || key.length > 100) return { error: "key must name a task of the week." };
+  const named = (k: unknown): k is string => typeof k === "string" && !!k && k.length <= 100;
+  // One row is at most a thaw and a make of the same thing.
+  if (!Array.isArray(keys) || keys.length < 1 || keys.length > 2 || !keys.every(named)) return { error: "Send key, or keys with one or two, each naming a task of the week." };
   if (typeof done !== "boolean") return { error: "done must be true or false." };
-  return { week, key, done };
+  return { week, keys, done };
 }
