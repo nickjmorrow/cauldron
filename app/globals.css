@@ -656,7 +656,11 @@ p.error { color: var(--bad); }
   background: transparent; border: 1px solid var(--line); }
 .prep-filter[aria-pressed="true"] { color: var(--sun); background: color-mix(in oklch, var(--sun) 12%, transparent); border-color: color-mix(in oklch, var(--sun) 35%, transparent); }
 .prep-filter:hover { border-color: var(--muted); }
-.prep-filter-note { font-size: 14px; }
+/* The prep day's name, with the small switch to the other one beside it. */
+.prep-day-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prep-cooks { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+.prep-cooks button { min-height: 32px; padding: 4px 14px; border: 0; border-radius: 999px; font-size: 14px; color: var(--muted); background: transparent; }
+.prep-cooks button[aria-pressed="true"] { color: var(--fg); background: var(--surface); }
 .prep-week > .prep-day + .prep-day { margin-top: 36px; }
 .prep-tasks .prep-what.prep-unscheduled { padding-left: 16px; }
 .prep-day h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }

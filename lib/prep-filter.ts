@@ -1,35 +1,29 @@
-// What the Prep tab shows. It is one list of everything that's prepped: the tasks of the coming prep days, then what
-// is made ahead but not due on either. A filter narrows it to one prep day, and the tab opens with the filter the
-// current day suggests (the next prep day, today's included). Clearing it shows the whole list. No database here, so
-// the web page's client code can use it; the apps mirror it (apple/Planner/Planner.swift, PrepWeek).
-import type { PrepDay, PrepTask, PrepWeek } from "./prep-week.ts";
+// What the Prep page shows: one list for one prep day, narrowed to the meals picked. The day is the next one (today's
+// included) unless the other was picked today; the meals are all of the day's slots except the ones turned off, which
+// the server leaves out (lib/prep-week.ts). No database here, so the web page's client code can use it; the apps mirror
+// the day rule (apple/Planner/Planner.swift, PrepWeek).
+import type { PrepDay, PrepWeek } from "./prep-week.ts";
 
-type Week = Pick<PrepWeek, "today" | "days" | "unscheduled">;
-// The date of the prep day shown alone, or null for everything.
-export type PrepFilter = string | null;
-// A filter picked by hand, and the day it was picked on.
-export type PrepChoice = { filter: PrepFilter; on: string };
-// day: the prep day the tasks are ticked under; null for what isn't scheduled, which can't be ticked.
-export type PrepSection = { title: string; day: PrepDay | null; tasks: PrepTask[] };
+// A prep day picked by hand, and the day it was picked on.
+export type PrepChoice = { date: string; on: string };
 
-export const NOT_SCHEDULED = "Not scheduled";
-
-// The filter the current day suggests: the next prep day.
-export const suggestedFilter = (week: Week): PrepFilter => week.days[0]?.date ?? null;
-
-// The filter in force: the one picked by hand, until the day changes or its prep day has passed; else the suggested one.
-export function activeFilter(week: Week, choice: PrepChoice | null): PrepFilter {
-  if (!choice || choice.on !== week.today) return suggestedFilter(week);
-  if (choice.filter !== null && !week.days.some((d) => d.date === choice.filter)) return suggestedFilter(week);
-  return choice.filter;
+// The prep day in force: the one picked by hand, until the day changes or it has passed; else the next one.
+export function activeDay(week: Pick<PrepWeek, "today" | "days">, choice: PrepChoice | null): PrepDay | undefined {
+  const picked = choice?.on === week.today ? week.days.find((d) => d.date === choice.date) : undefined;
+  return picked ?? week.days[0];
 }
 
-// "Sunday · Today", "Wednesday": a prep day's name on its filter and over its tasks.
-export const dayTitle = (day: Pick<PrepDay, "label" | "when">) => (day.when ? `${day.label} · ${day.when}` : day.label);
+// The web's cookie for the meals turned off on this browser.
+export const SKIP_COOKIE = "cauldron_prep_skip";
 
-// The list under a filter: one prep day's tasks, or every prep day's and then what isn't scheduled.
-export function prepSections(week: Week, filter: PrepFilter): PrepSection[] {
-  const days = week.days.filter((d) => filter === null || d.date === filter).map((day) => ({ title: dayTitle(day), day, tasks: day.tasks }));
-  if (filter !== null || week.unscheduled.length === 0) return days;
-  return [...days, { title: NOT_SCHEDULED, day: null, tasks: week.unscheduled }];
+export const skippedValue = (skipped: string[]) => skipped.map(encodeURIComponent).join(",");
+
+export function parseSkipped(value: string | undefined): string[] {
+  try {
+    return (value ?? "").split(",").filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return [];
+  }
 }
+
+export const toggleMeal = (skipped: string[], meal: string) => (skipped.includes(meal) ? skipped.filter((m) => m !== meal) : [...skipped, meal]);

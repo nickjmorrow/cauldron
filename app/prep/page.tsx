@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { getDb } from "../../lib/db.ts";
 import { CONTAINERS, KIND_TITLES, KINDS, listComponents, METHOD_TITLES, METHODS, type Component } from "../../lib/components.ts";
 import { listTools } from "../../lib/equipment.ts";
+import { parseSkipped, SKIP_COOKIE } from "../../lib/prep-filter.ts";
 import { prepGuide } from "../../lib/prep-guide.ts";
 import { prepWeek } from "../../lib/prep-week.ts";
-import { removeComponentAction, saveComponentForm, tickPrep } from "../actions.ts";
+import { removeComponentAction, saveComponentForm, setPrepSkipped, tickPrep } from "../actions.ts";
 import { PrepGuideView } from "./guide.tsx";
 import { PrepWeekList } from "./week.tsx";
 
@@ -14,7 +16,8 @@ const EMPTY_ROWS = 3;
 export default async function PrepPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string }> }) {
   const { edit, error } = await searchParams;
   const all = listComponents();
-  const week = prepWeek(new Date(), all);
+  const skipped = parseSkipped((await cookies()).get(SKIP_COOKIE)?.value);
+  const week = prepWeek(new Date(), all, skipped);
   const guide = prepGuide();
   const tools = listTools();
   const editing = all.find((c) => c.id === Number(edit));
@@ -29,7 +32,7 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
         Two prep sessions a week: Sunday for Sunday to Tuesday, Wednesday for the rest. Amounts come from what each meal is made of and how many times a week you eat it (set on the
         Day page). Tick things off as you go.
       </p>
-      <PrepWeekList week={week} action={tickPrep} />
+      <PrepWeekList week={week} skipped={skipped} action={tickPrep} skip={setPrepSkipped} />
       <PrepGuideView guide={guide} />
 
       <details className="more" open={!!editing || !!error}>

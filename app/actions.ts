@@ -24,6 +24,7 @@ import { parseComponent, removeComponent, saveComponent } from "../lib/component
 import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, resetWeek, type ResetWhat } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
 import { setPrepDone } from "../lib/prep-week.ts";
+import { SKIP_COOKIE, skippedValue } from "../lib/prep-filter.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
 
 const TABLES = { ingredient: "ingredients", meal: "meals", version: "day_versions" } as const;
@@ -548,6 +549,12 @@ async function tickPrep_(week: string, key: string, done: boolean): Promise<stri
   } finally {
     refresh();
   }
+}
+
+// The meals this browser leaves out of Prep, kept in a cookie so the page is drawn without them. Not data, so there's
+// nothing to undo.
+export async function setPrepSkipped(skipped: string[]): Promise<void> {
+  (await cookies()).set(SKIP_COOKIE, skippedValue(skipped), { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
 }
 
 // The component form on the Prep page: its fields, then one row per ingredient line and per meal it's in. Rows left

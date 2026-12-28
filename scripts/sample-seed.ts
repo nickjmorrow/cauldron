@@ -75,11 +75,21 @@ const greens = meal("Carrots & Spinach", [
   [spinach, 0.5],
 ]);
 const dressed = meal("Lemon Dressing", [[dressing, 0.5]]);
+// Lunch shares the chicken and rice with dinner, so Prep's meal filter has something to scale.
+const bowl = meal("Chicken Rice Bowl", [
+  [chicken, 1],
+  [rice, 1.5],
+]);
+const sticks = meal("Carrot Sticks", [[carrots, 1]]);
 // In no slot of the day, so what's made ahead for it is never scheduled: it shows only with Prep's filter cleared.
 const picnic = meal("Picnic Salad", [[carrots, 1.5]]);
 
 const breakfast = slot("Breakfast", 1),
-  dinner = slot("Dinner", 2);
+  lunch = slot("Lunch", 2),
+  snack = slot("Snack", 3),
+  dinner = slot("Dinner", 4);
+option(lunch, bowl, 0);
+option(snack, sticks, 0);
 option(breakfast, jar, 0, 4);
 option(breakfast, eggs, 0);
 option(dinner, chickenMeal, 0);
@@ -129,6 +139,18 @@ component({
   toolIds: [jars, scale],
 });
 component({
+  name: "Carrot sticks",
+  kind: "vegetable",
+  method: "fill_jars",
+  perContainer: 1,
+  container: "jar",
+  keepsDays: 4,
+  ingredients: [{ ingredientId: carrots, qty: 1 }],
+  meals: [{ mealId: sticks, servings: 1 }],
+  steps: ["Cut the carrots into sticks and stand them in jars with a splash of water."],
+  toolIds: [jars],
+});
+component({
   name: "Lemon chicken",
   kind: "meat",
   method: "roast",
@@ -136,7 +158,10 @@ component({
   minutes: 22,
   keepsDays: 4,
   ingredients: [{ ingredientId: chicken, qty: 1 }],
-  meals: [{ mealId: chickenMeal, servings: 1.5 }],
+  meals: [
+    { mealId: chickenMeal, servings: 1.5 },
+    { mealId: bowl, servings: 1 },
+  ],
   steps: [
     "Heat the oven to 425°F.",
     "Toss the chicken with oil, lemon zest and salt; spread it on the sheet pan with gaps between.",
@@ -175,7 +200,10 @@ component({
   keepsDays: 5,
   minutes: 40,
   ingredients: [{ ingredientId: rice, qty: 1 }],
-  meals: [{ mealId: riceMeal, servings: 1.5 }],
+  meals: [
+    { mealId: riceMeal, servings: 1.5 },
+    { mealId: bowl, servings: 1.5 },
+  ],
   steps: ["Rinse the rice.", "Simmer covered, 1 part rice to 2 parts water, about 40 min.", "Rest 10 min covered, fluff, cool. Fridge 5 days."],
   serve: "Microwave with a splash of water, covered, 1 min. 150 g a dinner.",
   toolIds: [saucepan, containers],

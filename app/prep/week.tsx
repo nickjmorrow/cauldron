@@ -1,20 +1,22 @@
 "use client";
 import { useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
-import { activeFilter, dayTitle, prepSections, type PrepChoice } from "../../lib/prep-filter.ts";
+import { activeDay, toggleMeal, type PrepChoice } from "../../lib/prep-filter.ts";
 import type { PrepDay, PrepTask, PrepWeek } from "../../lib/prep-week.ts";
 import { PrepStepDetail } from "./detail.tsx";
 
 type Tick = (week: string, key: string, done: boolean) => Promise<string | void>;
+type Skip = (skipped: string[]) => Promise<void>;
 
-// Everything that's prepped, as one list under a filter (lib/prep-filter.ts). It opens on the next prep day, picked
-// for you and shown as the filter that's on; the other prep day is one click away, and "Show all prep" clears the
-// filter: every prep day's tasks, then what's made ahead but not due. A picked filter lasts until the page is left.
-// Tasks are a checklist grouped by kind (meats, vegetables, starches, sauces), each a short row that opens its
-// recipe. A tick saves at once; each week starts with none.
-export function PrepWeekList({ week, action }: { week: PrepWeek; action: Tick }) {
-  const { days } = week;
+// The meals to prep for, as toggles (all on until turned off, remembered by this browser), over one list for one prep
+// day: the next one, with a small switch to the other. The server leaves the meals turned off out of the week it sends
+// (lib/prep-week.ts). Tasks are a checklist grouped by kind (meats, vegetables, starches, sauces), each a short row
+// that opens its recipe. A tick saves at once; each week starts with none. What's made ahead but not due folds under
+// the list.
+export function PrepWeekList({ week, skipped, action, skip }: { week: PrepWeek; skipped: string[]; action: Tick; skip: Skip }) {
+  const { days, slots, unscheduled } = week;
   const [choice, setChoice] = useState<PrepChoice | null>(null);
+  const [off, setOff] = useOptimistic(skipped);
   const [ticked, tick] = useOptimistic(new Set(days.flatMap((d) => d.tasks.filter((t) => t.done).map((t) => `${d.week}/${t.key}`))), (set, [id, done]: [string, boolean]) => {
     const next = new Set(set);
     if (done) next.add(id);
@@ -22,7 +24,6 @@ export function PrepWeekList({ week, action }: { week: PrepWeek; action: Tick })
     return next;
   });
   const [, start] = useTransition();
-  if (days.every((d) => d.tasks.length === 0)) return <p className="empty">No prep coming up: nothing made ahead is in a meal you eat in a usual week.</p>;
 
   const isDone = (day: PrepDay, t: PrepTask) => ticked.has(`${day.week}/${t.key}`);
   const toggle = (day: PrepDay, t: PrepTask, on: boolean) =>
@@ -32,55 +33,70 @@ export function PrepWeekList({ week, action }: { week: PrepWeek; action: Tick })
       const refused = await action(day.week, t.key, on);
       if (refused) window.alert(refused);
     });
-  const left = (day: PrepDay) => day.tasks.filter((t) => !isDone(day, t)).length;
-  const status = (day: PrepDay) => (left(day) === 0 ? "all done" : `${left(day)} to do`);
-  const filter = activeFilter(week, choice);
-  const choose = (date: string | null) => setChoice({ filter: date, on: week.today });
-  const sections = prepSections(week, filter);
+  const pick = (meal: string) =>
+    start(async () => {
+      const next = toggleMeal(off, meal);
+      setOff(next);
+      await skip(next);
+    });
+  const day = activeDay(week, choice);
+  if (!day) return null;
+  const left = day.tasks.filter((t) => !isDone(day, t)).length;
+  const noMeals = slots.length > 0 && slots.every((s) => off.includes(s));
+  const nothing = noMeals
+    ? "No meals picked: turn one on above."
+    : off.length > 0
+      ? "Nothing to prep for these meals."
+      : "No prep coming up: nothing made ahead is in a meal you eat in a usual week.";
 
   return (
     <div className="prep-week">
-      <div className="prep-filters" role="group" aria-label="Which prep to show">
-        {days.map((d) => (
-          <button key={d.date} type="button" className="prep-filter" aria-pressed={filter === d.date} onClick={() => choose(filter === d.date ? null : d.date)}>
-            {dayTitle(d)}
+      <div className="prep-filters" role="group" aria-label="Meals to prep for">
+        {slots.map((s) => (
+          <button key={s} type="button" className="prep-filter" aria-pressed={!off.includes(s)} onClick={() => pick(s)}>
+            {s}
           </button>
         ))}
-        {filter === null ? (
-          <span className="muted prep-filter-note">Showing all prep</span>
-        ) : (
-          <button type="button" className="link" onClick={() => choose(null)}>
-            Show all prep
-          </button>
-        )}
       </div>
-      {sections.map(({ title, day, tasks }) =>
-        day ? (
-          <div key={day.date} className="prep-day">
-            <h3>
-              {day.label}
-              {day.when && <span className="tag tag-warning">{day.when}</span>}
-            </h3>
+      <div className="prep-day">
+        <div className="prep-day-head">
+          <h3>
+            {day.label}
+            {day.when && <span className="tag tag-warning">{day.when}</span>}
+          </h3>
+          <div className="prep-cooks" role="group" aria-label="Which prep day">
+            {days.map((d) => (
+              <button key={d.date} type="button" aria-pressed={d.date === day.date} onClick={() => setChoice({ date: d.date, on: week.today })}>
+                {d.label.slice(0, 3)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {day.tasks.length === 0 ? (
+          <p className="empty">{nothing}</p>
+        ) : (
+          <>
             <p className="prep-for">
-              For {day.covers} · {status(day)}
+              For {day.covers} · {left === 0 ? "all done" : `${left} to do`}
             </p>
             <Tasks day={day} isDone={isDone} toggle={toggle} />
-          </div>
-        ) : (
-          <div key={title} className="prep-day">
-            <h3>{title}</h3>
-            <p className="prep-for">Made ahead, but nothing to do on these prep days.</p>
-            <ul className="prep-tasks">
-              {tasks.map((t) => (
-                <li key={t.key}>
-                  <span className="prep-what prep-unscheduled">
-                    <Row task={t} href={t.recipeId !== null ? `/meals/${t.recipeId}` : null} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ),
+          </>
+        )}
+      </div>
+      {unscheduled.length > 0 && (
+        <details className="more">
+          <summary>Not scheduled ({unscheduled.length})</summary>
+          <p className="prep-for">Made ahead, but nothing to do on these prep days.</p>
+          <ul className="prep-tasks">
+            {unscheduled.map((t) => (
+              <li key={t.key}>
+                <span className="prep-what prep-unscheduled">
+                  <Row task={t} href={t.recipeId !== null ? `/meals/${t.recipeId}` : null} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );
@@ -96,6 +112,7 @@ function Row({ task: t, href }: { task: PrepTask; href: string | null }) {
         {t.action === "thaw" && <span className="tag">from the freezer</span>}
       </span>
       <span className="prep-short muted">{t.short}</span>
+      {t.allShort && <span className="prep-for-meals muted">All meals: {t.allShort}</span>}
       {t.usedIn && <span className="prep-for-meals muted">For {t.usedIn}</span>}
     </>
   );

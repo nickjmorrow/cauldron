@@ -98,7 +98,7 @@ if ("error" in recipe) throw new Error(recipe.error);
 saveRecipe(recipe, porridge);
 
 test("prep (GET /api/prep/week) has every field the apps need", async () => {
-  const week = await json(await prepRoute.GET());
+  const week = await json(await prepRoute.GET(new Request("http://test/api/prep/week")));
   has("PrepWeek", [week]);
   has("PrepDay", week.days);
   has(
@@ -127,7 +127,7 @@ test("the prep guide (GET /api/prep/guide) has every field the apps need", async
   has("ToolRef", [...guide.components.flatMap((c: any) => c.tools), ...guide.slots.flatMap((s: any) => s.meals.flatMap((m: any) => m.tools))]);
   has(
     "PrepTask",
-    (await json(await prepRoute.GET())).days.flatMap((d: any) => d.tasks),
+    (await json(await prepRoute.GET(new Request("http://test/api/prep/week")))).days.flatMap((d: any) => d.tasks),
   );
 });
 
@@ -170,7 +170,7 @@ test("the shopping list (GET /api/shopping) has every field the apps need", asyn
 });
 
 test("a recipe (GET /api/recipes/<id>), opened from a prep step, has every field the apps need", async () => {
-  const task = (await json(await prepRoute.GET())).days[0].tasks[0];
+  const task = (await json(await prepRoute.GET(new Request("http://test/api/prep/week")))).days[0].tasks[0];
   assert.equal(task.recipeId, porridge);
   const answer = await json(await recipeRoute.GET(new Request("http://x"), { params: Promise.resolve({ id: String(task.recipeId) }) }));
   has("Recipe", [answer]);

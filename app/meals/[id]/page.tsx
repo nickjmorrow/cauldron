@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { getDb } from "../../../lib/db.ts";
 import { getRecipe, isBlank, type Recipe } from "../../../lib/recipes.ts";
@@ -10,6 +11,7 @@ import { RenameTitle } from "../../rename.tsx";
 import { Select } from "../../select.tsx";
 import { renameMeal, setMealItem, removeMealItem, approve, deleteMeal, setMealOccasional, saveRecipeForm } from "../../actions.ts";
 import { Markdown } from "../markdown.tsx";
+import { parseSkipped, SKIP_COOKIE } from "../../../lib/prep-filter.ts";
 import { prepWeek } from "../../../lib/prep-week.ts";
 import { PrepStepDetail } from "../../prep/detail.tsx";
 
@@ -156,7 +158,9 @@ export default async function MealPage({
   const query = await searchParams;
   const editing = query.edit === "1";
   // Opened from a prep step (Prep → a row): that step in full, above the recipe that says how it's made.
-  const stepDay = query.step ? prepWeek().days.find((d) => d.week === query.week && d.tasks.some((t) => t.key === query.step)) : undefined;
+  const stepDay = query.step
+    ? prepWeek(new Date(), undefined, parseSkipped((await cookies()).get(SKIP_COOKIE)?.value)).days.find((d) => d.week === query.week && d.tasks.some((t) => t.key === query.step))
+    : undefined;
   const step = stepDay?.tasks.find((t) => t.key === query.step);
   const approved = listIngredients("approved");
   const recipe = getRecipe(meal.id)!;
