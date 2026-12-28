@@ -21,6 +21,8 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var container: String?
     /// The row's line: what to do and how much ("Make 6 servings · 3 jars · freeze 4").
     var short: String?
+    /// Set when meals turned off made the amount smaller: the whole step's line, which is what a tick counts for.
+    var allShort: String?
     /// The meal whose recipe says how it's made; nil when none does and `text` is the how-to.
     var recipeId: Int?
     var recipeName: String?
@@ -59,8 +61,6 @@ struct PrepDay: Codable, Identifiable, Hashable {
     var groups: [PrepGroup]?
     var id: String { date }
     var left: Int { tasks.filter { !$0.done }.count }
-    /// "Sunday · Today", "Wednesday": its name on its filter.
-    var title: String { when.isEmpty ? label : "\(label) · \(when)" }
     /// The day's tasks by kind, as the server grouped them (one plain group from an older server).
     var shownGroups: [PrepGroup] { groups ?? [PrepGroup(kind: "all", title: "Prep", tasks: tasks)] }
 }
@@ -192,28 +192,19 @@ enum ShoppingPane: Hashable, CaseIterable {
 struct PrepWeek: Codable, Hashable {
     var week: String
     var today: String
+    /// The day's meals, each of which can be turned off. Nil from an older server.
+    var slots: [String]?
     var days: [PrepDay]
     /// What's made ahead but has no task on these prep days, one row each (never ticked). Nil from an older server.
     var unscheduled: [PrepTask]?
 
-    /// A filter picked by hand (a prep day's date, or nil for everything) and the day it was picked on.
-    struct Choice: Hashable { var filter: String?; var on: String }
-    /// A part of the list: a prep day's tasks, or (day nil) what isn't scheduled, which can't be ticked.
-    struct Part: Identifiable { var title: String; var day: PrepDay?; var tasks: [PrepTask]; var id: String { day?.date ?? title } }
+    /// A prep day picked by hand, and the day it was picked on.
+    struct Choice: Hashable { var date: String; var on: String }
 
-    /// The same rules as lib/prep-filter.ts. The filter the current day suggests is the next prep day; one picked by
-    /// hand holds until the day changes or its prep day has passed.
-    func activeFilter(_ choice: Choice?) -> String? {
-        guard let choice, choice.on == today else { return days.first?.date }
-        if let date = choice.filter, !days.contains(where: { $0.date == date }) { return days.first?.date }
-        return choice.filter
-    }
-
-    /// The list under a filter: one prep day's tasks, or every prep day's and then what isn't scheduled.
-    func parts(_ filter: String?) -> [Part] {
-        let shown = days.filter { filter == nil || $0.date == filter }.map { Part(title: $0.title, day: $0, tasks: $0.tasks) }
-        guard filter == nil, let rest = unscheduled, !rest.isEmpty else { return shown }
-        return shown + [Part(title: "Not scheduled", day: nil, tasks: rest)]
+    /// The same rule as lib/prep-filter.ts: the next prep day, unless the other was picked today and hasn't passed.
+    func activeDay(_ choice: Choice?) -> PrepDay? {
+        let picked = choice.flatMap { choice in choice.on == today ? days.first { $0.date == choice.date } : nil }
+        return picked ?? days.first
     }
 }
 
@@ -253,6 +244,11 @@ enum SupplementChoices {
 @MainActor @Observable
 final class Planner {
     private(set) var week: PrepWeek?
+    /// The meals turned off on Prep, remembered on this device.
+    private(set) var skippedMeals = UserDefaults.standard.stringArray(forKey: Planner.skippedKey) ?? [] {
+        didSet { UserDefaults.standard.set(skippedMeals, forKey: Planner.skippedKey) }
+    }
+    private static let skippedKey = "prepSkippedMeals"
     private(set) var supplements: [Supplement] = []
     private(set) var usual: UsualWeek?
     /// Every staple he keeps or is offered (GET /api/staples), for the staples editor.
@@ -271,12 +267,30 @@ final class Planner {
 
     private var api: API? { server().map { API(base: $0) } }
 
+    /// Turns a meal off or back on, then reads the week again: the server leaves the meals turned off out of it.
+    func toggle(meal: String) async {
+        if skippedMeals.contains(meal) { skippedMeals.removeAll { $0 == meal } } else { skippedMeals.append(meal) }
+        await loadWeek()
+    }
+
+    private var weekPath: String {
+        var parts = URLComponents()
+        parts.path = "/api/prep/week"
+        if !skippedMeals.isEmpty { parts.queryItems = skippedMeals.map { URLQueryItem(name: "skip", value: $0) } }
+        // The server reads a bare + as a space.
+        return (parts.string ?? parts.path).replacing("+", with: "%2B")
+    }
+
     func loadWeek() async {
         guard let api else { error = "Set the server address in settings."; return }
         loading = true
         defer { loading = false }
+        let path = weekPath
         do {
-            week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(Write(method: "GET", path: "/api/prep/week")))
+            let answer = try JSONDecoder().decode(PrepWeek.self, from: await api.call(Write(method: "GET", path: path)))
+            // Another meal was toggled while this one was on its way: that read's answer is the one to show.
+            guard path == weekPath else { return }
+            week = answer
             error = nil
         } catch {
             self.error = Failure.message(error, unreachable: "Can't reach the server, so this may be out of date.")
@@ -287,7 +301,7 @@ final class Planner {
         guard let api else { return }
         setDone(task.key, on: day.date, done)
         let body = try? JSONSerialization.data(withJSONObject: ["week": day.week, "key": task.key, "done": done])
-        let write = Write(method: "PUT", path: "/api/prep/week", body: body).undoable()
+        let write = Write(method: "PUT", path: weekPath, body: body).undoable()
         do {
             week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(write))
             error = nil

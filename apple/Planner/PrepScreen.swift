@@ -1,21 +1,22 @@
 import SharedUI
 import SwiftUI
 
-/// Everything that's prepped, as one list under a filter. It opens on the next prep day, picked for you and shown as
-/// the chip that's on; the other prep day is one tap away, and Clear shows it all: every prep day's tasks, then what's
-/// made ahead but not due. A picked filter lasts until the tab is left (`visit` changes) or the day changes.
+/// The meals to prep for, as chips (all on until turned off, remembered on this device), over one list for one prep
+/// day: the next one, with a small switch to the other. A picked day lasts until the tab is left (`visit` changes) or
+/// the day changes. The server leaves the meals turned off out of the week and scales what they share.
 /// Tasks are a checklist grouped by kind (meats, vegetables, starches, sauces). Each row is short: the box (it only
 /// ticks), the name, what to do and how much, and the meals it's for. The rest of the row opens the step in full above
-/// the recipe that says how it's made; with no recipe the step's own words show on the row. Ticks are shared with the
-/// web page and start over each week.
+/// the recipe that says how it's made; with no recipe the step's own words show on the row. What's made ahead but not
+/// due folds under the list. Ticks are shared with the web page and start over each week.
 struct PrepScreen: View {
     var planner: Planner
-    /// Goes up each time the tab is left, which puts the suggested filter back.
+    /// Goes up each time the tab is left, which puts the next prep day back.
     var visit = 0
     @Environment(\.scenePhase) private var scenePhase
     @State private var choice: PrepWeek.Choice?
     @State private var opened: Opened?
     @State private var guidePage: PrepGuideScreen.Page?
+    @State private var showsUnscheduled = false
 
     init(planner: Planner, visit: Int = 0, guidePage: PrepGuideScreen.Page? = nil) {
         self.planner = planner
@@ -31,39 +32,24 @@ struct PrepScreen: View {
 
     var body: some View {
         List {
-            if let week = planner.week, !week.days.isEmpty {
-                let filter = week.activeFilter(choice)
+            if let week = planner.week, let day = week.activeDay(choice) {
                 Section {
-                    FilterBar(count: filter == nil ? "All prep" : nil, clear: filter == nil ? nil : { choice = .init(filter: nil, on: week.today) }) {
-                        ForEach(week.days) { day in
-                            FilterChip(day.title, isOn: filter == day.date) { choice = .init(filter: filter == day.date ? nil : day.date, on: week.today) }
-                        }
+                    if let meals = week.slots, !meals.isEmpty { mealChips(meals) }
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        title(day)
+                        Spacer(minLength: 0)
+                        if week.days.count > 1 { daySwitch(week, shown: day) }
                     }
-                    .filterBarGutter(0)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    // One prep day alone: its name sits right under its chip.
-                    if let only = week.days.first(where: { $0.date == filter }) {
-                        title(only)
-                            .listRowBackground(Color.clear)
+                    if day.tasks.isEmpty {
+                        Text(nothing(week)).textRole(.secondary).foregroundStyle(ThemeColor.dim).listRowBackground(Color.clear)
                     }
                 }
-                ForEach(week.parts(filter)) { part in
-                    if let day = part.day {
-                        if filter == nil {
-                            Section {
-                                title(day)
-                                    .listRowBackground(Color.clear)
-                            }
-                        }
-                        groups(day)
-                    } else {
-                        Section {
-                            ForEach(part.tasks) { task in row(task, on: nil) }
-                        } header: {
-                            SectionLabel(part.title)
-                        }
-                        .listRowBackground(ThemeColor.card.view)
+                groups(day)
+                if let rest = week.unscheduled, !rest.isEmpty {
+                    DisclosureSection("Not scheduled", count: rest.count, isExpanded: $showsUnscheduled) {
+                        ForEach(rest) { task in row(task, on: nil).listRowBackground(ThemeColor.card.view) }
                     }
                 }
             }
@@ -85,9 +71,7 @@ struct PrepScreen: View {
         .listSurface()
         .rowsInList()
         .overlay {
-            if let week = planner.week, week.days.allSatisfy(\.tasks.isEmpty) {
-                EmptyState("No prep coming up", systemImage: "frying.pan", message: "Nothing made ahead is in a meal you eat in a usual week.")
-            } else if planner.week == nil, planner.loading {
+            if planner.week == nil, planner.loading {
                 ProgressView()
             }
         }
@@ -114,18 +98,45 @@ struct PrepScreen: View {
         .buttonStyle(.plain)
     }
 
-    private func status(_ day: PrepDay) -> String {
-        day.left == 0 ? "all done" : "\(day.left) to do"
+    private func mealChips(_ meals: [String]) -> some View {
+        FilterBar {
+            ForEach(meals, id: \.self) { meal in
+                FilterChip(meal, isOn: !planner.skippedMeals.contains(meal), look: .soft) { Task { await planner.toggle(meal: meal) } }
+            }
+        }
+        .filterBarStyle(.wrapping)
+        .filterBarGutter(0)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
-    /// The next prep day's name, when it is, and how much is left.
+    private func daySwitch(_ week: PrepWeek, shown: PrepDay) -> some View {
+        SegmentedPill(
+            "Prep day",
+            selection: Binding(get: { shown.date }, set: { choice = .init(date: $0, on: week.today) }),
+            options: week.days.map(\.date)
+        ) { date in
+            String(week.days.first { $0.date == date }?.label.prefix(3) ?? "")
+        }
+        .fixedSize()
+    }
+
+    private func nothing(_ week: PrepWeek) -> String {
+        if let meals = week.slots, !meals.isEmpty, meals.allSatisfy(planner.skippedMeals.contains) { return "No meals picked: turn one on above." }
+        if !planner.skippedMeals.isEmpty { return "Nothing to prep for these meals." }
+        return "No prep coming up: nothing made ahead is in a meal you eat in a usual week."
+    }
+
+    /// The prep day's name, when it is, and how much is left.
     private func title(_ day: PrepDay) -> some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.s) {
                 Text(day.label).textRole(.title).foregroundStyle(ThemeColor.text)
                 if !day.when.isEmpty { Chip(day.when, tone: .warning) }
             }
-            Text("For \(day.covers) · \(status(day))").textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
+            if !day.tasks.isEmpty {
+                Text("For \(day.covers) · \(day.left == 0 ? "all done" : "\(day.left) to do")").textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
+            }
         }
         .padding(.top, Space.s)
     }
@@ -170,6 +181,9 @@ struct PrepScreen: View {
                         }
                         if let short = task.short {
                             Text(short).textRole(.footnote).monospacedDigit().foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
+                        }
+                        if let all = task.allShort {
+                            Text("All meals: \(all)").textRole(.footnote).monospacedDigit().foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
                         }
                         if let usedIn = task.usedIn, !usedIn.isEmpty {
                             Text("For \(usedIn)").textRole(.footnote).lineLimit(1).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)

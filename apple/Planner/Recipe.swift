@@ -64,6 +64,7 @@ struct PrepStepScreen: View {
                     }
                     if let warning = task.warning, !warning.isEmpty { Text(warning).textRole(.footnote).foregroundStyle(ThemeColor.warning) }
                     Text(task.text).textRole(.footnote).foregroundStyle(ThemeColor.text)
+                    if let all = task.allShort { Text("Ticking this step counts for all meals: \(all).").textRole(.footnote).foregroundStyle(ThemeColor.dim) }
                     if let amounts = task.amounts, amounts.count > 1 {
                         ForEach(amounts, id: \.self) { Text("• \($0)").textRole(.footnote).foregroundStyle(ThemeColor.text) }
                     }
