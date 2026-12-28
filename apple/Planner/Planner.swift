@@ -21,17 +21,21 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var container: String?
     /// The row's line: what to do and how much ("Make 6 servings · 3 jars · freeze 4").
     var short: String?
-    /// Set when meals turned off made the amount smaller: the whole step's line, which is what a tick counts for.
-    var allShort: String?
     /// The meal whose recipe says how it's made; nil when none does and `text` is the how-to.
     var recipeId: Int?
     var recipeName: String?
     var amounts: [String]?
+    /// On a row of the standing list: the tasks one tick records (none: nothing to tick), how long a fixed batch
+    /// lasts, and what ticking records when that isn't the row's amount.
+    var keys: [String]?
+    var batchLine: String?
+    var tickLine: String?
     /// The written how-to: steps in order, how it goes into a meal on the day, and the kitchen tools it uses.
     var steps: [String]?
     var serve: String?
     var tools: [ToolRef]?
     var id: String { key }
+    var canTick: Bool { keys?.isEmpty == false }
     var isThaw: Bool { kind == "thaw" }
     /// "2 jars", or nil when it isn't portioned.
     var portions: String? {
@@ -41,7 +45,7 @@ struct PrepTask: Codable, Identifiable, Hashable {
     }
 }
 
-/// A kind of thing made ahead on a prep day ("Meats", "Sauces") and its tasks, frozen things first.
+/// A kind of thing made ahead ("Meats", "Sauces") and its tasks.
 struct PrepGroup: Codable, Identifiable, Hashable {
     var kind: String
     var title: String
@@ -60,9 +64,16 @@ struct PrepDay: Codable, Identifiable, Hashable {
     var tasks: [PrepTask]
     var groups: [PrepGroup]?
     var id: String { date }
-    var left: Int { tasks.filter { !$0.done }.count }
-    /// The day's tasks by kind, as the server grouped them (one plain group from an older server).
-    var shownGroups: [PrepGroup] { groups ?? [PrepGroup(kind: "all", title: "Prep", tasks: tasks)] }
+}
+
+/// Each thing made ahead once, with how much to have prepped at a time. `week` is the Sunday its ticks are saved
+/// under; `other` is what no usual week eats.
+struct PrepStanding: Codable, Hashable {
+    var week: String
+    var groups: [PrepGroup]
+    var other: [PrepTask]
+    var rows: [PrepTask] { groups.flatMap(\.tasks) }
+    var left: Int { rows.filter { $0.canTick && !$0.done }.count }
 }
 
 /// One ingredient of the usual week (GET /api/shopping/usual): how much the typical meals use a week, which meals,
@@ -197,15 +208,8 @@ struct PrepWeek: Codable, Hashable {
     var days: [PrepDay]
     /// What's made ahead but has no task on these prep days, one row each (never ticked). Nil from an older server.
     var unscheduled: [PrepTask]?
-
-    /// A prep day picked by hand, and the day it was picked on.
-    struct Choice: Hashable { var date: String; var on: String }
-
-    /// The same rule as lib/prep-filter.ts: the next prep day, unless the other was picked today and hasn't passed.
-    func activeDay(_ choice: Choice?) -> PrepDay? {
-        let picked = choice.flatMap { choice in choice.on == today ? days.first { $0.date == choice.date } : nil }
-        return picked ?? days.first
-    }
+    /// The one list the screen shows. Nil from an older server.
+    var standing: PrepStanding?
 }
 
 /// A supplement (GET /api/supplements), without what it adds to a day.
@@ -273,9 +277,12 @@ final class Planner {
         await loadWeek()
     }
 
-    private var weekPath: String {
+    private var weekPath: String { skipping("/api/prep/week") }
+
+    /// The path with the meals turned off on the end of it.
+    private func skipping(_ path: String) -> String {
         var parts = URLComponents()
-        parts.path = "/api/prep/week"
+        parts.path = path
         if !skippedMeals.isEmpty { parts.queryItems = skippedMeals.map { URLQueryItem(name: "skip", value: $0) } }
         // The server reads a bare + as a space.
         return (parts.string ?? parts.path).replacing("+", with: "%2B")
@@ -297,17 +304,17 @@ final class Planner {
         }
     }
 
-    func tick(_ task: PrepTask, on day: PrepDay, _ done: Bool) async {
-        guard let api else { return }
-        setDone(task.key, on: day.date, done)
-        let body = try? JSONSerialization.data(withJSONObject: ["week": day.week, "key": task.key, "done": done])
+    func tick(_ task: PrepTask, _ done: Bool) async {
+        guard let api, let weekOf = week?.standing?.week, let keys = task.keys, !keys.isEmpty else { return }
+        setDone(task.id, done)
+        let body = try? JSONSerialization.data(withJSONObject: ["week": weekOf, "keys": keys, "done": done])
         let write = Write(method: "PUT", path: weekPath, body: body).undoable()
         do {
             week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(write))
             error = nil
             offer(write, done ? "Tick \(task.name)" : "Untick \(task.name)")
         } catch {
-            setDone(task.key, on: day.date, !done)
+            setDone(task.id, !done)
             self.error = Failure.message(error, unreachable: "Can't reach the server, so that tick wasn't saved.")
         }
     }
@@ -317,7 +324,7 @@ final class Planner {
     /// thing is made, and the kitchen tools (GET /api/prep/guide).
     func guide() async throws -> PrepGuide {
         guard let api else { throw URLError(.badURL) }
-        return try JSONDecoder().decode(PrepGuide.self, from: await api.call(Write(method: "GET", path: "/api/prep/guide")))
+        return try JSONDecoder().decode(PrepGuide.self, from: await api.call(Write(method: "GET", path: skipping("/api/prep/guide"))))
     }
 
     func recipe(_ id: Int) async throws -> Recipe {
@@ -325,12 +332,14 @@ final class Planner {
         return try JSONDecoder().decode(Recipe.self, from: await api.call(Write(method: "GET", path: "/api/recipes/\(id)")))
     }
 
-    private func setDone(_ key: String, on date: String, _ done: Bool) {
-        guard var current = week else { return }
-        for d in current.days.indices where current.days[d].date == date {
-            for t in current.days[d].tasks.indices where current.days[d].tasks[t].key == key { current.days[d].tasks[t].done = done }
+    private func setDone(_ id: String, _ done: Bool) {
+        guard var groups = week?.standing?.groups else { return }
+        for g in groups.indices {
+            for t in groups[g].tasks.indices where groups[g].tasks[t].id == id {
+                groups[g].tasks[t].done = done
+            }
         }
-        week = current
+        week?.standing?.groups = groups
     }
 
     func loadUsual() async {

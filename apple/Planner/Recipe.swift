@@ -49,7 +49,6 @@ struct BulletLine: Hashable {
 struct PrepStepScreen: View {
     var planner: Planner
     var task: PrepTask
-    var dayLabel: String
     @State private var recipe: Recipe?
     @State private var error: String?
 
@@ -64,7 +63,7 @@ struct PrepStepScreen: View {
                     }
                     if let warning = task.warning, !warning.isEmpty { Text(warning).textRole(.footnote).foregroundStyle(ThemeColor.warning) }
                     Text(task.text).textRole(.footnote).foregroundStyle(ThemeColor.text)
-                    if let all = task.allShort { Text("Ticking this step counts for all meals: \(all).").textRole(.footnote).foregroundStyle(ThemeColor.dim) }
+                    ForEach([task.batchLine, task.tickLine].compactMap { $0 }, id: \.self) { Text($0).textRole(.footnote).foregroundStyle(ThemeColor.dim) }
                     if let amounts = task.amounts, amounts.count > 1 {
                         ForEach(amounts, id: \.self) { Text("• \($0)").textRole(.footnote).foregroundStyle(ThemeColor.text) }
                     }
@@ -83,7 +82,7 @@ struct PrepStepScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, Space.s)
             } header: {
-                SectionLabel(dayLabel.isEmpty ? "How it's made" : "\(dayLabel) · this step")
+                SectionLabel(task.canTick ? "This step" : "How it's made")
             }
             .listRowBackground(ThemeColor.card.view)
 
