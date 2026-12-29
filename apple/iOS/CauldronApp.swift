@@ -46,6 +46,8 @@ struct CauldronApp: App {
             .undoHost()
             // Every tick is a to-do's square tick (Cauldron's check boxes are square).
             .checkBoxStyle(.cauldronTick())
+            // The icon follows the season icons chosen in Settings here or in another app.
+            .followsLookIcons()
         }
     }
 }

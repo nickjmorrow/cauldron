@@ -462,8 +462,13 @@ private struct SettingsSheet: View {
                 } footer: {
                     Text("Leave empty to use the built-in address.")
                 }
+                Section {
+                    SeasonIconsRow()
+                        .listRowBackground(ThemeColor.card.view)
+                }
             }
             .listSurface()
+            .rowsInList()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .sheetActions(onCancel: { dismiss() }) {

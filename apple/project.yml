@@ -27,6 +27,11 @@ targets:
       # The Watch app ships inside the iPhone app and installs on the paired Watch with it.
       - target: CauldronWatch
       - package: SharedUI
+    # The season icons choice, shared with his other apps (SharedUI's LookIcons).
+    entitlements:
+      path: iOS/Cauldron.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nicholai.looks]
     info:
       path: iOS/Info.plist
       properties:
@@ -47,6 +52,8 @@ targets:
         # Simulator builds always use the sample server (scripts/sample-server), never the real one in .env.
         "CAULDRON_URL[sdk=iphonesimulator*]": http://127.0.0.1:3112
         TARGETED_DEVICE_FAMILY: "1"
+        # Every AppIcon-<look> set ships as an alternate icon (the season icons).
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
       configs:
         # Debug builds (Xcode's Run, scripts/check, a plain xcodebuild) use the sample server too. Real installs are
         # Release. Passing CAULDRON_URL=... to xcodebuild still overrides both.
