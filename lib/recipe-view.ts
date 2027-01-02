@@ -82,7 +82,7 @@ function bulletLines(body: string): { text: string; depth: number }[] {
 
 const NUMBER = String.raw`(?:\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?(?:[\s-]+\d\/\d)?\s?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])`;
 const UNIT = String.raw`(?:(?:g|kg|ml|L|lbs?|oz|cups?|[Tt]bsp|tsp|[Tt]easpoons?|[Tt]ablespoons?|cans?|cloves?|ribs?|sticks?|slices?|pinch)\b\.?)`;
-const AMOUNT = new RegExp(String.raw`^(?:about |~)?${NUMBER}(?:\s*(?:-|–|to)\s*${NUMBER})?(?:\s*${UNIT})?(?:\s*\([^)]*\))?(?=\s|$)`);
+const AMOUNT = new RegExp(String.raw`^(?:about |~)?${NUMBER}(?:\s*(?:-|–|to)\s*${NUMBER})?(?:\s*${UNIT})?(?:\s*\+\s*${NUMBER}(?:\s*${UNIT})?)?(?:\s*\([^)]*\))?(?=\s|$)`);
 
 // "**2 1/4** cups (270 g) flour — spoon it" → amount "2 1/4 cups (270 g)", thing "flour", note "spoon it". A line that
 // doesn't start with an amount is all thing.
@@ -129,7 +129,7 @@ function block(section: RecipeSection, id: string, links: MealLinks): Block {
         continue;
       }
       // Only a bold opening that is a sentence of its own is a name; a bold word mid-sentence isn't.
-      const named = line.text.match(/^\*\*\s*\d+\.|^\*\*[^*]+\.\*\*/) ? line.text.match(STEP_NAME) : null;
+      const named = line.text.match(/^\*\*\s*\d+\.|^\*\*[^*]+\.\s*\*\*/) ? line.text.match(STEP_NAME) : null;
       steps.push({ number: steps.length + 1, title: named?.[1] ?? "", runs: runs(named ? named[2] : line.text, links), notes: [] });
     }
   return {

@@ -84,3 +84,12 @@ test("instructions become numbered steps with their names; the summary's fact li
   assert.deepEqual([first.number, first.title, words(first.runs), first.notes.map((n) => words(n.runs))], [1, "Warm the pot", "Heat it 2 min.", ["A wide pot helps."]]);
   assert.deepEqual([second.number, second.title, words(second.runs)], [2, "", "Add everything at once."]);
 });
+
+test("an amount made of two stays together, and a step name may end with a space", () => {
+  assert.equal(ingredientLine("1 cup + 2 Tablespoons (133 g) cake flour", new Map()).amount, "1 cup + 2 Tablespoons (133 g)");
+  const layout = recipeLayout(
+    { summary: "", serves: "", activeTime: "", totalTime: "", ingredients: [], sections: [{ title: "Instructions", body: "- **Combine. **Whisk it." }] },
+    new Map(),
+  );
+  assert.equal(layout.blocks[0].steps[0].title, "Combine");
+});
