@@ -2,42 +2,26 @@
 import { useOptimistic, useTransition } from "react";
 import Link from "next/link";
 import { toggleMeal } from "../../lib/prep-filter.ts";
-import type { PrepRow, PrepWeek } from "../../lib/prep-week.ts";
+import type { OnTheDayMeal, PrepRow, PrepWeek } from "../../lib/prep-week.ts";
 import { PrepStepDetail } from "./detail.tsx";
 
-type Tick = (week: string, keys: string[], done: boolean) => Promise<string | void>;
 type Skip = (skipped: string[]) => Promise<void>;
 
 // The meals to prep for, as toggles (all on until turned off, remembered by this browser), over one list: each thing
-// made ahead once, with how much to have prepped at a time (lib/prep-week.ts, standing). The server leaves the meals
-// turned off out of what it sends. Tasks are grouped by kind (meats, vegetables, starches, sauces), each a short row
-// that opens its recipe. A tick saves at once and clears when the next half-week starts.
-export function PrepList({ week, skipped, action, skip }: { week: PrepWeek; skipped: string[]; action: Tick; skip: Skip }) {
+// made ahead once, with how much to have prepped at a time (lib/prep-week.ts, standing), then the meals that are cooked
+// on the day. The server leaves the meals turned off out of what it sends. Tasks are grouped by kind (meats,
+// vegetables, starches, sauces, then what's kept on hand), each a short row that opens its recipe. Nothing is ticked.
+export function PrepList({ week, skipped, skip }: { week: PrepWeek; skipped: string[]; skip: Skip }) {
   const { slots, standing } = week;
   const rows = standing.groups.flatMap((g) => g.tasks);
   const [off, setOff] = useOptimistic(skipped);
-  const [ticked, tick] = useOptimistic(new Set(rows.filter((t) => t.done).map((t) => t.componentId)), (set, [id, done]: [number, boolean]) => {
-    const next = new Set(set);
-    if (done) next.add(id);
-    else next.delete(id);
-    return next;
-  });
   const [, start] = useTransition();
-
-  const toggle = (t: PrepRow, on: boolean) =>
-    start(async () => {
-      tick([t.componentId, on]);
-      // A refused tick (a batch already partly thawed can't be unmade) says why; the box goes back on reload.
-      const refused = await action(standing.week, t.keys, on);
-      if (refused) window.alert(refused);
-    });
   const pick = (meal: string) =>
     start(async () => {
       const next = toggleMeal(off, meal);
       setOff(next);
       await skip(next);
     });
-  const left = rows.filter((t) => t.keys.length > 0 && !ticked.has(t.componentId)).length;
   const noMeals = slots.length > 0 && slots.every((s) => off.includes(s));
   const nothing = noMeals
     ? "No meals picked: turn one on above."
@@ -54,37 +38,37 @@ export function PrepList({ week, skipped, action, skip }: { week: PrepWeek; skip
           </button>
         ))}
       </div>
-      {rows.length === 0 ? (
-        <p className="empty">{nothing}</p>
-      ) : (
-        <>
-          <p className="prep-for">{left === 0 ? "All done for this half week" : `${left} to do`}</p>
-          {standing.groups.map((g) => (
-            <section key={g.kind} aria-label={g.title}>
-              <h2 className="prep-group">{g.title}</h2>
-              <ul className="prep-tasks">
-                {g.tasks.map((t) => {
-                  const done = ticked.has(t.componentId);
-                  return (
-                    <li key={t.componentId} className={done ? "done" : undefined}>
-                      {t.keys.length > 0 && (
-                        <label className="prep-box">
-                          <input type="checkbox" className="box" checked={done} onChange={(e) => toggle(t, e.target.checked)} aria-label={`${t.name}: ${t.short}`} />
-                        </label>
-                      )}
-                      <span className={t.keys.length > 0 ? "prep-what" : "prep-what prep-boxless"}>
-                        <Row
-                          task={t}
-                          href={t.recipeId === null ? null : `/meals/${t.recipeId}${t.keys.length > 0 ? `?${new URLSearchParams({ week: standing.week, step: t.key })}` : ""}`}
-                        />
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </>
+      {rows.length === 0 && <p className="empty">{nothing}</p>}
+      {standing.groups.map((g) => (
+        <section key={g.kind} aria-label={g.title}>
+          <h2 className="prep-group">{g.title}</h2>
+          <ul className="prep-tasks">
+            {g.tasks.map((t) => (
+              <li key={t.componentId}>
+                <span className="prep-what">
+                  <Row
+                    task={t}
+                    href={t.recipeId === null ? null : `/meals/${t.recipeId}${t.keys.length > 0 ? `?${new URLSearchParams({ week: standing.week, step: t.key })}` : ""}`}
+                  />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {standing.onTheDay.length > 0 && (
+        <section aria-label="Cooked on the day">
+          <h2 className="prep-group">Cooked on the day</h2>
+          <ul className="prep-tasks">
+            {standing.onTheDay.map((m) => (
+              <li key={m.mealId}>
+                <span className="prep-what">
+                  <OnTheDay meal={m} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {standing.other.length > 0 && (
         <details className="more">
@@ -92,7 +76,7 @@ export function PrepList({ week, skipped, action, skip }: { week: PrepWeek; skip
           <ul className="prep-tasks">
             {standing.other.map((t) => (
               <li key={t.key}>
-                <span className="prep-what prep-boxless">
+                <span className="prep-what">
                   <Row task={t} href={t.recipeId !== null ? `/meals/${t.recipeId}` : null} />
                 </span>
               </li>
@@ -101,6 +85,33 @@ export function PrepList({ week, skipped, action, skip }: { week: PrepWeek; skip
         </details>
       )}
     </div>
+  );
+}
+
+const minutesWords = (n: number) => (n < 90 ? `${n} min` : `about ${Math.round(n / 30) / 2} hours`);
+
+// A meal with nothing made ahead: how long it takes, and the recipe (or the meal's note) that says how.
+function OnTheDay({ meal }: { meal: OnTheDayMeal }) {
+  const what = (
+    <>
+      <span className="prep-name">{meal.name}</span>
+      <span className="prep-short muted">
+        {meal.slot} · {minutesWords(meal.minutes)}
+      </span>
+    </>
+  );
+  if (meal.recipeId !== null)
+    return (
+      <Link className="prep-open" href={`/meals/${meal.recipeId}`}>
+        {what}
+        <span className="prep-recipe">Recipe ›</span>
+      </Link>
+    );
+  return (
+    <>
+      {what}
+      <span className="prep-text">{meal.note}</span>
+    </>
   );
 }
 
@@ -115,7 +126,6 @@ function Row({ task: t, href }: { task: PrepRow; href: string | null }) {
       </span>
       <span className="prep-short muted">{t.short}</span>
       {t.batchLine && <span className="prep-for-meals muted">{t.batchLine}</span>}
-      {t.tickLine && <span className="prep-for-meals muted">{t.tickLine}</span>}
       {t.usedIn && <span className="prep-for-meals muted">For {t.usedIn}</span>}
     </>
   );

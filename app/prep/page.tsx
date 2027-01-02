@@ -6,7 +6,7 @@ import { listTools } from "../../lib/equipment.ts";
 import { parseSkipped, SKIP_COOKIE } from "../../lib/prep-filter.ts";
 import { prepGuide } from "../../lib/prep-guide.ts";
 import { prepWeek } from "../../lib/prep-week.ts";
-import { removeComponentAction, saveComponentForm, setPrepSkipped, tickPrep } from "../actions.ts";
+import { removeComponentAction, saveComponentForm, setPrepSkipped } from "../actions.ts";
 import { PrepGuideView } from "./guide.tsx";
 import { PrepList } from "./week.tsx";
 
@@ -28,8 +28,8 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1>Prep</h1>
-      <p className="lede">Enough for half a week. Prep twice a week. Amounts come from what each meal is made of and how many times a week you eat it (set on the Day page).</p>
-      <PrepList week={week} skipped={skipped} action={tickPrep} skip={setPrepSkipped} />
+      <p className="lede">Enough for half a week: prep twice a week. Amounts come from what each meal is made of and how many times a week you eat it (set on the Day page).</p>
+      <PrepList week={week} skipped={skipped} skip={setPrepSkipped} />
       <PrepGuideView guide={guide} />
 
       <details className="more" open={!!editing || !!error}>
@@ -132,6 +132,9 @@ export default async function PrepPage({ searchParams }: { searchParams: Promise
             </label>
             <label className="row">
               <input type="checkbox" name="freezes" defaultChecked={editing?.freezes} /> Freezes well (kept in the freezer when a batch outlasts the fridge)
+            </label>
+            <label className="row">
+              <input type="checkbox" name="stocked" defaultChecked={editing?.stocked} /> Keep on hand (listed on Prep even when no usual meal eats it)
             </label>
             <label>
               Oven °F (if the recipe says)

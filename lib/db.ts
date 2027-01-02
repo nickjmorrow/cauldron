@@ -531,6 +531,11 @@ function migrate(db: DatabaseSync) {
     db.exec(`ALTER TABLE meals ADD COLUMN fresh_minutes INTEGER CHECK (fresh_minutes IS NULL OR fresh_minutes BETWEEN 0 AND 600);
       ALTER TABLE meals ADD COLUMN fresh_note TEXT NOT NULL DEFAULT '';`);
   }
+  // stocked = 1: kept on hand whether or not a meal of the usual week eats it (cookie dough in the freezer), so Prep
+  // always lists it.
+  if (!(db.prepare("PRAGMA table_info(components)").all() as { name: string }[]).some((c) => c.name === "stocked")) {
+    db.exec("ALTER TABLE components ADD COLUMN stocked INTEGER NOT NULL DEFAULT 0 CHECK (stocked IN (0, 1));");
+  }
   db.exec(`CREATE TABLE IF NOT EXISTS equipment (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE COLLATE NOCASE,

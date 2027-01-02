@@ -93,7 +93,17 @@ const supplement = parseSupplement({ name: "Vitamin C", amount: "500 mg", status
 if ("error" in supplement) throw new Error(supplement.error);
 saveSupplement(supplement);
 addItem({ name: "Lemons", qty: "2" });
-const recipe = parseRecipe({ name: "Porridge", ingredients: [{ text: "60 g oats" }], sections: [{ title: "Instructions", body: "- Stir." }] });
+const eggs = id("INSERT INTO meals (name, status, fresh_minutes, fresh_note) VALUES ('Eggs', 'approved', 6, 'Fry them.')");
+db.prepare("INSERT INTO slot_options (slot_id, meal_id, part) VALUES (?, ?, 1)").run(breakfast, eggs);
+const recipe = parseRecipe({
+  name: "Porridge",
+  ingredients: [{ text: "60 g oats" }],
+  summary: "Warm and quick.",
+  sections: [
+    { title: "Instructions", body: "- **Stir.** 2 min, until thick.\n  - Often." },
+    { title: "Notes", body: "- Good cold too." },
+  ],
+});
 if ("error" in recipe) throw new Error(recipe.error);
 saveRecipe(recipe, porridge);
 
@@ -110,6 +120,7 @@ test("prep (GET /api/prep/week) has every field the apps need", async () => {
     week.days.flatMap((d: any) => d.groups),
   );
   has("PrepStanding", [week.standing]);
+  has("OnTheDayMeal", week.standing.onTheDay);
   has("PrepGroup", week.standing.groups);
   has(
     "PrepTask",
@@ -182,6 +193,21 @@ test("a recipe (GET /api/recipes/<id>), opened from a prep step, has every field
   has("Recipe", [answer]);
   has("RecipeLine", answer.ingredients);
   has("RecipePart", answer.sections);
+  const { layout } = answer;
+  has("RecipeLayout", [layout]);
+  has("LayoutLine", [...layout.summary, ...layout.blocks.flatMap((b: any) => [...b.lines, ...b.steps.flatMap((s: any) => s.notes)])]);
+  has("LayoutGroup", layout.ingredients);
+  const ingredients = layout.ingredients.flatMap((g: any) => g.lines);
+  has("LayoutIngredient", ingredients);
+  has("LayoutBlock", layout.blocks);
+  has(
+    "LayoutStep",
+    layout.blocks.flatMap((b: any) => b.steps),
+  );
+  has(
+    "LayoutRun",
+    ingredients.flatMap((i: any) => i.runs),
+  );
 });
 
 test("a recipe line whose grams are close to a US amount also comes as shown, with text as written", async () => {

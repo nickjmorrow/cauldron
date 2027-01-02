@@ -23,7 +23,6 @@ import { changeSupplement, parseSupplement, removeSupplement, saveSupplement } f
 import { parseComponent, removeComponent, saveComponent } from "../lib/components.ts";
 import { RARELY_WEEKS, parseShopping, setCheckEvery, setHave, setItemRarely, setShopping, resetWeek, type ResetWhat } from "../lib/usual-week.ts";
 import { setTimesPerWeek } from "../lib/week.ts";
-import { setPrepDone } from "../lib/prep-week.ts";
 import { SKIP_COOKIE, skippedValue } from "../lib/prep-filter.ts";
 import { addFood, removeAdjustment, removeMeal, resetVersion, restoreMeal, scaleMeal, setAddedQty } from "../lib/adjustments.ts";
 
@@ -540,17 +539,6 @@ async function deleteSupplement_(id: number) {
   redirect("/supplements");
 }
 
-// Ticks a row of the prep list, or takes the tick back.
-async function tickPrep_(week: string, keys: string[], done: boolean): Promise<string | void> {
-  try {
-    setPrepDone(week, keys, done);
-  } catch (e) {
-    return (e as Error).message;
-  } finally {
-    refresh();
-  }
-}
-
 // The meals this browser leaves out of Prep, kept in a cookie so the page is drawn without them. Not data, so there's
 // nothing to undo.
 export async function setPrepSkipped(skipped: string[]): Promise<void> {
@@ -576,6 +564,7 @@ async function saveComponentForm_(f: FormData) {
     makesIngredientId: optional("makesIngredientId"),
     keepsDays: optional("keepsDays") ?? 0,
     freezes: f.get("freezes") === "on",
+    stocked: f.get("stocked") === "on",
     ovenF: optional("ovenF"),
     minutes: optional("minutes"),
     recipeId: optional("recipeId"),
@@ -785,7 +774,6 @@ export const saveRecipeForm = journaled(saveRecipeForm_);
 export const saveSupplementForm = journaled(saveSupplementForm_);
 export const changeSupplementInPlace = journaled(changeSupplementInPlace_);
 export const deleteSupplement = journaled(deleteSupplement_);
-export const tickPrep = journaled(tickPrep_);
 export const saveComponentForm = journaled(saveComponentForm_);
 export const removeComponentAction = journaled(removeComponentAction_);
 export const setTimesAction = journaled(setTimesAction_);

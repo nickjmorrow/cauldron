@@ -152,20 +152,20 @@ test("something that keeps a week is made once a week, and its tick holds for th
   assert.equal(row(stalks, 1)!.done, false);
 });
 
-test("a fixed batch is one batch with how long it lasts, never doubled; no box in a week it isn't due", () => {
+test("a fixed batch is one batch with how long it lasts, never doubled; nothing to record in a week it isn't due", () => {
   for (const offset of [0, 3, 7, 10]) assert.equal(row(dressing, offset)!.short, "1 batch of 14 servings · lasts about 2 weeks");
   const weeks = [row(dressing, 0)!, row(dressing, 7)!];
   const [due, off] = weeks[0].keys.length ? weeks : weeks.toReversed();
   assert.deepEqual(due.keys, [`make:c${dressing}:Sunday`]);
   assert.deepEqual(off.keys, []);
-  assert.equal(off.tickLine, "Not due this week");
 });
 
-test("a frozen batch is servings kept thawed; the tick records what the freezer says", () => {
+test("a frozen batch is servings kept thawed, said the same whatever the freezer holds; a tick still records it", () => {
   const before = row(stew)!;
   assert.equal(before.short, "Keep 4 servings thawed", "7 a week × 4 / 7");
   assert.equal(before.batchLine, "A batch of 20 servings lasts about 3 weeks: freeze the rest");
-  assert.equal(before.tickLine, "This time: make a batch and freeze 16");
+  assert.equal(before.text.includes("freeze the rest"), true);
+  assert.equal("tickLine" in before, false);
   tick(stew, 0);
   assert.deepEqual(freezer(), { batches: [16], drawn: 0 });
   assert.equal(row(stew, 0)!.done, true);
@@ -174,8 +174,6 @@ test("a frozen batch is servings kept thawed; the tick records what the freezer 
   const next = row(stew, 3)!;
   assert.equal(next.done, false);
   assert.equal(next.short, "Keep 4 servings thawed");
-  assert.equal(next.tickLine, "This time: take 4 out of the freezer");
-  assert.match(next.text, /to thaw for the next half week/);
   tick(stew, 3);
   assert.deepEqual(freezer(), { batches: [16], drawn: 4 });
   tick(stew, 3, false);
@@ -222,4 +220,27 @@ test("the API ticks a row's keys together, as one step", async () => {
   assert.equal(answer.standing.groups[0].tasks[0].done, true);
   assert.deepEqual(parsePrepDone({ week: "2026-11-29", key: "make:c1:Sunday", done: true }), { week: "2026-11-29", keys: ["make:c1:Sunday"], done: true });
   for (const keys of [[], ["a", "b", "c"], "a", [1]]) assert.ok("error" in parsePrepDone({ week: "2026-11-29", keys, done: true }), JSON.stringify(keys));
+});
+
+test("meals with nothing made ahead that take cooking are listed under the list, by what's picked", () => {
+  const cook = (m: number, minutes: number) => db.prepare("UPDATE meals SET fresh_minutes = ?, fresh_note = 'Cook it.' WHERE id = ?").run(minutes, m);
+  cook(porridge, 2); // quicker than cooking
+  cook(dressed, 30); // has something made ahead, so it's on the list already
+  assert.deepEqual(at(0).onTheDay, []);
+  cook(porridge, 20);
+  assert.deepEqual(at(0).onTheDay, [{ mealId: porridge, name: "Porridge", slot: "Breakfast", minutes: 20, note: "Cook it.", recipeId: null }]);
+  assert.deepEqual(at(0, ["Breakfast"]).onTheDay, []);
+});
+
+test("something kept on hand is listed though no meal eats it, and isn't in the fold", () => {
+  const dough = component({ name: "Cookie dough", kind: "other", method: "bake", scales: false, batchServings: 36, freezes: true, stocked: true });
+  const kept = at(0, ["Breakfast", "Lunch", "Dinner"]);
+  assert.deepEqual(
+    kept.groups.map((g) => [g.kind, g.title, g.tasks.map((t) => [t.componentId, t.short, t.batchLine, t.keys])]),
+    [["stocked", "Kept on hand", [[dough, "Keep a batch in the freezer", "A batch makes 36", []]]]],
+  );
+  assert.deepEqual(
+    kept.other.map((t) => t.componentId),
+    [pickles],
+  );
 });

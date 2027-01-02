@@ -8,7 +8,7 @@ export function PrepStepDetail({ task }: { task: PrepTask }) {
   return (
     <div className="prep-detail">
       {task.text && <p className="prep-text">{task.text}</p>}
-      {task.allShort && <p className="prep-text">Ticking this step counts for all meals: {task.allShort}.</p>}
+      {task.allShort && <p className="prep-text">For all meals: {task.allShort}.</p>}
       {task.amounts.length > 1 && (
         <ul className="prep-amounts">
           {task.amounts.map((a) => (

@@ -11,7 +11,6 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var kind: String
     var text: String
     var note: String
-    var done: Bool
     var group: String?
     var forText: String?
     /// The meals it's used in, for the row: "Wraps, Tacos and 2 more". Nil from an older server.
@@ -25,17 +24,13 @@ struct PrepTask: Codable, Identifiable, Hashable {
     var recipeId: Int?
     var recipeName: String?
     var amounts: [String]?
-    /// On a row of the standing list: the tasks one tick records (none: nothing to tick), how long a fixed batch
-    /// lasts, and what ticking records when that isn't the row's amount.
-    var keys: [String]?
+    /// On a row of the standing list: how long a fixed batch lasts.
     var batchLine: String?
-    var tickLine: String?
     /// The written how-to: steps in order, how it goes into a meal on the day, and the kitchen tools it uses.
     var steps: [String]?
     var serve: String?
     var tools: [ToolRef]?
     var id: String { key }
-    var canTick: Bool { keys?.isEmpty == false }
     var isThaw: Bool { kind == "thaw" }
     /// "2 jars", or nil when it isn't portioned.
     var portions: String? {
@@ -53,8 +48,7 @@ struct PrepGroup: Codable, Identifiable, Hashable {
     var id: String { kind }
 }
 
-/// A prep day: Sunday covers Sunday to Tuesday, Wednesday the rest of the week. `week` is the Sunday its ticks are
-/// saved under; `when` is "Today", "Tomorrow" or empty.
+/// A prep day: Sunday covers Sunday to Tuesday, Wednesday the rest of the week. `week` is the Sunday it starts in; `when` is "Today", "Tomorrow" or empty.
 struct PrepDay: Codable, Identifiable, Hashable {
     var week: String
     var date: String
@@ -66,14 +60,26 @@ struct PrepDay: Codable, Identifiable, Hashable {
     var id: String { date }
 }
 
-/// Each thing made ahead once, with how much to have prepped at a time. `week` is the Sunday its ticks are saved
-/// under; `other` is what no usual week eats.
+/// A meal of the day with nothing made ahead: how long it takes then, and its note or the recipe that says how.
+struct OnTheDayMeal: Codable, Identifiable, Hashable {
+    var mealId: Int
+    var name: String
+    var slot: String
+    var minutes: Int
+    var note: String
+    var recipeId: Int?
+    var id: Int { mealId }
+    var time: String { minutes < 90 ? "\(minutes) min" : "about \((Double(minutes) / 30).rounded() / 2) hours".replacing(".0 ", with: " ") }
+}
+
+/// Each thing made ahead once, with how much to have prepped at a time. `other` is what no usual week eats;
+/// `onTheDay` is nil from an older server.
 struct PrepStanding: Codable, Hashable {
     var week: String
     var groups: [PrepGroup]
     var other: [PrepTask]
+    var onTheDay: [OnTheDayMeal]?
     var rows: [PrepTask] { groups.flatMap(\.tasks) }
-    var left: Int { rows.filter { $0.canTick && !$0.done }.count }
 }
 
 /// One ingredient of the usual week (GET /api/shopping/usual): how much the typical meals use a week, which meals,
@@ -304,21 +310,6 @@ final class Planner {
         }
     }
 
-    func tick(_ task: PrepTask, _ done: Bool) async {
-        guard let api, let weekOf = week?.standing?.week, let keys = task.keys, !keys.isEmpty else { return }
-        setDone(task.id, done)
-        let body = try? JSONSerialization.data(withJSONObject: ["week": weekOf, "keys": keys, "done": done])
-        let write = Write(method: "PUT", path: weekPath, body: body).undoable()
-        do {
-            week = try JSONDecoder().decode(PrepWeek.self, from: await api.call(write))
-            error = nil
-            offer(write, done ? "Tick \(task.name)" : "Untick \(task.name)")
-        } catch {
-            setDone(task.id, !done)
-            self.error = Failure.message(error, unreachable: "Can't reach the server, so that tick wasn't saved.")
-        }
-    }
-
     /// A meal's recipe, for a prep step to show how it's made.
     /// The prep guide: every meal of the day with what's made ahead for it or how long it takes on the day, how each
     /// thing is made, and the kitchen tools (GET /api/prep/guide).
@@ -330,16 +321,6 @@ final class Planner {
     func recipe(_ id: Int) async throws -> Recipe {
         guard let api else { throw URLError(.badURL) }
         return try JSONDecoder().decode(Recipe.self, from: await api.call(Write(method: "GET", path: "/api/recipes/\(id)")))
-    }
-
-    private func setDone(_ id: String, _ done: Bool) {
-        guard var groups = week?.standing?.groups else { return }
-        for g in groups.indices {
-            for t in groups[g].tasks.indices where groups[g].tasks[t].id == id {
-                groups[g].tasks[t].done = done
-            }
-        }
-        week?.standing?.groups = groups
     }
 
     func loadUsual() async {

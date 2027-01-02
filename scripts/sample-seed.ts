@@ -253,12 +253,39 @@ recipe(chickenMeal, {
 });
 recipe(dal, {
   name: "Lentil Dal",
+  summary:
+    "A thick, gently spiced red lentil dal: mostly hands-off, and better the next day. Goes with [[Brown Rice]].\n**serves 6 · ~15 min active · ~45 min total · stovetop, one pot · mild**",
   serves: "6",
+  tags: ["dinner", "one-pot"],
   ingredients: [
-    { text: "360 g red lentils", buy: "red lentils" },
-    { text: "600 g canned tomatoes", buy: "canned tomatoes" },
+    { group: "pot", text: "360 g red lentils — rinse until the water runs nearly clear, or the dal turns foamy", buy: "red lentils" },
+    { group: "pot", text: "1 can (411 g, 14.5 oz) diced tomatoes, with their juice", buy: "canned tomatoes" },
+    { group: "pot", text: "1 yellow onion (about 150 g), diced", buy: "onion" },
+    { group: "pot", text: "3 cloves garlic, minced", buy: "garlic" },
+    { group: "pot", text: "**1** L water, plus more if it gets thick", buy: "" },
+    { group: "spices", text: "6 g salt (1 tsp)", buy: "salt" },
+    { group: "spices", text: "3 g ground cumin (1 1/2 tsp)", buy: "cumin" },
+    { group: "spices", text: "2 g turmeric (1 tsp)", buy: "turmeric" },
+    { group: "to finish", text: "27 g olive oil (2 Tbsp)", buy: "olive oil" },
+    { group: "to finish", text: "optional: juice of 1/2 lemon", buy: "lemon" },
   ],
-  sections: [{ title: "Instructions", body: "- Rinse the lentils.\n- Simmer with the tomatoes and 1 litre of water for 30 minutes, stirring now and then." }],
+  sections: [
+    { title: "issues with last time", body: "- Stuck to the bottom in the last 10 minutes: stir more near the end." },
+    { title: "timeline", body: "- **6:00** chop and rinse.\n- **6:15** simmer.\n- **6:45** finish and eat." },
+    { title: "prep", body: "- Rinse the lentils.\n- Dice the onion and mince the garlic." },
+    {
+      title: "instructions",
+      body: "- **1. Soften the onion.** Heat the oil in a heavy pot over medium **2 min**. Add the onion and a pinch of salt and stir now and then **6-8 min**, until soft and golden at the edges.\n- **2. Bloom the spices.** Add the garlic, cumin and turmeric and stir **30 seconds**, until it smells strong.\n- **3. Simmer.** Add the lentils, tomatoes and water. Bring to a boil, then lower the heat and simmer **30 min**, until the lentils have broken down and a spoon leaves a trail.\n  - Stir every 5 minutes near the end: it catches on the bottom.\n- **4. Finish.** Off the heat, stir in the lemon juice, taste and add salt.",
+    },
+    { title: "log", body: "- 2026-01-04: used 800 ml water, too thick." },
+    { title: "troubleshooting", body: "- Too thick → water, 60 g (1/4 cup) at a time.\n- Flat → more salt first, then more lemon." },
+    {
+      title: "storage & reheating",
+      body: "- Fridge up to **4 days**.\n- Freezer up to 3 months, in single servings.\n- Reheat with a splash of water, **2 min** in the microwave, stir, then 1 min more.",
+    },
+    { title: "notes", body: "- Split yellow peas work too, and take about twice as long." },
+    { title: "sources", body: "- [An example recipe](https://example.com/dal)" },
+  ],
 });
 recipe(dressed, {
   name: "Lemon Dressing",
@@ -267,5 +294,35 @@ recipe(dressed, {
     { text: "1 tbsp lemon juice", buy: "lemon" },
   ],
   sections: [{ title: "Instructions", body: "- Shake in a jar until it looks evenly mixed." }],
+});
+// A meal cooked on the day with its own recipe, and a treat kept in the freezer that no meal of the day eats.
+const fish = meal("Lemon Fish", [[lemon, 0.1]]);
+option(dinner, fish, 0);
+setMealPrep(fish, { freshMinutes: 20, freshNote: "Bake 12 to 14 min at 400°F, until it flakes.", toolIds: [oven] });
+recipe(fish, {
+  name: "Lemon Fish",
+  serves: "1",
+  ingredients: [
+    { text: "1 fish fillet (about 180 g)", buy: "fish" },
+    { text: "1/4 lemon", buy: "lemon" },
+  ],
+  sections: [{ title: "instructions", body: "- **1. Bake.** At 400°F for **12-14 min**, until it flakes with a fork." }],
+});
+const cookies = meal("Oat Cookies", [[oats, 0.2]]);
+recipe(cookies, {
+  name: "Oat Cookies",
+  serves: "24",
+  ingredients: [{ text: "200 g rolled oats", buy: "oats" }],
+  sections: [{ title: "instructions", body: "- **1. Scoop and freeze.** Roll into balls and freeze **1-2 hr**, until hard." }],
+});
+component({
+  name: "Oat cookie dough",
+  kind: "other",
+  method: "bake",
+  scales: false,
+  batchServings: 24,
+  freezes: true,
+  stocked: true,
+  recipeId: cookies,
 });
 console.log("sample-seed: meals, base day, made-ahead components and recipes added");

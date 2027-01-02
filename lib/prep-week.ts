@@ -18,7 +18,7 @@ import { getDb } from "./db.ts";
 import type { ToolRef } from "./equipment.ts";
 import { getOnlyDay } from "./queries.ts";
 import { timesByMeal } from "./week.ts";
-import { KIND_TITLES, KINDS, listComponents, lineAmount, listWords, stepText, type Component, type Kind } from "./components.ts";
+import { KIND_TITLES, KINDS, listComponents, recipeOf, lineAmount, listWords, stepText, type Component, type Kind } from "./components.ts";
 
 const WEEK = 7;
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -73,8 +73,17 @@ export type PrepDay = { week: string; date: string; label: string; when: string;
 // A row of the standing list: a task shaped as ever, plus the keys one tick records (the current cook's; none when there
 // is nothing to tick), how long a fixed batch lasts, and what ticking it records when that isn't the row's amount.
 export type PrepRow = PrepTask & { keys: string[]; batchLine?: string; tickLine?: string };
-// Each thing made ahead once. week: the Sunday its ticks are saved under. other: what no usual week eats.
-export type PrepStanding = { week: string; groups: { kind: Kind; title: string; tasks: PrepRow[] }[]; other: PrepRow[] };
+// A meal of the day with nothing made ahead that still takes cooking: shown under the list so the whole set of meals
+// there is to cook is in one place. recipeId: its own recipe, or null when it has none.
+export type OnTheDayMeal = { mealId: number; name: string; slot: string; minutes: number; note: string; recipeId: number | null };
+// Each thing made ahead once. week: the Sunday its ticks are saved under. groups: by kind, then what's kept on hand
+// (kind "stocked"). other: what no usual week eats.
+export type PrepStanding = {
+  week: string;
+  groups: { kind: Kind | "stocked"; title: string; tasks: PrepRow[] }[];
+  other: PrepRow[];
+  onTheDay: OnTheDayMeal[];
+};
 // The next two prep days, today's included. week is the first one's. unscheduled: everything else that's made ahead,
 // one row each, shaped like a task so it opens the same way (key "none:c<id>"; never ticked). slots: the day's meals,
 // each of which can be left out.
@@ -450,25 +459,63 @@ function standingRow(all: Component, picked: Component, tasks: PrepTask[]): Prep
       ...makeAmounts(all, batch, 0),
       short: `1 batch of ${servingsWord(batch)} · lasts ${long.lasts}`,
       warning: long.warning,
-      tickLine: tasks.length === 0 ? "Not due this week" : undefined,
     };
+  // Freezes: half a week's servings stay thawed, the rest of the batch is frozen. The list says the standing fact and
+  // doesn't depend on what's recorded in the freezer.
   const thawed = whole(halfWeek(picked.perWeek));
-  const action = tasks.every((t) => t.action === "thaw") ? ("thaw" as const) : ("make" as const);
-  const steps = tasks.map((t) => (t.action === "thaw" ? `take ${t.servings} out of the freezer` : `make a batch${t.frozen > 0 ? ` and freeze ${t.frozen}` : ""}`));
+  const batchMade = makeAmounts(all, batch, 0);
   return {
     ...row,
-    action,
-    kind: action,
+    ...batchMade,
     short: `Keep ${servingsWord(thawed)} thawed`,
     batchLine: `A batch of ${servingsWord(batch)} lasts ${long.lasts}: freeze the rest`,
-    tickLine: `This time: ${steps.join(", then ")}`,
-    text: tasks.map((t) => (t.action === "thaw" ? thawAmounts(all.name, "the next half week", t.from).text : t.text)).join(" "),
-    amounts: made?.amounts ?? [],
-    note: made?.note ?? "",
+    text: `${batchMade.text} Keep ${servingsWord(thawed)} in the fridge and freeze the rest in single servings.`,
     servings: thawed,
     containers: 0,
-    from: tasks.flatMap((t) => t.from),
   };
+}
+
+// Something kept on hand that no usual meal eats: what a batch is, and the recipe that says how.
+function stockedRow(c: Component): PrepRow {
+  const batch = c.batchServings ?? 1;
+  return {
+    ...aboutOf(c),
+    ...mealsOf(c),
+    ...makeAmounts(c, batch, 0),
+    key: `none:c${c.id}`,
+    keys: [],
+    action: "make",
+    kind: "make",
+    short: c.freezes ? "Keep a batch in the freezer" : "Keep a batch on hand",
+    batchLine: `A batch makes ${batch}`,
+    usedIn: "",
+    note: "",
+    warning: "",
+    frozen: 0,
+    from: [],
+  };
+}
+
+// Meals with nothing made ahead that take at least this long count as cooking; quicker ones are unwrap-and-eat.
+const COOKING_MINUTES = 5;
+
+function onTheDayMeals(components: Component[], skipped: string[]): OnTheDayMeal[] {
+  const made = new Set(components.flatMap((c) => c.meals.map((m) => m.mealId)));
+  const fresh = getDb().prepare("SELECT fresh_minutes AS minutes, fresh_note AS note FROM meals WHERE id = ? AND fresh_minutes >= ?");
+  const seen = new Set<number>();
+  return getOnlyDay()
+    .slots.filter((s) => !skipped.includes(s.name))
+    .flatMap((s) =>
+      s.parts.flatMap((p) =>
+        p.options.flatMap((o) => {
+          const id = o.meal.id;
+          if (made.has(id) || seen.has(id)) return [];
+          seen.add(id);
+          const row = fresh.get(id, COOKING_MINUTES) as { minutes: number; note: string } | undefined;
+          return row ? [{ mealId: id, name: o.meal.name, slot: s.name, ...row, recipeId: recipeOf(null, [id])?.mealId ?? null }] : [];
+        }),
+      ),
+    );
 }
 
 // The one list: everything a usual week eats, once, and apart from it what none does. current: the cook whose half-week
@@ -483,10 +530,13 @@ function standingList(components: Component[], skipped: string[], current: PrepD
       return standingRow(c, picked.get(c.id)!, now.length ? now : tasksFor(first, c));
     });
   const other = unscheduledTasks(
-    components.filter((c) => c.perWeek <= 0),
+    components.filter((c) => c.perWeek <= 0 && !c.stocked),
     [],
   ).map((t) => ({ ...t, keys: [] }));
-  return { week: first.week, groups: groupsOf(rows), other };
+  const stocked = components.filter((c) => c.perWeek <= 0 && c.stocked).map(stockedRow);
+  const groups: PrepStanding["groups"] = groupsOf(rows);
+  if (stocked.length > 0) groups.push({ kind: "stocked", title: "Kept on hand", tasks: stocked });
+  return { week: first.week, groups, other, onTheDay: onTheDayMeals(components, skipped) };
 }
 
 // The next two prep days from today (today's included), with what's been ticked. skipped: the meals (slot names) to

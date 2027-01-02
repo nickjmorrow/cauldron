@@ -53,6 +53,8 @@ export type ComponentInput = {
   steps?: string[];
   serve?: string;
   toolIds?: number[];
+  // Kept on hand whether or not a usual meal eats it, so Prep always lists it. Left out keeps what's stored.
+  stocked?: boolean;
 };
 // An ingredient line, with what one serving of the component holds of it. serving: the ingredient's serving as
 // written; perServing: that amount read into a unit, or null when the serving can't be read.
@@ -69,8 +71,9 @@ export type ComponentIngredient = {
 export type ComponentMeal = { mealId: number; name: string; slot: string; servings: number; timesPerWeek: number };
 // perWeek: servings of it the usual week eats. problems: where it and its meals disagree (see checkComponent).
 // recipeId: the recipe set by hand (null = none set). recipe: the one that holds how it's made (see recipeOf).
-export type Component = Omit<ComponentInput, "ingredients" | "meals" | "recipeId" | "steps" | "serve" | "toolIds"> & {
+export type Component = Omit<ComponentInput, "ingredients" | "meals" | "recipeId" | "steps" | "serve" | "toolIds" | "stocked"> & {
   id: number;
+  stocked: boolean;
   steps: string[];
   serve: string;
   tools: ToolRef[];
@@ -148,6 +151,8 @@ export function parseComponent(input: unknown): ComponentInput | { error: string
     if ("error" in checked) return checked;
     toolIds = checked;
   }
+  const stocked = input.stocked;
+  if (stocked !== undefined && typeof stocked !== "boolean") return { error: "stocked must be true or false." };
   return {
     name,
     kind: input.kind as Kind,
@@ -167,6 +172,7 @@ export function parseComponent(input: unknown): ComponentInput | { error: string
     ...(steps === undefined ? {} : { steps: (steps as string[]).map((t) => t.trim()) }),
     ...(serve === undefined ? {} : { serve: (serve as string).trim() }),
     ...(toolIds === undefined ? {} : { toolIds }),
+    ...(stocked === undefined ? {} : { stocked }),
   };
 }
 
@@ -215,6 +221,7 @@ export function saveComponent(input: ComponentInput, id?: number): number {
     if (input.recipeId !== undefined) db.prepare("UPDATE components SET recipe_meal_id = ? WHERE id = ?").run(input.recipeId, id);
     if (input.steps !== undefined) db.prepare("UPDATE components SET steps = ? WHERE id = ?").run(input.steps.join("\n"), id!);
     if (input.serve !== undefined) db.prepare("UPDATE components SET serve = ? WHERE id = ?").run(input.serve, id!);
+    if (input.stocked !== undefined) db.prepare("UPDATE components SET stocked = ? WHERE id = ?").run(input.stocked ? 1 : 0, id!);
     if (input.toolIds !== undefined) setToolsOf("component_tools", id!, input.toolIds);
     db.prepare("DELETE FROM component_ingredients WHERE component_id = ?").run(id);
     input.ingredients.forEach((line, position) =>
@@ -251,6 +258,7 @@ type Row = {
   recipe_meal_id: number | null;
   steps: string;
   serve: string;
+  stocked: number;
 };
 
 // The meal whose recipe says how a component is made: the one set by hand, else the only meal it's in that has a
@@ -320,6 +328,7 @@ export function listComponents(times: Map<number, number> = timesByMeal(getOnlyD
         recipeId: r.recipe_meal_id,
         steps: r.steps ? r.steps.split("\n") : [],
         serve: r.serve,
+        stocked: r.stocked === 1,
         tools: toolsOf("component_tools", r.id),
         recipe: recipeOf(
           r.recipe_meal_id,
@@ -342,10 +351,11 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 0.01 * Math.max(a, b)
 // Where a component and the meals it's in disagree, in words. A component that makes an ingredient must be that
 // ingredient in each meal, as many servings as the link says. Otherwise each of its ingredients must be in each meal,
 // at least as much as its servings of the component hold (the meal can have more of it from elsewhere).
-export function checkComponent(c: Pick<Component, "name" | "makesIngredientId" | "ingredients" | "meals">): string[] {
+export function checkComponent(c: Pick<Component, "name" | "makesIngredientId" | "ingredients" | "meals" | "stocked">): string[] {
   const db = getDb();
   const problems: string[] = [];
-  if (c.ingredients.length === 0) problems.push(`${c.name} has no ingredients, so prep can't say how much to use.`);
+  // Something only kept on hand has no meal to take amounts from: its recipe lists them.
+  if (c.ingredients.length === 0 && !(c.stocked && c.meals.length === 0)) problems.push(`${c.name} has no ingredients, so prep can't say how much to use.`);
   for (const i of c.ingredients) if (!i.perServing) problems.push(`${i.name}'s serving ("${i.serving}") can't be read as an amount.`);
   for (const m of c.meals) {
     const items = new Map(

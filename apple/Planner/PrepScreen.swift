@@ -2,15 +2,15 @@ import SharedUI
 import SwiftUI
 
 /// The meals to prep for, as chips (all on until turned off, remembered on this device), over one list: each thing made
-/// ahead once, with how much to have prepped at a time. The server leaves the meals turned off out and shrinks what
-/// they share. Rows are a checklist grouped by kind (meats, vegetables, starches, sauces). Each row is short: the box
-/// (it only ticks), the name, how much, and the meals it's for. The rest of the row opens the step in full above the
-/// recipe that says how it's made; with no recipe the step's own words show on the row. What no usual week eats folds
-/// under the list. Ticks are shared with the web page and clear when the next half-week starts.
+/// ahead once, with how much to have prepped at a time, then what's kept on hand and the meals cooked on the day. The
+/// server leaves the meals turned off out and shrinks what they share. A row opens the step in full above the recipe
+/// that says how it's made; with no recipe the step's own words show on the row. What no usual week eats folds under
+/// the list.
 struct PrepScreen: View {
     var planner: Planner
     @Environment(\.scenePhase) private var scenePhase
     @State private var opened: PrepTask?
+    @State private var cooked: OnTheDayMeal?
     @State private var guidePage: PrepGuideScreen.Page?
     @State private var showsOther = false
 
@@ -24,7 +24,7 @@ struct PrepScreen: View {
             if let week = planner.week, let list = week.standing {
                 Section {
                     if let meals = week.slots, !meals.isEmpty { mealChips(meals) }
-                    summary(list)
+                    summary
                     if list.rows.isEmpty {
                         Text(nothing(week)).textRole(.secondary).foregroundStyle(ThemeColor.dim).listRowBackground(Color.clear)
                     }
@@ -34,6 +34,14 @@ struct PrepScreen: View {
                         ForEach(group.tasks) { task in row(task) }
                     } header: {
                         SectionLabel(group.title)
+                    }
+                    .listRowBackground(ThemeColor.card.view)
+                }
+                if let meals = list.onTheDay, !meals.isEmpty {
+                    Section {
+                        ForEach(meals) { meal in onTheDayRow(meal) }
+                    } header: {
+                        SectionLabel("Cooked on the day")
                     }
                     .listRowBackground(ThemeColor.card.view)
                 }
@@ -69,23 +77,39 @@ struct PrepScreen: View {
             }
         }
         .navigationDestination(item: $opened) { PrepStepScreen(planner: planner, task: $0) }
+        .navigationDestination(item: $cooked) { RecipeScreen(planner: planner, id: $0.recipeId ?? $0.mealId, title: $0.name) }
         .navigationDestination(item: $guidePage) { PrepGuideScreen(planner: planner, page: $0) }
+        #if os(macOS)
+        // Every screen pushed from here is one deep, so back is closing whichever is open.
+        .onReceive(NotificationCenter.default.publisher(for: .goBack)) { _ in
+            opened = nil
+            cooked = nil
+            guidePage = nil
+        }
+        #endif
         .refreshable { await planner.loadWeek() }
-        .task { await planner.loadWeek() }
+        .task {
+            await planner.loadWeek()
+            openFromLaunch()
+        }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await planner.loadWeek() } } }
     }
 
-    /// What the amounts are for, and how much is left.
-    private func summary(_ list: PrepStanding) -> some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            Text("Enough for half a week. Prep twice a week.").textRole(.secondary).foregroundStyle(ThemeColor.text)
-            if !list.rows.isEmpty {
-                Text(list.left == 0 ? "All done for this half week" : "\(list.left) to do").textRole(.secondary).monospacedDigit().foregroundStyle(ThemeColor.dim)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+    /// Debug builds: `-open <name>` opens that row or meal, so a headless simulator can be screenshotted on it.
+    private func openFromLaunch() {
+        #if DEBUG
+            guard let name = UserDefaults.standard.string(forKey: "open"), let list = planner.week?.standing else { return }
+            opened = (list.rows + list.other).first { $0.name == name }
+            if opened == nil { cooked = list.onTheDay?.first { $0.name == name } }
+        #endif
+    }
+
+    private var summary: some View {
+        Text("Enough for half a week. Prep twice a week.")
+            .textRole(.secondary).foregroundStyle(ThemeColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 
     private func guideLink(_ title: String, systemImage: String, page: PrepGuideScreen.Page) -> some View {
@@ -121,49 +145,50 @@ struct PrepScreen: View {
         return "Nothing to prep: nothing made ahead is in a meal you eat in a usual week."
     }
 
-    /// A task's row; one with nothing to record (not due, or in no usual week) has no box to tick.
     private func row(_ task: PrepTask) -> some View {
-        ListRowFrame {
-            if task.canTick {
-                Button {
-                    Task { await planner.tick(task, !task.done) }
-                } label: {
-                    CheckBoxMark(isOn: task.done).frame(width: Target.minimum, height: Target.minimum).contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("\(task.name): \(task.short ?? task.text)")
-                .accessibilityAddTraits(task.done ? .isSelected : [])
-                .accessibilityHint(task.done ? "Takes the tick back" : "Ticks it off")
+        openRow(hint: task.recipeName.map { "Opens the \($0) recipe" } ?? "Opens the step in full") {
+            opened = task
+        } content: {
+            HStack(spacing: Space.s) {
+                Text(task.name).textRole(.body).foregroundStyle(ThemeColor.text)
+                if task.isThaw { Chip("From the freezer", tone: .info) }
             }
-            Button {
-                opened = task
-            } label: {
+            if let short = task.short {
+                Text(short).textRole(.callout).monospacedDigit().foregroundStyle(ThemeColor.text)
+            }
+            if let line = task.batchLine { Text(line).textRole(.footnote).monospacedDigit().foregroundStyle(ThemeColor.dim) }
+            if let usedIn = task.usedIn, !usedIn.isEmpty {
+                Text("For \(usedIn)").textRole(.footnote).lineLimit(1).foregroundStyle(ThemeColor.dim)
+            }
+            // No recipe (or an older server): the step's own words are the how-to.
+            if task.recipeId == nil, !task.text.isEmpty {
+                Text(task.text).textRole(.footnote).foregroundStyle(ThemeColor.text)
+            }
+            if let warning = task.warning, !warning.isEmpty { Text(warning).textRole(.footnote).foregroundStyle(ThemeColor.warning) }
+        }
+    }
+
+    /// A meal with nothing made ahead. With a recipe the row opens it; without, its note is all there is.
+    @ViewBuilder
+    private func onTheDayRow(_ meal: OnTheDayMeal) -> some View {
+        let words = Group {
+            Text(meal.name).textRole(.body).foregroundStyle(ThemeColor.text)
+            Text("\(meal.slot) · \(meal.time)").textRole(.footnote).monospacedDigit().foregroundStyle(ThemeColor.dim)
+            if meal.recipeId == nil, !meal.note.isEmpty { Text(meal.note).textRole(.footnote).foregroundStyle(ThemeColor.text) }
+        }
+        if meal.recipeId == nil {
+            ListRowFrame { stacked { words } }
+        } else {
+            openRow(hint: "Opens the recipe") { cooked = meal } content: { words }
+        }
+    }
+
+    private func openRow(hint: String, open: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {
+        let words = stacked(content: content)
+        return ListRowFrame {
+            Button(action: open) {
                 HStack(spacing: Space.s) {
-                    VStack(alignment: .leading, spacing: Space.xxs) {
-                        HStack(spacing: Space.s) {
-                            Text(task.name)
-                                .textRole(.callout)
-                                .foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
-                                .strikethrough(task.done, color: Theme.faint)
-                            if task.isThaw { Chip("From the freezer", tone: .info) }
-                        }
-                        if let short = task.short {
-                            Text(short).textRole(.footnote).monospacedDigit().foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
-                        }
-                        ForEach([task.batchLine, task.tickLine].compactMap { $0 }, id: \.self) { line in
-                            Text(line).textRole(.footnote).monospacedDigit().foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
-                        }
-                        if let usedIn = task.usedIn, !usedIn.isEmpty {
-                            Text("For \(usedIn)").textRole(.footnote).lineLimit(1).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.dim)
-                        }
-                        // No recipe (or an older server): the step's own words are the how-to.
-                        if task.recipeId == nil {
-                            Text(task.text).textRole(.footnote).foregroundStyle(task.done ? ThemeColor.faint : ThemeColor.text)
-                        }
-                        if let warning = task.warning, !warning.isEmpty { Text(warning).textRole(.footnote).foregroundStyle(ThemeColor.warning) }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, Space.s)
+                    words
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").textRole(.footnote).foregroundStyle(ThemeColor.faint).accessibilityHidden(true)
                 }
@@ -171,7 +196,13 @@ struct PrepScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityHint(task.recipeName.map { "Opens the \($0) recipe" } ?? "Opens the step in full")
+            .accessibilityHint(hint)
         }
+    }
+
+    private func stacked(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: Space.xxs) { content() }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, Space.s)
     }
 }

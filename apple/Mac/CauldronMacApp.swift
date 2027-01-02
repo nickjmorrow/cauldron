@@ -27,6 +27,10 @@ struct CauldronMacApp: App {
                 .frame(minWidth: 760, minHeight: 520)
         }
         .commands {
+            CommandGroup(before: .toolbar) {
+                Button("Back") { NotificationCenter.default.post(name: .goBack, object: nil) }
+                    .keyboardShortcut("[")
+            }
             CommandGroup(after: .toolbar) {
                 Button("Reload") { NotificationCenter.default.post(name: .reload, object: nil) }
                     .keyboardShortcut("r")
@@ -132,6 +136,7 @@ struct MainView: View {
         }
         .background(WindowKeeper())
         .undoHost()
+        .onAppear { BackKey.watch() }
         .onAppear { if let saved = Resume.atLaunch?.place.flatMap(Place.init(rawValue:)) { place = saved } }
         .onChange(of: place, initial: true) { _, p in update.now.place = p.rawValue }
     }

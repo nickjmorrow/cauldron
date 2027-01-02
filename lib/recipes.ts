@@ -33,6 +33,9 @@ const MAX_BODY = 50_000;
 const MAX_ROWS = 300;
 const HEAD_FIELDS = ["summary", "serves", "activeTime", "totalTime"] as const;
 
+// Every meal's id by its lower-cased name, for the [[name]] links in recipe text.
+export const mealLinks = () => new Map((getDb().prepare("SELECT id, name FROM meals").all() as { id: number; name: string }[]).map((m) => [m.name.toLowerCase(), m.id]));
+
 // "Celery, Raw" and "celery" are the same thing to buy, and so are "Eggs" and "Egg": the text before the first
 // comma or bracket, lower-cased, without a plural "s".
 export function buyName(name: string): string {
